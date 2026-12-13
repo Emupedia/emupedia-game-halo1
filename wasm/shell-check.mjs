@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // The page on the real engine, in a Chrome of its own (the shell's tools/lib/chrome.mjs): the launcher, the game started inside the shell, and what the game bar does for it.  A check for what a
-// step changed, not a routine test: it needs the Xbox maps (assets/maps) and takes minutes, because the game runs on SwiftShader.
+// step changed, not a routine test: it needs the Xbox maps (assets/maps).  Chrome has a window, on a Windows desktop object of its own that is never shown (the shell's chrome.mjs does it, and
+// the game bar's fullscreen can be tried there), and draws with the real graphics card: nothing opens on the screen of the person running it, nothing takes their focus, and the game is not drawn on
+// the processor.  --software runs it in headless Chrome on SwiftShader instead, for a machine with no graphics card: that takes every core for the minutes it runs.
 //
-//   node wasm/shell-check.mjs [--site=dist/emupedia-halo] [--data=assets/maps] [--only=<text>] [--port=8731] [--timeout=<seconds the game may take to start>]
+//   node wasm/shell-check.mjs [--site=dist/emupedia-halo] [--data=assets/maps] [--only=<text>] [--port=8731] [--timeout=<seconds the game may take to start>] [--fps=30] [--software]
 //
 // It serves the site with OpenCE's tools/web_serve.py --as-github-pages (so that sw.js isolates the page, as it will on GitHub Pages) and the maps from a second port, and copies the maps into
 // the page's storage once: the profile of Chrome is dist/shell-check-profile and stays, and so does the port, because the storage belongs to the origin.  The service worker's cache does not
 // stay: it would give the page the site of the last run.  The cases share one running game, so they run in order (--only runs the ones whose name has the text, and the ones before them
-// that they need are not run: use it for the cases from the first game one on after a full run).
+// that they need are not run: use it for the cases from the first game one on after a full run).  --fps caps the frames that the game draws (its HALO_MAX_FPS, 0 for no cap): a check needs
+// a few frames, not as many as the screen can show.  To have the run verified (the windows of the browser on the desktop of its own and none on the screen, the focus), start it with a wrapper that
+// does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker --halo-other-desktop, with SHELL_CHECKS_SAME_DESKTOP=1 in the environment.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,6 +29,10 @@ const dataFolder = path.resolve(option('data') ?? path.join(repository, 'assets'
 const only = option('only');
 const PORT = Number(option('port') ?? 8731);
 const START_SECONDS = Number(option('timeout') ?? 600);
+const SOFTWARE = process.argv.includes('--software');
+const FPS = Number(option('fps') ?? 30);
+// (the page passes ?set=NAME=value to the game as its setting, port/web/site/app.js; display.max_fps counts only with vsync off, which is HALO_NO_VSYNC)
+const QUERY = FPS > 0 ? `?set=HALO_NO_VSYNC=1&set=HALO_MAX_FPS=${FPS}` : '';
 const started = Date.now();
 const say = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)} s] ${text}`);
 
@@ -99,7 +107,8 @@ async function main() {
 	const profile = path.join(repository, 'dist', 'shell-check-profile');
 	fs.mkdirSync(profile, { recursive: true });
 	await site.ready();
-	const chrome = await launchChrome({ port: 9500 + Math.floor(Math.random() * 90), profile, headless: 'new', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+	const chrome = await launchChrome({ port: 9500 + Math.floor(Math.random() * 90), profile, headless: SOFTWARE ? 'new' : false,
+		args: [...(SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []), '--disable-features=CalculateNativeWinOcclusion', '--halo-other-desktop'] });
 	const dialogs = [];
 	chrome.onEvent((event) => {
 		if (event.method !== 'Page.javascriptDialogOpening') return;
@@ -119,11 +128,11 @@ async function main() {
 		const mapsFile = (name) => `${data.url}${name}`;
 
 		// the first visit: sw.js makes the page isolated and the page loads once more
-		const firstVisit = async (url) => {
+		const firstVisit = async (url, query = '') => {
 			// (cleared from a document of the site that has no script of its own: on the page, app.js is waiting for a worker it has just registered, and one removed under it never comes)
 			await load(`${url}version.json`);
 			await chrome.evaluate(`(async () => { sessionStorage.clear(); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); })()`);
-			await load(url);
+			await load(url + query);
 			await chrome.waitFor(`window.crossOriginIsolated && document.querySelectorAll('#checks li').length >= 5`, 90000, 'the isolated page and its checks');
 		};
 		// the maps in the page's storage, as xiso-worker.js's copy of a folder leaves them (maps/NAME, then maps/.complete), when they are not there
@@ -164,7 +173,7 @@ async function main() {
 
 		const cases = [
 			['isolates and finds every id', async () => {
-				await firstVisit(site.url);
+				await firstVisit(site.url, QUERY);
 				same(pageErrors(), [], 'page errors');
 				const lost = (await chrome.evaluate(`window.__nullLookups`)).filter((lookup) => OPENCE_SCRIPTS.test(lookup.from));
 				same(lost, [], 'ids that OpenCE\'s scripts looked up and did not find');
@@ -173,7 +182,7 @@ async function main() {
 			}],
 			['the page\'s style does not change the look of the shell', async () => {
 				// (no game: the shell's stage is built on the launcher page with the options that boot.js gives it, so the case costs next to nothing)
-				await firstVisit(site.url);
+				await firstVisit(site.url, QUERY);
 				// the shell's own look is the same in every game, so nothing of the page's style sheet may reach it: every element of the stage (but the page's own layers, which sit in the frame) has the
 				// same computed style with the page's style.css and without it, on the bar and on the screens of the settings panel
 				const changed = await chrome.evaluate(`(async () => { ${PANEL}
@@ -217,13 +226,13 @@ async function main() {
 					return [...found].slice(0, 12).map(([k, v]) => k + ' (' + v + ')');
 				})()`);
 				same(changed, [], 'elements of the shell that the page\'s style sheet changes');
-				await load(site.url);                                                                    // (the page as it was, with no stage, for the cases after this one)
+				await load(site.url + QUERY);                                                                // (the page as it was, with no stage, for the cases after this one)
 				await chrome.waitFor(`window.crossOriginIsolated && !!document.getElementById('play')`, 60000, 'the page');
 			}],
 			['imports the maps', async () => {
 				const names = mapNames();
 				assert(names.includes('ui.map'), `${dataFolder} has no ui.map: put the Xbox maps there first`);
-				if (await seed(names)) await load(site.url);
+				if (await seed(names)) await load(site.url + QUERY);
 				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
 				say(await chrome.evaluate(`document.getElementById('data-status').textContent`));
 			}],
@@ -289,7 +298,7 @@ async function main() {
 				await click('#b-full');
 				const got = await chrome.waitFor(`document.fullscreenElement && document.fullscreenElement.id`, 6000, 'the frame to be fullscreen').catch(() => null);
 				if (got) same(got, 'frame', 'the fullscreen element');
-				else extra.push('fullscreen: this headless Chrome did not make the frame fullscreen; the owner tries it by hand');
+				else extra.push('fullscreen: this Chrome did not make the frame fullscreen; the owner tries it by hand');
 				if (got) { await chrome.evaluate(`document.exitFullscreen()`); await sleep(500); }
 			}],
 			['a click locks the pointer once, and not with the setting off', async () => {
