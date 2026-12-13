@@ -70,6 +70,7 @@ and the port stay between runs, because the storage belongs to the origin), and 
 It runs Chrome with a window on a Windows desktop object of its own that is never shown (the shell's `tools/lib/chrome.mjs` does that), on the real graphics card, with the sound muted, the pointer lock
 replaced and its input sent through the page only: nothing opens on the screen of the person running it or takes their focus, and the game is not drawn on the processor. `--software` runs the old way, headless
 on SwiftShader, which takes every core. `--fps` (30 by default, 0 for none) caps the frames the game draws, through its settings `HALO_NO_VSYNC` and `HALO_MAX_FPS`: a check needs a few frames, not 144 a second.
+The cases of step 2 ask the game for each of its settings after the panel's rows set them, count the frames at Frame rate 60 and 30, start the first campaign level through the page's own `?map=b30` and tell the page that it is hidden and shown (the events: a tab that Chrome has hidden stops its frames, and the page needs only to be told), press Escape for the game's own pause menu, host a game (`HALO_NETWORK_TEST`), and run OpenCE's own engine (`--release=<its site>`, `dist/opence-534` by default) in the page to see that it gets none of the rows. Options can also be given in `HALO_CHECK_ARGS`, for a wrapper that passes none.
 To have a run verified (its windows on the hidden desktop and none on the screen, and who had the focus), start it with a wrapper that does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker `--halo-other-desktop`,
 with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says so.
 
@@ -98,6 +99,8 @@ with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says s
 - Chrome only. OpenCE runs in Firefox, and the shell has been tried in Chrome only.
 - The Chrome of the checks does not make the frame fullscreen (its desktop is not the one that is shown, and the built-in browser pane does not honour `requestFullscreen` either), so the fullscreen button, and the game bar staying over a fullscreen game, have not been seen working:
   what the code does when the game fails in fullscreen is tested without a browser (`test/game-hooks.test.mjs`).
+- The pause when the page is hidden has been tried on the real engine with the page told that it is hidden (as above), not with a tab that Chrome hid itself: that is for a hand and a real Chrome.
+- A click on Play before `boot.js` has loaded the shell's modules starts the game as OpenCE's own page does, with no game bar (`boot.js` could not wrap `HaloP2P.attach` in time). A player does not click that fast, the check waits for it.
 - Key bindings are not in the game bar yet (step 2b): the game's own Settings screens have them. The rows of the game's settings and the pause of a hidden page need this repository's engine (see Use).
 
 ## To try by hand
