@@ -3,3 +3,7 @@
 *.sh text eol=lf
 deploy/halo-server text eol=lf
 port/android/gradlew text eol=lf
+
+# The published site (docs/, from wasm/pack-web.mjs): byte for byte as it was packed (halo.js and licenses.txt
+# have CRLF), for the version.json that names it, and not for reading as a diff.
+docs/** -text -diff
