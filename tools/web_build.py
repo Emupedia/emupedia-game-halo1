@@ -59,7 +59,7 @@ BUILD_SUPPORT = Path("tools/web_build_support.py")
 SDL_TAG = "release-3.4.16"
 # the game's functions the page (port/web/site) calls on its module, besides
 # main: tools/test_web_build.py checks that it names them all
-PAGE_EXPORTS = ["_main", "_malloc", "_free", "_web_state", "_web_net_receive", "_web_net_peer_lost",
+PAGE_EXPORTS = ["_main", "_malloc", "_free", "_web_state", "_web_mailbox", "_web_net_receive", "_web_net_peer_lost",
                 "_web_p2p_fingerprint", "_web_p2p_described", "_web_p2p_receive"]
 # the page's fonts, the menus' own (port/assets/fonts)
 SITE_FONTS = ["OpenCE-Regular.ttf", "Overpass-750.ttf", "Overpass-900.ttf"]
@@ -119,7 +119,7 @@ WEB_EXCLUDE = {
 
 # the web runtime's units that, like posix_*.c, are the C library's side of
 # the platform layer, with its own ABI
-WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c"}
+WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c"}
 
 
 def find_emcc(sln: Any) -> Optional[str]:
