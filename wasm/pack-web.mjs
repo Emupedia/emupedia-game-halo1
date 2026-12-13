@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+// Turns a site that OpenCE built (ninja web, or the release's zip) into this page's site, in dist/emupedia-halo: OpenCE's files as they are, except its index.html, style.css and manifest, which
+// are the page's, and the page's own modules, and the files of the shell that the page needs (shell/), and a version.json for all of it.
+//
+//   node wasm/pack-web.mjs --site=<OpenCE's site folder> [--out=dist/emupedia-halo] [--accept-upstream] [--record-upstream]
+//
+// OpenCE's app.js and the other scripts of its launcher are not copied into the page's folder and not changed: the page reuses them, so that its launcher follows OpenCE's.  What the page then
+// depends on is recorded in upstream.json (the hash of each file of OpenCE's site but the ones each build has its own of), and a pack stops when a file differs: --accept-upstream goes on after
+// the change has been read, --record-upstream writes the record for the site it is given.  It also stops when the page lacks an id of OpenCE's index.html, which app.js looks up.
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { missingIds } from './pack/ids.mjs';
+import { shellFiles } from './pack/shell-files.mjs';
+import { checkSite, filesUnder } from './pack/site.mjs';
+import { compareUpstream, sha256Of } from './pack/upstream.mjs';
+
+const wasm = path.dirname(fileURLToPath(import.meta.url));
+const repository = path.resolve(wasm, '..');
+
+// OpenCE's files that the page does not take: its page, its style and its manifest are the page's own, and version.json is made again
+const REPLACED = ['index.html', 'style.css', 'manifest.webmanifest', 'version.json'];
+// the files each build of OpenCE has its own of, which the record of OpenCE's files leaves out
+const BUILD_OUTPUTS = ['halo.js', 'halo.wasm', 'halo.data', 'licenses.txt', 'version.json'];
+
+const KEY_DRAWINGS = `The keyboard key drawings of How to play (shell/keys/) are from Kai Noack's Free Keyboard Graphics and Key Icons for Screencasts
+(https://github.com/q2apro/keyboard-keys-speedflips; speedflips, 2014, public domain), who cut them from Computer keyboard US.svg on Wikimedia Commons (Incnis Mrsi, after Oona Räisänen's
+Computer keyboard Danish layout), public domain.`;
+
+const inside = (folder, other) => {
+	const relative = path.relative(path.resolve(folder), path.resolve(other));
+	return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+};
+
+const copy = (from, to) => {
+	fs.mkdirSync(path.dirname(to), { recursive: true });
+	fs.copyFileSync(from, to);
+};
+
+/** OpenCE's own stamp_version.py over the output: the version is a hash of every file, the build, commit and flavor stay OpenCE's (the site's own), and `files` is what sw.js caches. */
+function pythonStamp({ out, files, flavor, build, commit }) {
+	const python = process.platform === 'win32' ? 'python' : 'python3';
+	const run = spawnSync(python, [path.join(repository, 'port', 'web', 'stamp_version.py'), '--flavor', flavor, path.join(out, 'version.json'), ...files.map((name) => path.join(out, name))], {
+		env: { ...process.env, HALO_BUILD_NUMBER: String(build ?? 0), GITHUB_SHA: commit ?? '' }, encoding: 'utf8',
+	});
+	if (run.status !== 0) throw new Error(`stamp_version.py failed: ${run.stderr || run.error}`);
+}
+
+/**
+ * Packs a site.  site: OpenCE's site folder; out: the folder to write (it is emptied first); web: the page's folder (wasm/web); shell: the shell's web folder (wasm/shell/web); upstreamFile: the
+ * record of OpenCE's files (wasm/upstream.json); acceptUpstream: go on although files of OpenCE's differ from the record; record: write the record for this site, and go on; stamp: writes
+ * out/version.json ({ out, files, flavor, build, commit }; OpenCE's stamp_version.py by default).  Answers { files }: the files of the output.
+ */
+export async function packSite({ site, out, web, shell, upstreamFile, acceptUpstream = false, record = false, stamp = pythonStamp }) {
+	for (const kept of [site, web, shell]) {
+		if (inside(out, kept) || inside(kept, out)) throw new Error(`the output folder ${out} is, or holds, or is inside ${kept}, which must stay as it is: it is emptied first`);
+	}
+	const { stamp: opence, files } = checkSite(site);
+	const lacking = missingIds(fs.readFileSync(path.join(site, 'index.html'), 'utf8'), fs.readFileSync(path.join(web, 'index.html'), 'utf8'));
+	if (lacking.length) throw new Error(`the page lacks ids that OpenCE's index.html has, which its app.js looks up: ${lacking.join(', ')}`);
+
+	const hashes = Object.fromEntries(files.filter((name) => !BUILD_OUTPUTS.includes(name)).map((name) => [name, sha256Of(path.join(site, name))]));
+	if (record) {
+		fs.writeFileSync(upstreamFile, `${JSON.stringify({ build: opence.build, commit: opence.commit, files: hashes }, null, '\t')}\n`);
+	} else if (fs.existsSync(upstreamFile)) {
+		const recorded = JSON.parse(fs.readFileSync(upstreamFile, 'utf8'));
+		const { changed, missing } = compareUpstream(recorded.files, site);
+		if ((changed.length || missing.length) && !acceptUpstream) {
+			throw new Error(`OpenCE's files differ from the ones recorded for build ${recorded.build}: ${[...changed.map((name) => `${name} (changed)`), ...missing.map((name) => `${name} (gone)`)].join(', ')}. `
+				+ 'Read what changed, then pack again with --accept-upstream (and --record-upstream to keep the new record).');
+		}
+	} else if (!acceptUpstream) {
+		throw new Error(`there is no record of OpenCE's files (${upstreamFile}): pack once with --record-upstream`);
+	}
+
+	fs.rmSync(out, { recursive: true, force: true });
+	fs.mkdirSync(out, { recursive: true });
+	for (const name of filesUnder(site)) if (!REPLACED.includes(name)) copy(path.join(site, name), path.join(out, name));
+	for (const name of filesUnder(web)) copy(path.join(web, name), path.join(out, name));
+	for (const name of shellFiles(shell)) copy(path.join(shell, name), path.join(out, 'shell', name));
+
+	const licenses = path.join(out, 'licenses.txt');
+	const kept = fs.existsSync(licenses) ? fs.readFileSync(licenses, 'utf8') : '';
+	const shellLicence = fs.readFileSync(path.join(shell, '..', 'LICENSE'), 'utf8');
+	fs.writeFileSync(licenses, `${kept}${kept && !kept.endsWith('\n') ? '\n' : ''}\n---------- EmuShell (the game bar and the settings panel of this page)\n\n${shellLicence}\n${KEY_DRAWINGS}\n`);
+
+	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json'), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit });
+	return { files: filesUnder(out) };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+	const option = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+	const flag = (name) => process.argv.includes(`--${name}`);
+	const site = option('site');
+	if (!site) {
+		console.error('usage: node wasm/pack-web.mjs --site=<OpenCE\'s site folder> [--out=dist/emupedia-halo] [--accept-upstream] [--record-upstream]');
+		process.exit(2);
+	}
+	const out = path.resolve(option('out') ?? path.join(repository, 'dist', 'emupedia-halo'));
+	try {
+		const { files } = await packSite({
+			site: path.resolve(site), out, web: path.join(wasm, 'web'), shell: path.join(wasm, 'shell', 'web'), upstreamFile: path.join(wasm, 'upstream.json'),
+			acceptUpstream: flag('accept-upstream'), record: flag('record-upstream'),
+		});
+		const stamp = JSON.parse(fs.readFileSync(path.join(out, 'version.json'), 'utf8'));
+		console.log(`packed ${files.length} files of OpenCE build ${stamp.build} (${String(stamp.commit).slice(0, 8)}), version ${stamp.version}, into ${out}`);
+	} catch (error) {
+		console.error(error.message);
+		process.exit(1);
+	}
+}
