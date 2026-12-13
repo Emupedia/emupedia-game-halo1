@@ -495,6 +495,38 @@ static void not_at_the_main_menu(void)
 	CHECK(mailbox()[_web_settings_pause_state] == _web_pause_otherwise);
 }
 
+/* text that is not UTF-8 would be written into config.toml as it is: refused. Text that is, is a value like any other */
+static void non_ascii(void)
+{
+	static const char *const good[] = { "set input.touch_controls \xC3\xA9", "set input.touch_controls \xE2\x82\xAC uro", "set input.touch_controls \xF0\x9F\x98\x80" };
+	static const char *const bad[] = { "set input.touch_controls \xC3", "set input.touch_controls \xFF", "set input.touch_controls \xC0\x80",
+		"set input.touch_controls \xED\xA0\x80", "set input.touch_controls \xF4\x90\x80\x80", "set input.touch_controls \x80",
+		"set input.touch_controls a\xE2\x82", "set display.max_fps \xC3\xA9", "set audio.music_volume 1\xC2\xA0" };
+	size_t index;
+
+	reset();
+	for (index = 0; index < sizeof(good) / sizeof(good[0]); index++)
+		if (ask(good[index]) != _web_settings_done)
+		{
+			printf("  not accepted: %s\n", good[index]);
+			case_failures++;
+		}
+	CHECK(write_count == (int)(sizeof(good) / sizeof(good[0])));
+	CHECK(!strcmp(reply_text(), "\xF0\x9F\x98\x80"));
+	write_count = 0;
+	for (index = 0; index < sizeof(bad) / sizeof(bad[0]); index++)
+		if (ask(bad[index]) != _web_settings_bad_value)
+		{
+			printf("  not refused: %s\n", bad[index]);
+			case_failures++;
+		}
+	CHECK(write_count == 0);
+	/* (and a value that is there is given back whole) */
+	snprintf(find("input.touch_controls")->value, sizeof(find("input.touch_controls")->value), "%s", "\xC3\xA9t\xC3\xA9");
+	CHECK(ask("get input.touch_controls") == _web_settings_done);
+	CHECK(!strcmp(reply_text(), "\xC3\xA9t\xC3\xA9"));
+}
+
 static void run(const char *name, void (*body)(void))
 {
 	case_failures = 0;
@@ -525,6 +557,7 @@ int main(void)
 	run("state_each_frame", state_each_frame);
 	run("before_the_game_has_a_clock", before_the_game_has_a_clock);
 	run("not_at_the_main_menu", not_at_the_main_menu);
+	run("non_ascii", non_ascii);
 	printf("done %d failed\n", failures);
 	return failures ? 1 : 0;
 }
