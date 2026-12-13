@@ -1,0 +1,132 @@
+// pack-web.mjs: a site that OpenCE built, the page and the shell, made into the page's site.   node --test "wasm/test/*.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { packSite } from '../pack-web.mjs';
+import { filesUnder } from '../pack/site.mjs';
+
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+const write = (folder, files) => {
+	for (const [name, text] of Object.entries(files)) {
+		fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+		fs.writeFileSync(path.join(folder, name), text);
+	}
+};
+
+// OpenCE's site, the page's folder and the shell's, made up, in a temporary folder; version.json names the site's files (not .nojekyll)
+function fixture(t, { siteFiles = {}, webFiles = {} } = {}) {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-pack-web-'));
+	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	const site = path.join(root, 'site'), web = path.join(root, 'web'), shell = path.join(root, 'shell', 'web'), out = path.join(root, 'out');
+	const files = {
+		'index.html': '<main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main>', 'style.css': 'upstream css', 'manifest.webmanifest': '{"name":"OpenCE"}',
+		'app.js': 'upstream app', 'sw.js': 'upstream sw', 'halo.js': 'glue', 'halo.wasm': 'wasm bytes', 'licenses.txt': 'OpenCE licences\n', 'fonts/a.ttf': 'font', ...siteFiles,
+	};
+	write(site, files);
+	write(site, { '.nojekyll': '' });
+	fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version: 'old', build: 534, flavor: 'release', commit: 'c'.repeat(40), network_version: 44, files: Object.keys(files) }));
+	write(web, { 'index.html': '<main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
+	write(shell, { 'canvas-shell.js': "import { a } from './a.js';\nexport const load = () => import('./b.js');\n", 'a.js': 'export const a = 1;', 'b.js': 'export const b = 2;', 'unused.js': 'x', 'style.css': 'shell css', 'keys/k.svg': '<svg/>' });
+	fs.writeFileSync(path.join(root, 'shell', 'LICENSE'), 'THE SHELL LICENCE\n');
+	return { root, site, web, shell, out, upstreamFile: path.join(root, 'upstream.json') };
+}
+
+// a stamp that only says what it was asked to stamp
+const spy = () => {
+	const asked = [];
+	return { asked, stamp: ({ out, files, flavor, build, commit }) => { asked.push({ files, flavor, build, commit }); fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ files })); } };
+};
+const pack = (f, extra = {}) => packSite({ site: f.site, out: f.out, web: f.web, shell: f.shell, upstreamFile: f.upstreamFile, record: true, stamp: spy().stamp, ...extra });
+
+test('a mixed site folder is refused', async (t) => {
+	const f = fixture(t);
+	write(f.site, { 'stray.js': 'from another build' });
+	await assert.rejects(pack(f), /mixed site folder:.*stray\.js/);
+});
+
+test('a page that lacks an id of OpenCE\'s index.html is refused, with the id', async (t) => {
+	const f = fixture(t, { siteFiles: { 'index.html': '<main id="launcher"></main><p id="room-panel">' } });
+	await assert.rejects(pack(f), /room-panel/);
+});
+
+test('a changed upstream file stops the pack unless --accept-upstream, and the message names it', async (t) => {
+	const f = fixture(t);
+	await pack(f);                                                          // (records)
+	fs.writeFileSync(path.join(f.site, 'app.js'), 'upstream app, changed');
+	await assert.rejects(pack(f, { record: false }), /app\.js/);
+	assert.ok((await pack(f, { record: false, acceptUpstream: true })).files.includes('app.js'));
+});
+
+test('without a record of OpenCE\'s files the pack stops, and says how to make one', async (t) => {
+	const f = fixture(t);
+	await assert.rejects(pack(f, { record: false }), /record-upstream/);
+});
+
+test('--record-upstream writes every file\'s hash but the build\'s own', async (t) => {
+	const f = fixture(t);
+	await pack(f);
+	const { files } = JSON.parse(fs.readFileSync(f.upstreamFile, 'utf8'));
+	assert.deepEqual(Object.keys(files).sort(), ['app.js', 'fonts/a.ttf', 'index.html', 'manifest.webmanifest', 'style.css', 'sw.js']);
+});
+
+test('the page\'s files replace OpenCE\'s index.html, style.css and manifest, and OpenCE\'s other files arrive byte for byte', async (t) => {
+	const f = fixture(t);
+	await pack(f);
+	const read = (name) => fs.readFileSync(path.join(f.out, name), 'utf8');
+	assert.equal(read('style.css'), 'page css');
+	assert.equal(read('manifest.webmanifest'), '{"name":"Halo"}');
+	assert.match(read('index.html'), /id="more"/);
+	assert.equal(read('boot.js'), 'boot');
+	for (const name of ['app.js', 'sw.js', 'halo.js', 'halo.wasm', 'fonts/a.ttf']) assert.deepEqual(fs.readFileSync(path.join(f.out, name)), fs.readFileSync(path.join(f.site, name)), name);
+	assert.ok(fs.existsSync(path.join(f.out, '.nojekyll')));
+});
+
+test('shell files that canvas-shell.js imports, statically or by import("./x.js"), are packed, and one it does not import is not', async (t) => {
+	const f = fixture(t);
+	await pack(f);
+	assert.deepEqual(filesUnder(path.join(f.out, 'shell')), ['a.js', 'b.js', 'canvas-shell.js', 'keys/k.svg', 'style.css']);
+});
+
+test('licenses.txt keeps OpenCE\'s text and gains the shell\'s licence', async (t) => {
+	const f = fixture(t);
+	await pack(f);
+	const text = fs.readFileSync(path.join(f.out, 'licenses.txt'), 'utf8');
+	assert.ok(text.startsWith('OpenCE licences\n'));
+	assert.match(text, /THE SHELL LICENCE/);
+	assert.match(text, /Kai Noack/);
+});
+
+test('the stamp is asked for every file of the output but version.json, with OpenCE\'s build, commit and flavor', async (t) => {
+	const f = fixture(t);
+	const { asked, stamp } = spy();
+	await pack(f, { stamp });
+	assert.equal(asked.length, 1);
+	assert.deepEqual(asked[0].files, filesUnder(f.out).filter((name) => name !== 'version.json'));
+	assert.ok(asked[0].files.includes('.nojekyll') && asked[0].files.includes('shell/a.js'));
+	assert.deepEqual([asked[0].flavor, asked[0].build, asked[0].commit], ['release', 534, 'c'.repeat(40)]);
+});
+
+test('an output folder that is, or holds, the site is refused and nothing is deleted', async (t) => {
+	const f = fixture(t);
+	await assert.rejects(pack(f, { out: f.site }), /output/);
+	await assert.rejects(pack(f, { out: path.dirname(f.site) }), /output/);
+	assert.ok(fs.existsSync(path.join(f.site, 'app.js')));
+});
+
+const python = spawnSync('python', ['--version']).status === 0 ? 'python' : null;
+test('with the real stamp_version.py the version.json lists the output\'s files, and its version is the hash of what is in the output', { skip: !python && 'python is not found' }, async (t) => {
+	const f = fixture(t);
+	await packSite({ site: f.site, out: f.out, web: f.web, shell: f.shell, upstreamFile: f.upstreamFile, record: true });
+	const stamp = JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8'));
+	assert.deepEqual(stamp.files, filesUnder(f.out).filter((name) => name !== 'version.json' && !path.posix.basename(name).startsWith('.')));
+	assert.equal(stamp.build, 534);
+	assert.equal(stamp.commit, 'c'.repeat(40));
+	assert.equal(stamp.flavor, 'release');
+	assert.notEqual(stamp.version, 'old');
+	assert.ok(fs.existsSync(path.join(repository, 'port', 'web', 'stamp_version.py')));
+});
