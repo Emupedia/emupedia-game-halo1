@@ -1,0 +1,248 @@
+// The game's own settings, as rows of the game bar: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity and Invert mouse (Controls,
+// Mouse controls); Show controls and Aim assist (Controls, Touch controls).  Each is a setting of the game's (config.toml), read and set through the mailbox (settings-link.js), the ones that the
+// game's own Settings screens show, with the values that those screens offer (tools/port_settings.py), so that the two agree.  The rows keep the shell's own: this adds to its lists.
+//
+// The shell asks a row for its value at once, so the rows read what the link has cached; `watch` keeps that current, and says when the game's own Settings screens changed something.
+
+// the settings that the rows show: read when the game starts, and again when the game says one changed
+export const SETTINGS = [
+	'audio.music_volume', 'audio.effects_volume', 'display.vsync', 'display.max_fps', 'display.resolution_scaling', 'display.fov',
+	'input.mouse_sensitivity', 'input.mouse_vertical_sensitivity', 'input.invert_mouse', 'input.touch_controls', 'input.touch_aim_assist',
+];
+
+// the rates of the game's Frame rate limit that the row offers: the display's own (vsync on), or a count of frames a second with it off (display.max_fps counts only then)
+export const FRAME_RATES = ['Display rate', '30', '60', '120', '144', '240'];
+// the game's Resolution scaling: a part of the display, or the Xbox's own 480 lines
+export const SCALES = [['Native', 'native'], ['75%', '75%'], ['50%', '50%'], ['25%', '25%'], ['Original', 'original']];
+const SHOW = [['Auto', 'auto'], ['On', 'on'], ['Off', 'off']];
+// the field of view goes from 80 to 150 degrees, with the game's own, 0, before it: the slider's first position is Default (75)
+const FOV = { min: 75, max: 150, step: 5, dflt: 75 };
+const SENSITIVITY = { min: 0.1, max: 4, step: 0.1, dflt: 1 };
+const VERTICAL = { min: 0, max: 4, step: 0.1, dflt: 0 };
+
+const HELP = {
+	music: 'The game\'s own volume for its music. The volume of the bar is the loudness of the whole page; this is the balance inside the game.',
+	effects: 'The game\'s own volume for its sound effects and voices.',
+	frameRate: 'The most frames a second the game draws. Display rate waits for the screen instead, which is as fast as the screen is.',
+	scale: 'How much of the screen\'s own resolution the game draws at. Native is all of it; 75% to 25% draw less and are lighter on the graphics card; Original is the Xbox\'s 480 lines.',
+	fov: 'How wide the view is on foot, in degrees, at 16:9. Default keeps the game\'s own view.',
+	sensitivity: 'How far the view turns for each movement of the mouse. The game starts at 1.',
+	vertical: 'How far the view turns up and down for each movement of the mouse. Same follows the sensitivity above.',
+	invert: 'Move the mouse back to look up, and forward to look down, as a flight stick does.',
+	show: 'When the touch controls show: Auto while there is a touchscreen and no controller, On, or Off.',
+	assist: 'A swipe on the screen turns the view with the game\'s aim assist, as the stick does, so that the sights stay on a target.',
+};
+export const TOUCH_HELP = 'The touch controls for phones and tablets: when they show, and whether a swipe gets the aim assist.';
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const number = (text) => {
+	if (text === null || text === '') return null;
+	const value = Number(text);
+	return Number.isFinite(value) ? value : null;
+};
+
+/** The label of the game's frame rate: the display's own while it waits for the screen, else the count of frames a second, or Custom (...) for a limit that its screens set and the row does not offer; null while it is not known. */
+export function frameRateChoice(vsync, maxFps) {
+	if (vsync === null || maxFps === null) return null;
+	if (vsync === 'true') return 'Display rate';
+	if (FRAME_RATES.includes(maxFps) && maxFps !== 'Display rate') return maxFps;
+	if (maxFps === '-1') return 'Custom (no limit)';
+	if (maxFps === '0') return 'Custom (auto)';
+	return `Custom (${maxFps})`;
+}
+
+/** The settings to write for a label of FRAME_RATES, in order. */
+export function frameRateSettings(label) {
+	return label === 'Display rate' ? [['display.vsync', 'true']] : [['display.vsync', 'false'], ['display.max_fps', label]];
+}
+
+const NONE = Symbol('nothing waiting');
+
+/**
+ * A function that sends the newest of the values it is given, at most one at a time and at most once for each `interval` ms, the first at once: a slider that is dragged for a second writes about
+ * 8 times, each of them a write of config.toml, and the last value always goes.  send(value) answers a promise.  idle() says whether none is waiting or on its way.
+ */
+export function throttled(send, { interval = 125, schedule = (fn, ms) => setTimeout(fn, ms), now = () => performance.now() } = {}) {
+	let pending = NONE, inFlight = false, waiting = false, last = -Infinity;
+	const go = () => {
+		if (inFlight || waiting || pending === NONE) return;
+		const wait = last + interval - now();
+		if (wait > 0) {
+			waiting = true;
+			schedule(() => { waiting = false; go(); }, wait);
+			return;
+		}
+		const value = pending;
+		pending = NONE;
+		inFlight = true;
+		last = now();
+		Promise.resolve(send(value)).catch(() => {}).then(() => { inFlight = false; go(); });
+	};
+	const write = (value) => { pending = value; go(); };
+	write.idle = () => pending === NONE && !inFlight;
+	return write;
+}
+
+/**
+ * The rows for a link (settings-link.js).  onNotKept() is called when the game set a value and could not write config.toml.  Answers { menu, watch }: menu is what createCanvasShell takes as bar.menu (icons, sound,
+ * video, mouse.rows, touch), each of them a function that adds its rows to the shell's list `d` (with the shell's helpers `ui`) and adds none while the engine has no mailbox; watch(onChange) looks, every
+ * `period` ms, at whether the game says a setting changed, reads the settings again when it does, and calls onChange() when a value moved (never in the middle of a slider being dragged); it answers a function that stops it.
+ */
+export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now = () => performance.now(), onNotKept = () => {} } = {}) {
+	let seen = null;            // the game's count of changed settings when the settings were last read
+	let ownBase = 0;            // how many of the rows' own writes had been answered by then
+	let ownAnswered = 0;        // how many of the rows' own writes have been answered: each moved the game's count by one
+	let outstanding = 0;        // how many are on their way
+	let lastWrite = -Infinity;
+	const writers = new Map();
+
+	// a write of a row's own moves the game's count too, which is not a change to read again: they are counted, and a change beyond them is someone else's (the game's own Settings screens)
+	const write = (name, value) => {
+		lastWrite = now();
+		outstanding++;
+		return link.set(name, value).then((answer) => {
+			outstanding--;
+			if (answer.status === 'done' || answer.status === 'notKept') ownAnswered++;
+			lastWrite = now();
+			if (answer.status === 'notKept') onNotKept();
+			return answer;
+		}, (error) => {
+			outstanding--;
+			throw error;
+		});
+	};
+	const foreign = () => link.changes() - seen - (ownAnswered - ownBase);
+	const slider = (name) => {
+		if (!writers.has(name)) writers.set(name, throttled((value) => write(name, value), { schedule, now }));
+		return writers.get(name);
+	};
+	// a slider that was dragged shows where it was dragged to until the game has the value: what the link has cached is the one before, and the slider would go back to it when it is let go of
+	const dragged = new Map();
+	const held = (name, cached) => (dragged.has(name) && !writers.get(name).idle() ? dragged.get(name) : cached());
+	const send = (name, shown, text) => {
+		dragged.set(name, shown);
+		slider(name)(text);
+	};
+	const busy = () => [...writers.values()].some((writer) => !writer.idle());
+	const writeAll = (pairs, ui) => pairs.reduce((done, [name, value]) => done.then(() => write(name, value)), Promise.resolve()).then(() => ui.render());
+
+	const percent = (name) => {
+		const value = number(link.cached(name));
+		return value === null ? null : clamp(Math.round(value * 100), 0, 100);
+	};
+	const volume = (label, name, help) => ({
+		kind: 'range', label, min: 0, max: 100, step: 1, dflt: 100, live: true, help, fmt: (value) => `${Math.round(value)}%`,
+		get: () => held(name, () => percent(name) ?? 100),
+		set: (value) => send(name, value, String(Math.round(value) / 100)),
+	});
+	const toggle = (ui, label, name, dflt, help) => {
+		const cached = link.cached(name);
+		const on = cached === null ? dflt : cached === 'true';
+		return { kind: 'toggle', label, value: on ? 'On' : 'Off', help, act: () => { write(name, String(!on)).then(() => ui.render()); } };
+	};
+	// a list of the labels of a setting's words: the row shows the one it has, and a choice is made at once
+	const words = (ui, label, help, name, list) => {
+		const cached = link.cached(name);
+		const shown = list.find(([, word]) => word === cached);
+		return ui.choiceRow({
+			label, help, value: shown ? shown[0] : cached ?? '',
+			choices: () => list.map(([text, word]) => ({ label: text, checked: link.cached(name) === word, set: () => writeAll([[name, word]], ui) })),
+		});
+	};
+
+	const menu = {
+		icons: {
+			Music: 'note', 'Sound FX': 'sparkles', 'Field of view': 'eye', 'Mouse sensitivity': 'gauge', 'Vertical sensitivity': 'vmove', 'Invert mouse': 'repeat', 'Aim assist': 'target',
+		},
+		sound(d) {
+			if (!link.available()) return d;
+			d.push(volume('Music', 'audio.music_volume', HELP.music), volume('Sound FX', 'audio.effects_volume', HELP.effects));
+			return d;
+		},
+		video(d, ui) {
+			if (!link.available()) return d;
+			const current = () => frameRateChoice(link.cached('display.vsync'), link.cached('display.max_fps'));
+			d.push(ui.choiceRow({
+				label: 'Frame rate', help: HELP.frameRate, value: current() ?? '',
+				choices: () => FRAME_RATES.map((rate) => ({ label: rate, checked: rate === current(), set: () => writeAll(frameRateSettings(rate), ui) })),
+			}));
+			d.push(words(ui, 'Scale', HELP.scale, 'display.resolution_scaling', SCALES));
+			d.push({
+				kind: 'range', label: 'Field of view', ...FOV, live: true, help: HELP.fov, fmt: (value) => (value === FOV.min ? 'Default' : `${Number(Number(value).toFixed(1))}°`),
+				get: () => held('display.fov', () => {
+					const value = number(link.cached('display.fov'));
+					// (a field of view below the slider's first place, which a config.toml that was edited can have, is said in degrees with the slider at its first place; 75 itself is 75.01, as 75 is Default)
+					if (value === null || value <= 0) return FOV.dflt;
+					if (value < FOV.min + FOV.step) return value === FOV.min ? FOV.min + 0.01 : value;
+					return clamp(Math.round(value / FOV.step) * FOV.step, FOV.min, FOV.max);
+				}),
+				set: (value) => send('display.fov', value, value <= FOV.min ? '0' : String(Math.round(value))),
+			});
+			return d;
+		},
+		mouse: {
+			rows(d, ui) {
+				if (!link.available()) return d;
+				const sensitivity = (label, name, range, help) => ({
+					kind: 'range', label, ...range, live: true, help, fmt: (value) => (range.min === 0 && value === 0 ? 'Same' : Number(value).toFixed(1)),
+					get: () => held(name, () => clamp(number(link.cached(name)) ?? range.dflt, range.min, range.max)),
+					set: (value) => send(name, value, String(Math.round(value * 10) / 10)),
+				});
+				d.push(sensitivity('Mouse sensitivity', 'input.mouse_sensitivity', SENSITIVITY, HELP.sensitivity));
+				d.push(sensitivity('Vertical sensitivity', 'input.mouse_vertical_sensitivity', VERTICAL, HELP.vertical));
+				d.push(toggle(ui, 'Invert mouse', 'input.invert_mouse', false, HELP.invert));
+				return d;
+			},
+		},
+		touch: {
+			help: TOUCH_HELP,
+			rows(d, ui) {
+				if (!link.available()) return d;
+				d.push(words(ui, 'Show controls', HELP.show, 'input.touch_controls', SHOW));
+				d.push(toggle(ui, 'Aim assist', 'input.touch_aim_assist', true, HELP.assist));
+				return d;
+			},
+		},
+	};
+
+	const watch = (onChange, { period = 120 } = {}) => {
+		let stopped = false, refreshing = false, dirty = false;
+		// (a value moved: draw the rows again, once nothing of the player's is being written)
+		const draw = () => {
+			if (!dirty || now() - lastWrite < 300 || busy()) return;
+			dirty = false;
+			onChange();
+		};
+		const refresh = async () => {
+			refreshing = true;
+			const at = link.changes(), first = seen === null, answeredAtStart = ownAnswered;
+			let complete = true;
+			for (const name of SETTINGS) {
+				const before = link.cached(name);
+				const answer = await link.get(name);
+				// (no answer at all: the game shows no frames, and it is asked again; any other answer is the game's last word, a build without the setting among them)
+				if (answer.status === 'timeout' || answer.status === 'unavailable') { complete = false; break; }
+				if (answer.status !== 'done') continue;
+				if (link.cached(name) !== before) dirty = true;
+			}
+			if (complete) {
+				seen = at;
+				ownBase = answeredAtStart;
+				// (a setting that someone set through the link has its value cached already: the rows are drawn again all the same)
+				if (!first) dirty = true;
+			}
+			refreshing = false;
+			draw();
+		};
+		const tick = () => {
+			if (stopped) return;
+			if (link.available() && !refreshing && outstanding === 0 && (seen === null || foreign() !== 0)) refresh();
+			draw();
+			schedule(tick, period);
+		};
+		schedule(tick, period);
+		return () => { stopped = true; };
+	};
+
+	return { menu, watch };
+}
