@@ -56,10 +56,11 @@ export function moveLayers(frame, doc = document) {
 }
 
 /**
- * The options of createCanvasShell for the page, step 1 of the design: canvas, mount (where the stage goes: #game), frames (webFrames) and stamp (OpenCE's version.json, or null).  effects: false,
- * because the game draws in a worker and the page cannot copy its canvas.
+ * The options of createCanvasShell for the page: canvas, mount (where the stage goes: #game), frames (webFrames) and stamp (OpenCE's version.json, or null).  effects: false, because the game draws in a
+ * worker and the page cannot copy its canvas.  rows is the game's own settings as rows of the bar (haloRows in rows.js), or none: the bar is then the shell's own, which is all that an engine without
+ * the setting mailbox (OpenCE's own build) can have.
  */
-export function haloShell({ canvas, mount, frames, stamp }) {
+export function haloShell({ canvas, mount, frames, stamp, rows = null }) {
 	return {
 		id: 'halo',
 		canvas,
@@ -70,6 +71,6 @@ export function haloShell({ canvas, mount, frames, stamp }) {
 		capture: true,
 		fullscreenKeys: ['Escape'],
 		stage: { label: 'Halo: Combat Evolved', about: aboutHtml(stamp) },
-		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' } },
+		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' }, ...(rows ? { menu: rows.menu } : {}) },
 	};
 }
