@@ -1,7 +1,7 @@
 # The dedicated server on PufferPanel
 
 `template.json` is a PufferPanel template for the dedicated server
-(`docs/dedicated_server.md`), run in PufferPanel's host environment: it
+(`opence-docs/dedicated_server.md`), run in PufferPanel's host environment: it
 downloads a release's `halo-linux-release.zip` into the server's folder,
 runs `./halo-server` there, and stops it by writing `quit` to its
 standard input.
@@ -44,7 +44,7 @@ vehicle riding (`server.vehicle_riding_override_gametype`) both default
 to `false`. The base is overridden in multiplayer by each gametype's riding rule
 (a gametype without the rule is off);
 the override setting, set to `true`, turns that override off. A co-op entry's `+riding` rule or a
-map's own choice takes precedence (docs/dedicated_server.md, "Vehicle riding").
+map's own choice takes precedence (opence-docs/dedicated_server.md, "Vehicle riding").
 
 ## PufferPanel versions
 

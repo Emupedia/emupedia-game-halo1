@@ -155,7 +155,7 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1);
 /* network.client_timeout_seconds, in milliseconds (port/linux/src/port_config.c) */
 unsigned long network_client_timeout_milliseconds(void);
 /* a dedicated server (halo --server: port/linux/src/server_mode.c,
-port/linux/game/server_director.c; docs/dedicated_server.md): whether this
+port/linux/game/server_director.c; opence-docs/dedicated_server.md): whether this
 run is one; its start, before the game's (shell_xbox.c); its frames' pace
 (main.c); the game's fatal error ended with (main.c); and the console's
 output, which it logs and captures for its commands' replies (terminal.c) */

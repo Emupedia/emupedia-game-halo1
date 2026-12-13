@@ -883,7 +883,7 @@ def test_rotation_grammar():
 
 
 def test_vpn_policy_and_discord_bans(fresh):
-    """the VPN policy (docs/dedicated_server.md, "VPNs and linked Discord accounts"): /api/vpn and its check, the
+    """the VPN policy (opence-docs/dedicated_server.md, "VPNs and linked Discord accounts"): /api/vpn and its check, the
     capabilities, a join refused at the door as an event, a ban by a verified Discord account, and the players'
     Discord accounts with their addresses"""
     sim = fresh("--still", "--tick", "0.05")

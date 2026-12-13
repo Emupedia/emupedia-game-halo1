@@ -8,7 +8,7 @@ seconds while the page shows, and joined with Play here (the page's ?join=).
 
 - A master's list (GET /v1/servers) is signed over the exact bytes of its
   body (the header Signature: ed25519=<base64>, Signature-Key its key's id;
-  docs/master_protocol.md). The page checks it with WebCrypto's Ed25519 and
+  opence-docs/master_protocol.md). The page checks it with WebCrypto's Ed25519 and
   refuses a list whose signature fails, without its Signature-Key or with
   another key's, that is not protocol 1 of that key, or whose signed body's
   time (master.time) is more than 5 minutes old (a list replayed later) or
@@ -130,7 +130,7 @@ seconds while the page shows, and joined with Play here (the page's ?join=).
     } catch {
       return refuse('not JSON');
     }
-    // (docs/master_protocol.md, the list: its protocol, its key, and the
+    // (opence-docs/master_protocol.md, the list: its protocol, its key, and the
     // time in the signed body, which the unsigned header only repeats)
     if (!json || json.protocol !== 1 || !json.master || !Array.isArray(json.servers)) return refuse('not a list');
     if (json.master.key_id !== keyId) return refuse('signed with another key');

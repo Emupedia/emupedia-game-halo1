@@ -2,7 +2,7 @@
 NETWORK_LINK.H
 
 A dedicated server's door for VPNs, and the Discord accounts its machines
-show (network_link.c; docs/dedicated_server.md, "VPNs and linked Discord
+show (network_link.c; opence-docs/dedicated_server.md, "VPNs and linked Discord
 accounts").
 */
 

@@ -1,4 +1,4 @@
-"""A Discord link's pass and a dedicated server's netlist (docs/master_protocol.md, "The netlist", "Player keys,
+"""A Discord link's pass and a dedicated server's netlist (opence-docs/master_protocol.md, "The netlist", "Player keys,
 links and passes") against the master's test vectors: a pass read and its master's signature, a connection's binding
 and the player key's proof, a server's whole check of a pass at the door, the link page's code and the texts a link
 and a pass request sign, and which master's pass a join shows (port/linux/src/player_link.c); a netlist read, the

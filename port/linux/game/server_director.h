@@ -181,7 +181,7 @@ void server_event_map_share(long machine_index, char const *map, char const *sta
 
 /* ---------- the status (server_status.c) */
 
-/* the status (docs/dedicated_server.md, "The status"), as the role sees it */
+/* the status (opence-docs/dedicated_server.md, "The status"), as the role sees it */
 void server_status_write(struct server_json *json, int role);
 /* the server's identity, for the status and server_started: its process,
 start, instance, region, ports and publisher key's id */

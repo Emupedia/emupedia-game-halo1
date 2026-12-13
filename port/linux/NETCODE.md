@@ -456,7 +456,7 @@ a hand far past a corner). Such hits are counted in the host's log, and the
 host's `network.fire_origins` (true by default) turns the hand off.
 Then version 40 adds to the join request (`message_client_join_game_request`,
 0x70 bytes before) a Discord account's pass, 170 bytes, and its proof, 64
-(`port/linux/src/player_link.c`; `docs/master_protocol.md`, "Player keys,
+(`port/linux/src/player_link.c`; `opence-docs/master_protocol.md`, "Player keys,
 links and passes"), all zero for none: a dedicated server refuses a machine
 from a VPN's, Tor exit's or datacenter's address with one of five new
 rejection codes (`_rejection_code_vpn_link_required` and the four after it,
@@ -886,7 +886,7 @@ a pregame keep-alive every five seconds from the host
 
 ## Dedicated servers
 
-A dedicated server (`opence --server`: `docs/dedicated_server.md`) is a host
+A dedicated server (`opence --server`: `opence-docs/dedicated_server.md`) is a host
 as any other, with these differences, all on the host's side:
 
 - **No player of its own.** The host machine is in the game as machine 0
@@ -914,7 +914,7 @@ as any other, with these differences, all on the host's side:
 - **The flags.** Since version 39 a dedicated server's LAN advertisement
   carries `HALO_PORT_ADVERTISED_DEDICATED_FLAG` and its internet listing the
   dedicated flag (32); a listing published to the master servers is the
-  same signed listing (`docs/master_protocol.md`), and the master's probe
+  same signed listing (`opence-docs/master_protocol.md`), and the master's probe
   is answered on the tunnel's socket (`p2p.c`, `server_master_probe`).
 - **The timeout.** `network.client_timeout_seconds` (15 seconds by
   default) sets how long a host waits for a silent machine, and two more
@@ -1231,7 +1231,7 @@ Implementation lives in `mcc_share.c`, `mcc_share_package.c`,
 Managed-copy receipts and the removal UI preserve separate ownership of
 downloaded snapshots.
 Browser publication uses an owned OPFS journal and commit record instead of a
-directory rename; see [browser storage](../../docs/reading/browser_imports.md).
+directory rename; see [browser storage](../../opence-docs/reading/browser_imports.md).
 Browser gameplay, downloads and persistence have their own Milestone 14
 validation gates; native results do not establish browser compatibility.
 

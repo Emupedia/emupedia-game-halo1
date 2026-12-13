@@ -1,7 +1,7 @@
 /*
 SERVER_HTTP.C
 
-A dedicated server's web port (server_http.h; docs/dedicated_server.md,
+A dedicated server's web port (server_http.h; opence-docs/dedicated_server.md,
 "HTTP" and "The RCON"): HTTP/1.1 and WebSocket on non-blocking sockets,
 served by a thread of its own. What only reads the game is answered from
 the snapshots the game's thread leaves every half second (the status, the

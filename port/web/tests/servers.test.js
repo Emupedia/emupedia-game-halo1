@@ -306,7 +306,7 @@ test("a master fetched: its list checked, its listings read, a broken one left o
   assert.deepStrictEqual([stale.entries, stale.error], [[], 'an old list']);
 });
 
-test("docs/master_protocol.md's listing vector: verified, dedicated, its token in the invite", async () => {
+test("opence-docs/master_protocol.md's listing vector: verified, dedicated, its token in the invite", async () => {
   const vector = '484c01' + '0026' + '25' + '0000019c' + '68f533a0' +
     'fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025' + 'a0a1a2a3a4a5a6a7a8a9aaabacadaeaf' + '051001' +
     '10' + '4f70656e434520446564696361746564' + '0a' + '626c6f6f6467756c6368' + '03' + '435446' + '0000000000000000' +

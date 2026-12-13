@@ -1,4 +1,4 @@
-# opence-server: the OpenCE dedicated server (docs/dedicated_server.md). One replica: the server
+# opence-server: the OpenCE dedicated server (opence-docs/dedicated_server.md). One replica: the server
 # owns its tunnel port and the address players reach it at.
 
 nameOverride: ""
@@ -44,7 +44,7 @@ customMaps:
   volume: {}
   subPath: ""
 
-# The server's settings, as its HALO_* environment variables (docs/dedicated_server.md and
+# The server's settings, as its HALO_* environment variables (opence-docs/dedicated_server.md and
 # port/linux/README.md, "Dedicated server"). A value given here wins over config.toml, and sv_set
 # and the web page's settings cannot change it. Each is unset by default (empty, or null): the
 # setting is then config.toml's, or the server's default (named below), and can be changed from

@@ -2,7 +2,7 @@
 NETWORK_MAP_VOTE.C
 
 A dedicated server's vote for the next game (server.map_vote;
-docs/dedicated_server.md, "Map votes"; port/linux/NETCODE.md). As its lobby
+opence-docs/dedicated_server.md, "Map votes"; port/linux/NETCODE.md). As its lobby
 opens after a game with players in it, the director picks
 server.map_vote_choices (4) entries of its rotation at random and every
 client's lobby opens its vote screen (menu_functions.c): the choices, their
