@@ -108,6 +108,13 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		if (!writers.has(name)) writers.set(name, throttled((value) => write(name, value), { schedule, now }));
 		return writers.get(name);
 	};
+	// a slider that was dragged shows where it was dragged to until the game has the value: what the link has cached is the one before, and the slider would go back to it when it is let go of
+	const dragged = new Map();
+	const held = (name, cached) => (dragged.has(name) && !writers.get(name).idle() ? dragged.get(name) : cached());
+	const send = (name, shown, text) => {
+		dragged.set(name, shown);
+		slider(name)(text);
+	};
 	const busy = () => [...writers.values()].some((writer) => !writer.idle());
 	const writeAll = (pairs, ui) => pairs.reduce((done, [name, value]) => done.then(() => write(name, value)), Promise.resolve()).then(() => ui.render());
 
@@ -117,8 +124,8 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 	};
 	const volume = (label, name, help) => ({
 		kind: 'range', label, min: 0, max: 100, step: 1, dflt: 100, live: true, help, fmt: (value) => `${Math.round(value)}%`,
-		get: () => percent(name) ?? 100,
-		set: (value) => slider(name)(String(Math.round(value) / 100)),
+		get: () => held(name, () => percent(name) ?? 100),
+		set: (value) => send(name, value, String(Math.round(value) / 100)),
 	});
 	const toggle = (ui, label, name, dflt, help) => {
 		const cached = link.cached(name);
@@ -154,11 +161,11 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 			d.push(words(ui, 'Scale', HELP.scale, 'display.resolution_scaling', SCALES));
 			d.push({
 				kind: 'range', label: 'Field of view', ...FOV, live: true, help: HELP.fov, fmt: (value) => (value <= FOV.min ? 'Default' : `${Math.round(value)}°`),
-				get: () => {
+				get: () => held('display.fov', () => {
 					const value = number(link.cached('display.fov'));
 					return value === null || value <= 0 ? FOV.dflt : clamp(Math.round(value / FOV.step) * FOV.step, FOV.min, FOV.max);
-				},
-				set: (value) => slider('display.fov')(value <= FOV.min ? '0' : String(Math.round(value))),
+				}),
+				set: (value) => send('display.fov', value, value <= FOV.min ? '0' : String(Math.round(value))),
 			});
 			return d;
 		},
@@ -167,8 +174,8 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 				if (!link.available()) return d;
 				const sensitivity = (label, name, range, help) => ({
 					kind: 'range', label, ...range, live: true, help, fmt: (value) => (range.min === 0 && value === 0 ? 'Same' : Number(value).toFixed(1)),
-					get: () => clamp(number(link.cached(name)) ?? range.dflt, range.min, range.max),
-					set: (value) => slider(name)(String(Math.round(value * 10) / 10)),
+					get: () => held(name, () => clamp(number(link.cached(name)) ?? range.dflt, range.min, range.max)),
+					set: (value) => send(name, value, String(Math.round(value * 10) / 10)),
 				});
 				d.push(sensitivity('Mouse sensitivity', 'input.mouse_sensitivity', SENSITIVITY, HELP.sensitivity));
 				d.push(sensitivity('Vertical sensitivity', 'input.mouse_vertical_sensitivity', VERTICAL, HELP.vertical));
