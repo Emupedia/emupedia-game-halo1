@@ -11,7 +11,7 @@
 
 import { createCanvasShell } from './shell/canvas-shell.js';
 import { endGame, wrapGameOptions } from './game-hooks.js';
-import { haloShell, webFrames } from './shell-config.js';
+import { haloShell, moveLayers, webFrames } from './shell-config.js';
 
 let stamp = null;           // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -23,6 +23,7 @@ function buildShell(options) {
 	built = true;
 	const frames = webFrames(() => game);
 	const shell = createCanvasShell(haloShell({ canvas: document.getElementById('canvas'), mount: document.getElementById('game'), frames, stamp }));
+	moveLayers(shell.el.frame);
 	shell.show();
 	shell.start();
 	document.getElementById('toolbar').hidden = true;

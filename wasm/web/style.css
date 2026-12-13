@@ -115,6 +115,9 @@ button.danger { border-color: var(--bad); background: var(--bad-ground); color: 
    controls (10: under the bar, which stays in reach), the loading spinner, the invite of a hosted game, OpenCE's toolbar (while the shell is not there), the update banner and the sheets. */
 
 #game { position: fixed; inset: 0; background: #000; }
+/* the game takes its size from its canvas, so the canvas has one of its own where OpenCE's page has it: the window.  (In the shell's frame, shell/style.css gives it the same; without the shell, where
+   the page is OpenCE's own, this is all there is: with no rule the canvas is 300 by 150 in a corner.) */
+#canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 #game .starting { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--label); text-transform: uppercase; letter-spacing: 0.08em; pointer-events: none; }
 .spinner { width: 40px; height: 40px; border: 3px solid var(--edge-dim); border-top-color: var(--edge-bright); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
