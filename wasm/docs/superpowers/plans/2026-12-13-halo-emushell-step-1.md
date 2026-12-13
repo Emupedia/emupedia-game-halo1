@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- The folder is `wasm/`; the shell is the submodule `wasm/shell`; the output is `dist/emupedia-halo/` (`dist/`, `build/` and `assets/` are ignored); the branch is `emushell`; the shell id is `halo`.
+- The folder is `wasm/`; the shell is the submodule `wasm/shell`; the output is `dist/emupedia-halo/` (`dist/`, `build/` and `assets/` are ignored); the branch is `wasm-port`; the shell id is `halo`.
 - No edit to OpenCE's files (`source/`, `port/`, `tools/`, `.github/`, `docs/`). OpenCE's scripts reach the page unchanged. The only changes outside `wasm/` are in the shell repository, `<emupedia-shell checkout>`: the options `frames` and `effects`, both optional, so that Raptor, Tyrian, Half-Life and Quake II are unchanged.
 - The page has no visit counter and loads no script from another origin. It keeps OpenCE's disclaimer that the project is unofficial. It adds no Halo art; it uses OpenCE's icons and fonts.
 - `fullscreenKeys` is `['Escape']`. `capture` is `true` (Capture mouse on click is on by default). `sdl` is `true`. `effects` is `false` (a canvas whose control went to a worker cannot be read by the main thread, so a screen effect would draw black over the game).
@@ -66,7 +66,7 @@ Repository: `<emupedia-shell checkout>`, branch `main`. Work there, not in `wasm
 
 - [ ] **Step 1: Write the failing test** `wasm/test/scaffold.test.mjs` (`node:test`): `'the shell submodule has the frames and effects options'` reads `wasm/shell/web/canvas-shell.js` and asserts it contains `options.frames` and `options.effects`.
 - [ ] **Step 2:** Run `node --test "wasm/test/*.test.mjs"`. Expected: FAIL (no such file).
-- [ ] **Step 3:** `git switch -c emushell`; add the submodule from the local checkout (`git -c protocol.file.allow=always submodule add <emupedia-shell checkout> wasm/shell`), then set its URL in `.gitmodules` to `https://github.com/Emupedia/emupedia-shell.git` and run `git submodule sync`. (The pinned commit exists only locally until the owner pushes the shell: say so in the README.) Write `wasm/README.md`: the notice that an AI wrote it, as in `emupedia-game-half-life1.git/wasm/README.md`; the layout table of the spec; the commands of this plan as they come to exist.
+- [ ] **Step 3:** `git switch -c wasm-port`; add the submodule from the local checkout (`git -c protocol.file.allow=always submodule add <emupedia-shell checkout> wasm/shell`), then set its URL in `.gitmodules` to `https://github.com/Emupedia/emupedia-shell.git` and run `git submodule sync`. (The pinned commit exists only locally until the owner pushes the shell: say so in the README.) Write `wasm/README.md`: the notice that an AI wrote it, as in `emupedia-game-half-life1.git/wasm/README.md`; the layout table of the spec; the commands of this plan as they come to exist.
 - [ ] **Step 4:** Run `node --test "wasm/test/*.test.mjs"`. Expected: PASS.
 - [ ] **Step 5:** Commit: `Halo: the wasm folder, with EmuShell as a submodule and the design and plan of the EmuShell page`.
 

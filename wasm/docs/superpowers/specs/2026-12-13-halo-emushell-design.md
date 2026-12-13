@@ -167,7 +167,7 @@ Each step is shippable, has tests, and ends with a check on the real engine.
 
 ## Process
 
-- Work happens on the branch `emushell` of this repository, in small commits, with the Claude co-author line. The shell is changed on `main` of `emupedia-shell` in small commits of its own habit. Nothing is pushed
+- Work happens on the branch `wasm-port` of this repository, in small commits, with the Claude co-author line. The shell is changed on `main` of `emupedia-shell` in small commits of its own habit. Nothing is pushed
   without the owner saying so. During work `wasm/shell` points at the local checkout; a step that changed the shell pushes the shell first and then records the commit here.
 - `wasm/` belongs to this repository and is not proposed to OpenCE: it carries a GPL-2.0-or-later submodule and Emupedia's own notice that an AI wrote it, and OpenCE's pull request rules (size, reviewer's guide,
   the README style) are not applied to it. OpenCE's merges into `main` need no care for it, since it is new files only.
@@ -199,7 +199,7 @@ The page is the shell's (GPL-2.0-or-later) and OpenCE's (AGPL-3.0-or-later). "Or
 4. The output is `dist/emupedia-halo/` (`dist/` is ignored).
 5. Fullscreen asks the browser for Escape only.
 6. The test maps are the owner's own, in the ignored `assets/maps`.
-7. The branch is `emushell`.
+7. The branch is `wasm-port`, as in the other Emupedia ports (Quake II, Half-Life, Raptor, Tyrian): `main` stays what OpenCE has, the work is on `wasm-port`, and it is what GitHub shows and serves once it is pushed and made the default.
 8. The step order above: saved games export and import in the bar, which OpenCE's page has as an Export button only, is step 4; the launcher's button stays until then.
 9. A first page that is plain; the look of the game's menu is for step 4 and the owner's say.
 10. The shell id is `halo`.
