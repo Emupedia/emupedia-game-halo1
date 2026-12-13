@@ -1,0 +1,273 @@
+// The game's own settings as rows of the game bar (wasm/web/rows.js), on a fake link and a fake shell.   node --test "wasm/test/*.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FRAME_RATES, SCALES, SETTINGS, frameRateChoice, frameRateSettings, haloRows, throttled } from '../web/rows.js';
+
+/** A link whose game holds `values`; the link's cache holds them too (primed), or nothing until a get (a game just started). `written` is every set, in order; bump() is a setting that the game's own Settings screen changed. */
+function fakeLink({ available = true, values = {}, primed = true } = {}) {
+	const written = [], reads = [], cache = primed ? { ...values } : {};
+	let changes = 0;
+	return {
+		written, reads, values,
+		available: () => available,
+		cached: (name) => (name in cache ? cache[name] : null),
+		get: async (name) => {
+			reads.push(name);
+			if (!(name in values)) return { status: 'noSuchSetting', value: '' };
+			cache[name] = values[name];
+			return { status: 'done', value: values[name] };
+		},
+		set: async (name, value) => { written.push([name, value]); values[name] = value; cache[name] = value; changes++; return { status: 'done', value }; },
+		changes: () => changes,
+		bump(name, value) { values[name] = value; changes++; },
+	};
+}
+
+/** The shell's helpers as a row needs them. */
+function fakeUi() {
+	const ui = { renders: 0, choiceRow: (spec) => ({ kind: 'go', ...spec, act() {} }), render() { ui.renders++; } };
+	return ui;
+}
+
+/** Timers that the test moves. */
+function fakeClock() {
+	const timers = [];
+	let time = 0;
+	return {
+		now: () => time,
+		schedule: (fn, ms) => { timers.push({ at: time + ms, fn }); },
+		async advance(ms) {
+			const end = time + ms;
+			while (time < end) {
+				time = Math.min(end, time + 1);
+				for (const timer of timers.filter((t) => t.at <= time)) { timers.splice(timers.indexOf(timer), 1); timer.fn(); }
+				for (let i = 0; i < 6; i++) await Promise.resolve();
+			}
+		},
+	};
+}
+
+const START = {
+	'audio.music_volume': '0.5', 'audio.effects_volume': '1.0', 'display.vsync': 'false', 'display.max_fps': '60', 'display.resolution_scaling': '75%', 'display.fov': '0.0',
+	'input.mouse_sensitivity': '1.5', 'input.mouse_vertical_sensitivity': '0.0', 'input.invert_mouse': 'false', 'input.touch_controls': 'auto', 'input.touch_aim_assist': 'true',
+};
+
+/** The rows of one menu, with the clock and link that built them. */
+function menus(values = START, options = {}) {
+	const link = fakeLink({ values: { ...values }, primed: options.primed !== false }), clock = fakeClock(), ui = fakeUi();
+	const rows = haloRows(link, { schedule: clock.schedule, now: clock.now, ...options });
+	const of = (build) => { const d = []; build(d, ui); return d; };
+	return {
+		link, clock, ui, rows,
+		sound: () => of(rows.menu.sound),
+		video: () => of(rows.menu.video),
+		mouse: () => of(rows.menu.mouse.rows),
+		touch: () => of(rows.menu.touch.rows),
+	};
+}
+// (the chain of promises of a write is over by the next turn of the real timers)
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const row = (d, label) => d.find((r) => r.label === label);
+const labels = (d) => d.map((r) => r.label);
+
+test('an engine with no mailbox gets no rows', () => {
+	const link = fakeLink({ available: false });
+	const { menu } = haloRows(link);
+	for (const build of [menu.sound, menu.video, menu.mouse.rows, menu.touch.rows]) {
+		const d = [];
+		assert.equal(build(d, fakeUi()), d);
+		assert.deepEqual(d, []);
+	}
+});
+
+test('Sound has Music and Sound FX, 0 to 100 in the game\'s tenths of 1', async () => {
+	const m = menus();
+	const d = m.sound();
+	assert.deepEqual(labels(d), ['Music', 'Sound FX']);
+	const music = row(d, 'Music'), effects = row(d, 'Sound FX');
+	for (const slider of [music, effects]) assert.deepEqual([slider.kind, slider.min, slider.max, slider.step, slider.dflt, slider.live], ['range', 0, 100, 1, 100, true]);
+	assert.equal(music.get(), 50);
+	assert.equal(effects.get(), 100);
+	assert.equal(music.fmt(30), '30%');
+	music.set(30);
+	await settle();
+	assert.deepEqual(m.link.written, [['audio.music_volume', '0.3']]);
+	effects.set(0);
+	await m.clock.advance(200);
+	assert.deepEqual(m.link.written.at(-1), ['audio.effects_volume', '0']);
+});
+
+test('Frame rate is the display\'s, or 30, 60, 120, 144 and 240 with the display\'s wait off', async () => {
+	assert.deepEqual(FRAME_RATES, ['Display rate', '30', '60', '120', '144', '240']);
+	assert.deepEqual(frameRateSettings('Display rate'), [['display.vsync', 'true']]);
+	assert.deepEqual(frameRateSettings('60'), [['display.vsync', 'false'], ['display.max_fps', '60']]);
+	assert.equal(frameRateChoice('true', '60'), 'Display rate');
+	assert.equal(frameRateChoice('false', '60'), '60');
+	assert.equal(frameRateChoice('false', '165'), 'Custom (165)');
+	assert.equal(frameRateChoice('false', '-1'), 'Custom (no limit)');
+	assert.equal(frameRateChoice('false', '0'), 'Custom (auto)');
+	assert.equal(frameRateChoice(null, '60'), null);
+	const m = menus();
+	const frame = row(m.video(), 'Frame rate');
+	assert.equal(frame.kind, 'go');
+	assert.equal(frame.value, '60');
+	const choices = frame.choices();
+	assert.deepEqual(choices.map((c) => c.label), FRAME_RATES);
+	assert.deepEqual(choices.filter((c) => c.checked).map((c) => c.label), ['60']);
+	choices.find((c) => c.label === '120').set();
+	await settle();
+	assert.deepEqual(m.link.written, [['display.vsync', 'false'], ['display.max_fps', '120']]);
+	choices.find((c) => c.label === 'Display rate').set();
+	await settle();
+	assert.deepEqual(m.link.written.at(-1), ['display.vsync', 'true']);
+	assert.ok(m.ui.renders > 0, 'the row draws again with the new value');
+});
+
+test('Frame rate says a rate that the game\'s own screens set and the row has not, and checks none', () => {
+	for (const [fps, text] of [['165', 'Custom (165)'], ['-1', 'Custom (no limit)'], ['0', 'Custom (auto)']]) {
+		const m = menus({ ...START, 'display.max_fps': fps });
+		const frame = row(m.video(), 'Frame rate');
+		assert.equal(frame.value, text);
+		assert.deepEqual(frame.choices().filter((c) => c.checked), []);
+	}
+});
+
+test('Scale is a percent of the display, and Original is the Xbox\'s 480 lines', async () => {
+	assert.deepEqual(SCALES.map(([label]) => label), ['Native', '75%', '50%', '25%', 'Original']);
+	const m = menus();
+	const scale = row(m.video(), 'Scale');
+	assert.equal(scale.value, '75%');
+	const choices = scale.choices();
+	assert.deepEqual(choices.filter((c) => c.checked).map((c) => c.label), ['75%']);
+	choices.find((c) => c.label === 'Original').set();
+	await settle();
+	assert.deepEqual(m.link.written, [['display.resolution_scaling', 'original']]);
+});
+
+test('Field of view starts at Default, which is 0, and goes from 80 to 150', async () => {
+	const m = menus();
+	const fov = row(m.video(), 'Field of view');
+	assert.deepEqual([fov.kind, fov.min, fov.max, fov.step, fov.dflt], ['range', 75, 150, 5, 75]);
+	assert.equal(fov.fmt(75), 'Default');
+	assert.equal(fov.fmt(95), '95°');
+	assert.equal(fov.get(), 75);
+	fov.set(100);
+	await settle();
+	fov.set(75);
+	await m.clock.advance(200);
+	assert.deepEqual(m.link.written, [['display.fov', '100'], ['display.fov', '0']]);
+	m.link.values['display.fov'] = '110';
+	await m.link.get('display.fov');
+	assert.equal(row(m.video(), 'Field of view').get(), 110);
+});
+
+test('Mouse controls have the two sensitivities and Invert mouse', async () => {
+	const m = menus();
+	const d = m.mouse();
+	assert.deepEqual(labels(d), ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse']);
+	const [horizontal, vertical, invert] = d;
+	assert.deepEqual([horizontal.min, horizontal.max, horizontal.step, horizontal.dflt], [0.1, 4, 0.1, 1]);
+	assert.deepEqual([vertical.min, vertical.max, vertical.step, vertical.dflt], [0, 4, 0.1, 0]);
+	assert.equal(horizontal.get(), 1.5);
+	assert.equal(vertical.fmt(0), 'Same');
+	assert.equal(vertical.fmt(2), '2.0');
+	horizontal.set(2.3000000000000003);
+	await settle();
+	assert.deepEqual(m.link.written, [['input.mouse_sensitivity', '2.3']]);
+	assert.equal(invert.kind, 'toggle');
+	assert.equal(invert.value, 'Off');
+	invert.act();
+	await settle();
+	assert.deepEqual(m.link.written.at(-1), ['input.invert_mouse', 'true']);
+	assert.equal(row(m.mouse(), 'Invert mouse').value, 'On');
+});
+
+test('Touch controls have Show controls (Auto, On, Off) and Aim assist', async () => {
+	const m = menus();
+	const d = m.touch();
+	assert.deepEqual(labels(d), ['Show controls', 'Aim assist']);
+	const show = row(d, 'Show controls');
+	assert.equal(show.value, 'Auto');
+	assert.deepEqual(show.choices().map((c) => c.label), ['Auto', 'On', 'Off']);
+	show.choices().find((c) => c.label === 'Off').set();
+	await settle();
+	assert.deepEqual(m.link.written, [['input.touch_controls', 'off']]);
+	assert.equal(row(d, 'Aim assist').value, 'On');
+	row(d, 'Aim assist').act();
+	await settle();
+	assert.deepEqual(m.link.written.at(-1), ['input.touch_aim_assist', 'false']);
+});
+
+test('opening the panel with values outside a row\'s list writes nothing', () => {
+	const m = menus({ ...START, 'display.max_fps': '165', 'display.fov': '60.0', 'input.mouse_sensitivity': '7.5', 'input.touch_controls': 'sometimes', 'display.resolution_scaling': '90%', 'audio.music_volume': '3.0' });
+	for (const build of [m.sound, m.video, m.mouse, m.touch]) for (const r of build()) { r.get?.(); r.value; r.choices?.(); }
+	assert.deepEqual(m.link.written, []);
+	const d = m.video();
+	assert.ok(row(d, 'Field of view').get() >= 75, 'a field of view below the row\'s is shown at the nearest end');
+	assert.ok(m.sound()[0].get() <= 100, 'a volume above the row\'s is shown at the end');
+	assert.equal(row(m.mouse(), 'Mouse sensitivity').get(), 4);
+});
+
+test('a dragged slider writes about 8 times a second, and the last value goes out', async () => {
+	const clock = fakeClock(), sent = [];
+	const write = throttled(async (value) => { sent.push(value); }, { schedule: clock.schedule, now: clock.now });
+	for (let i = 1; i <= 50; i++) { write(i); await clock.advance(10); }
+	await clock.advance(300);
+	assert.ok(sent.length <= 6, `${sent.length} writes in half a second`);
+	assert.ok(sent.length >= 3);
+	assert.equal(sent.at(-1), 50);
+	assert.equal(sent[0], 1, 'the first goes out at once');
+});
+
+test('a write in flight is not overtaken: the newest value waits for it', async () => {
+	const clock = fakeClock(), sent = [], gates = [];
+	const write = throttled((value) => new Promise((resolve) => { sent.push(value); gates.push(resolve); }), { schedule: clock.schedule, now: clock.now });
+	write(1);
+	write(2);
+	write(3);
+	await clock.advance(500);
+	assert.deepEqual(sent, [1]);
+	gates[0]();
+	await clock.advance(200);
+	assert.deepEqual(sent, [1, 3]);
+});
+
+test('the rows look again when the game says a setting changed, and not for their own writes', async () => {
+	const m = menus({ ...START }, { primed: false });
+	const changed = [];
+	const stop = m.rows.watch(() => changed.push(m.link.reads.length), { period: 120 });
+	await m.clock.advance(130);
+	assert.deepEqual([...new Set(m.link.reads)].sort(), [...SETTINGS].sort(), 'all of the rows\' settings are read when the link is first there');
+	assert.equal(changed.length, 1);
+	const reads = m.link.reads.length;
+	await m.clock.advance(600);
+	assert.equal(m.link.reads.length, reads, 'nothing is read while nothing changes');
+	// the row's own write moves the game's count too
+	row(m.sound(), 'Music').set(10);
+	await m.clock.advance(600);
+	assert.equal(m.link.reads.length, reads, 'a write of the row\'s is not a change of the game\'s');
+	// the game's own Settings screen
+	m.link.bump('display.fov', '95.0');
+	await m.clock.advance(300);
+	assert.ok(m.link.reads.length > reads, 'a change of the game\'s is read');
+	assert.equal(changed.length, 2);
+	stop();
+	const after = m.link.reads.length;
+	m.link.bump('display.fov', '100.0');
+	await m.clock.advance(600);
+	assert.equal(m.link.reads.length, after, 'a stopped watch reads nothing');
+});
+
+test('an engine that gets a mailbox late is read when it does', async () => {
+	const values = { ...START }, link = fakeLink({ available: false, values }), clock = fakeClock();
+	const rows = haloRows(link, { schedule: clock.schedule, now: clock.now });
+	const stop = rows.watch(() => {}, { period: 120 });
+	await clock.advance(500);
+	assert.deepEqual(link.reads, []);
+	const available = link.available;
+	link.available = () => true;
+	await clock.advance(300);
+	assert.ok(link.reads.length >= SETTINGS.length);
+	link.available = available;
+	stop();
+});
