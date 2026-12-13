@@ -207,3 +207,24 @@ test('the changes and the clock are the words the game writes, and the pause req
 	link.askPause(PAUSE_ASK.resume);
 	assert.equal(game.words[WORDS.pauseRequest], PAUSE_ASK.resume);
 });
+
+test('the address of the words is asked of the engine once for a module, not on every look', async () => {
+	const game = makeGame(), clock = makeClock(game);
+	let asked = 0;
+	const address = game._web_mailbox;
+	game._web_mailbox = () => { asked++; return address(); };
+	const link = linkFor(game, clock);
+	for (let i = 0; i < 5; i++) { link.changes(); link.pauseState(); link.available(); }
+	const read = link.get('display.fov');
+	await clock.advance(40);
+	await read;
+	assert.equal(asked, 1);
+	// (another module: another game, another address)
+	const other = makeGame({ at: 128 });
+	let current = game;
+	const switching = settingsLink(() => current, { schedule: clock.schedule, now: clock.now });
+	switching.changes();
+	current = other;
+	Atomics.store(other.words, WORDS.changes, 9);
+	assert.equal(switching.changes(), 9);
+});

@@ -28,13 +28,17 @@ export function settingsLink(getGame, { timeout = 1500, interval = 15, schedule 
 	let busy = false;
 	let unanswered = null;           // the counter of a request that timed out, which the game may still answer: until it does, the text it holds is not the page's to write over
 
-	// the words and the memory, or null when the engine has no mailbox
+	// the words and the memory, or null when the engine has no mailbox (the address is asked of a module once: the memory does not move, and this is looked at many times a second)
+	let known = null;
 	const open = () => {
 		const game = getGame();
 		if (!game || typeof game._web_mailbox !== 'function' || !game.HEAPU32 || !game.HEAPU8) return null;
+		if (known && known.game === game) return known.box;
 		const at = game._web_mailbox();
 		if (!at) return null;
-		return { bytes: game.HEAPU8, at, words: new Int32Array(game.HEAPU32.buffer, at, WORDS.count) };
+		const box = { bytes: game.HEAPU8, at, words: new Int32Array(game.HEAPU32.buffer, at, WORDS.count) };
+		known = { game, box };
+		return box;
 	};
 
 	const send = (text) => new Promise((resolve) => {

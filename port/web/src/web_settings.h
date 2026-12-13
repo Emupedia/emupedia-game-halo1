@@ -34,7 +34,10 @@ enum
 	_web_settings_pause_state = 5,
 	/* (6 and 7 are not used) */
 	/* the page's: "set NAME VALUE" or "get NAME", WEB_SETTINGS_TEXT_BYTES long;
-	the game's: the value the setting has, as text */
+	the game's: the value the setting has, as text. A request is at most
+	WEB_SETTINGS_TEXT_BYTES - 1 bytes (a string value is UTF-8 and has no byte
+	below 0x20); a value of more bytes than that comes back cut at that, and
+	still "done": no setting that the page may use has one */
 	_web_settings_request_text = 8,
 	_web_settings_reply_text = 40,
 	WEB_SETTINGS_TEXT_BYTES = 128,

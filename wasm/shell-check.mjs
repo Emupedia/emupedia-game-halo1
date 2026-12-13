@@ -123,6 +123,7 @@ const same = (actual, wanted, what) => assert(JSON.stringify(actual) === JSON.st
 async function main() {
 	assert(fs.existsSync(path.join(siteFolder, 'version.json')), `no site in ${siteFolder}: node wasm/pack-web.mjs --site=<OpenCE's site> first`);
 	// (a copy of the site is what is served: a case that wants another engine puts it there, and the site that was packed stays as it is)
+	for (const name of fs.readdirSync(os.tmpdir())) if (/^halo-(site|noshell|release)-/.test(name)) fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });       // (what a run that was stopped left)
 	const served = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-site-'));
 	fs.cpSync(siteFolder, served, { recursive: true });
 	const site = serveSite(served, PORT);
@@ -323,7 +324,7 @@ async function main() {
 					document.querySelector('#b-settings').click();
 					return screens;
 				})()`);
-				const has = (screen, wanted) => { for (const label of wanted) assert(screens[screen].includes(label), `${screen} has no ${label}: ${screens[screen]}`); };
+				const has = (screen, wanted) => { assert(screens[screen], `the panel has no ${screen} screen`); for (const label of wanted) assert(screens[screen].includes(label), `${screen} has no ${label}: ${screens[screen]}`); };
 				has('Sound', ['Music', 'Sound FX']);
 				has('Video', ['Frame rate', 'Scale', 'Field of view', 'Brightness']);
 				has('Mouse', ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Raw input']);
@@ -561,8 +562,9 @@ async function main() {
 				playing.error = null;
 				await startGame();
 				// (the test's log line for each player says that the level is being played)
-				await chrome.waitFor(`true`, 1000);
-				for (let i = 0; i < 240 && !chrome.logs.some((line) => /network test|net test|network_test/i.test(line) && /player|score|hosting|host/i.test(line)); i++) await sleep(500);
+				const hosted = () => chrome.logs.some((line) => /network test: tick \d+ player/.test(line));
+				for (let i = 0; i < 240 && !hosted(); i++) await sleep(500);
+				assert(hosted(), 'the game did not host the test game in 120 s (no line of the network test for a player): the case would say nothing about a game with other people in it');
 				say(`the page logged of the hosted game: ${chrome.logs.filter((line) => /network test|net test|network_test/i.test(line)).slice(-3).join(' | ').slice(0, 300)}`);
 				const hide = (hidden) => chrome.evaluate(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} }); document.dispatchEvent(new Event('visibilitychange')); })()`);
 				await hide(true);

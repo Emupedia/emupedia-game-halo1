@@ -130,11 +130,53 @@ static int value_is_real(const char *value)
 	return !*value;
 }
 
+/* UTF-8 as RFC 3629 has it (no overlong forms, no surrogates, nothing above U+10FFFF), and no byte below 0x20:
+what config.toml can be given as a string, since config_write writes the bytes as they are */
 static int value_is_text(const char *value)
 {
-	for (; *value; value++)
-		if ((unsigned char)*value < 0x20)
+	const unsigned char *byte = (const unsigned char *)value;
+
+	while (*byte)
+	{
+		unsigned long code, minimum;
+		int extra;
+
+		if (*byte < 0x20)
 			return 0;
+		if (*byte < 0x80)
+		{
+			byte++;
+			continue;
+		}
+		if (*byte >= 0xC2 && *byte <= 0xDF)
+		{
+			extra = 1;
+			code = *byte & 0x1F;
+			minimum = 0x80;
+		}
+		else if (*byte >= 0xE0 && *byte <= 0xEF)
+		{
+			extra = 2;
+			code = *byte & 0x0F;
+			minimum = 0x800;
+		}
+		else if (*byte >= 0xF0 && *byte <= 0xF4)
+		{
+			extra = 3;
+			code = *byte & 0x07;
+			minimum = 0x10000;
+		}
+		else
+			return 0;
+		for (byte++; extra > 0; extra--, byte++)
+		{
+			if ((*byte & 0xC0) != 0x80)
+				return 0;
+			code = (code << 6) | (*byte & 0x3F);
+		}
+		if (code < minimum || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))
+			return 0;
+	}
 	return 1;
 }
 
