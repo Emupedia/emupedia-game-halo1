@@ -17,8 +17,13 @@ changed: the pack step takes a site that OpenCE built, replaces its page, adds t
 ## What the game bar has
 
 Fullscreen, Capture mouse, master volume and mute, the frame rate (the game's own count), and a settings panel with Video (Brightness), Sound, Controls (Mouse controls: Raw input and
-Capture mouse on click), User Interface (UI scale, bar position, minimal bar, Ask before closing, the frame rate counter) and About. Rebinding keys, the game's own volumes and settings,
-Aspect ratio and Scale, and saved games in the bar are the next steps of the design.
+Capture mouse on click), User Interface (UI scale, bar position, minimal bar, Ask before closing, the frame rate counter) and About. Rebinding keys, How to play, Gamepad, Aspect ratio and
+saved games in the bar are the next steps of the design.
+
+With the engine of this repository (it has the setting mailbox, step 2) the panel also has the game's own settings, the ones of its Settings screens, with the values those screens offer, and they move with
+them when the player changes one there: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity and Invert mouse (Controls, Mouse controls); Show controls and
+Aim assist (Controls, Touch controls). A game played alone (a level on this machine: not the main menu, a network game, a film or a cinematic) is paused while the page is hidden, and says so ("Paused: click to
+continue") when the page is shown; a click on the game takes up that pause, and only that: a pause of the player's own is left as it is.
 
 There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
 the page cannot read it (`drawImage`, `texImage2D` and `createImageBitmap` give transparent black, `captureStream` gives no frames): the effects would be drawn black over the game. Brightness,
@@ -28,7 +33,7 @@ which is a filter of the canvas as it is shown, does work.
 
 | Path | What it is |
 |---|---|
-| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) |
+| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
 | `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json` |
 | `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
@@ -93,7 +98,7 @@ with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says s
 - Chrome only. OpenCE runs in Firefox, and the shell has been tried in Chrome only.
 - The Chrome of the checks does not make the frame fullscreen (its desktop is not the one that is shown, and the built-in browser pane does not honour `requestFullscreen` either), so the fullscreen button, and the game bar staying over a fullscreen game, have not been seen working:
   what the code does when the game fails in fullscreen is tested without a browser (`test/game-hooks.test.mjs`).
-- The game's own settings (`config.toml`), key bindings and volumes are read when the game starts and are not in the game bar: that is step 2.
+- Key bindings are not in the game bar yet (step 2b): the game's own Settings screens have them. The rows of the game's settings and the pause of a hidden page need this repository's engine (see Use).
 
 ## To try by hand
 

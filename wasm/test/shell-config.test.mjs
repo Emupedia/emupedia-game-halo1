@@ -69,3 +69,20 @@ test('moveLayers tolerates a layer that the page does not have', () => {
 	assert.deepEqual(moveLayers(frame, doc), ['starting']);
 	assert.equal(frame.children.length, 1);
 });
+
+test('haloShell without the rows of the game has no menu: an engine with no mailbox is step 1\'s page', () => {
+	const canvas = {}, mount = {}, frames = () => 0;
+	const options = haloShell({ canvas, mount, frames, stamp: STAMP });
+	assert.deepEqual(Object.keys(options.bar), ['about']);
+	assert.deepEqual(haloShell({ canvas, mount, frames, stamp: STAMP, rows: null }), options);
+});
+
+test('haloShell with the rows of the game gives them as the bar\'s menu and keeps the rest', () => {
+	const rows = { menu: { sound() {}, video() {}, mouse: { rows() {} }, touch: { rows() {} } } };
+	const options = haloShell({ canvas: {}, mount: {}, frames: () => 0, stamp: STAMP, rows });
+	assert.equal(options.bar.menu, rows.menu);
+	assert.deepEqual(options.bar.about, { label: 'About Halo', help: 'What this page runs, and which build.' });
+	assert.deepEqual(Object.keys(options.bar).sort(), ['about', 'menu']);
+	assert.equal(options.effects, false);
+	assert.equal(options.sdl, true);
+});

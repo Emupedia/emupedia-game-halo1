@@ -23,8 +23,18 @@ export function wrapGameOptions(options, onEnd) {
 	return options;
 }
 
-/** The game is over: the shell stops (its question before the page is left, its frame counter), and the page leaves fullscreen, where the fatal sheet and the questions of app.js could not be seen. */
-export function endGame({ shell, doc = document }) {
+/**
+ * The game is over: the shell stops (its question before the page is left, its frame counter), what the page started for the game stops (stops: the functions that do, such as the watch of the rows
+ * and the pause when the page is hidden; one that throws does not keep the others), and the page leaves fullscreen, where the fatal sheet and the questions of app.js could not be seen.
+ */
+export function endGame({ shell, doc = document, stops = [] }) {
+	for (const stop of stops) {
+		try {
+			stop();
+		} catch {
+			// (already stopped)
+		}
+	}
 	shell.stop();
 	if (!doc.fullscreenElement) return;
 	try {

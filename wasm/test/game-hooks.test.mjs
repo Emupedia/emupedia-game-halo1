@@ -56,3 +56,11 @@ test('endGame stops the shell and leaves fullscreen only when something is fulls
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(stopped, 3);
 });
+
+test('endGame also stops what the page started for the game, and a stop that throws does not keep the others', () => {
+	const calls = [];
+	const shell = { stop() { calls.push('shell'); } };
+	const doc = { fullscreenElement: null };
+	endGame({ shell, doc, stops: [() => calls.push('watch'), () => { throw new Error('already stopped'); }, () => calls.push('pause')] });
+	assert.deepEqual(calls.sort(), ['pause', 'shell', 'watch']);
+});
