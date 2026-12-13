@@ -1954,6 +1954,15 @@ void *ui_widget_realloc(
 		line);
 }
 
+/* port: whether a widget that pauses the game's clock is open (the pause menu
+counts them in pause_game_time_count, and starts the clock again when the last
+one closes), for the web page's own pause: it must not start a clock that a menu
+has stopped (port/web/src/web_settings.c) */
+boolean ui_widget_port_pauses_game_time(void)
+{
+	return widget_globals.pause_game_time_count > 0;
+}
+
 /* port: MCC maps are selected by their full namespaced path. They do not enter
 the Xbox/CE multiplayer level-index list. */
 boolean ui_widget_port_mcc_multiplayer_map_choose(char const *level_name)

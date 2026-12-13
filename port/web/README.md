@@ -269,6 +269,11 @@ remove their synthetic fixtures; neither launches a playable map. Set
 `WEB_MAP_IMPORT_RESULTS` or `WEB_MCC_STORAGE_RESULTS` to retain their JSON
 reports.
 
+`web_settings.test.js` builds the setting mailbox with emcc (`WEB_EMCC`, or
+`emcc` on the PATH; it skips without) around fakes of the engine's functions,
+and runs it with node: the names and values it takes and refuses, the
+128-byte texts' bounds, the order of the answer, and when a game is paused.
+
 The smoke test serves the site as GitHub Pages does, checks that the page
 isolates itself and passes its checks, and starts the game with an empty
 maps folder, which gets as far as looking for the menus' map. The rooms test
@@ -423,6 +428,27 @@ multiply-adds). `tools/web_build.py` writes the graph.
   shown, whose count standing still while a map loads makes the page say
   so, and the touch controls' state, which `web_touch.c` hands the game as
   the Android host does (`touch_input.c`).
+- **The setting mailbox.** A page that wants to read or set a setting, or to
+  pause the game, writes a request into a second set of words
+  (`web_settings.h`, found with `_web_mailbox`) that the game thread looks at
+  once for each frame it shows (`web_settings.c`, from `web_frame_shown`),
+  because the game's files are the game thread's and the page cannot call
+  into it. The request is `set NAME VALUE` or `get NAME` in a 128-byte text,
+  and a counter written after it; the answer is a status (done, no such
+  setting, not allowed, a value that is not of the setting's type, set but
+  not kept in `config.toml`), the setting's value as text, and the request's
+  counter last. `set` does what the Settings screens do (`config_write`, and
+  `platform_display_apply` for the display's), so a setting of audio,
+  display, input or controls changes while the game runs, and a setting that
+  the Settings screens changed moves the `config_changes` word the page
+  watches. The window's own (`display.mode`, `fullscreen`, `resolution`,
+  `window_size`, `window_scale`, `screen_width`) and every other section are
+  refused. The page can also ask for a game played alone (a level of this
+  machine, not a network game, a film or a cinematic) to be paused while its
+  tab is hidden, and to take that pause up again; the game's own pause menu
+  and the player's pause are never undone by it. Each request has one
+  answer, and a page that gets none (the game shows no frames while it is
+  loading, or hidden) gives up on its own.
 - **SDL.** SDL 3.4.16, the release the other builds use, built as an
   Emscripten port: windows, input, controllers and audio (an AudioWorklet).
   Its buffer is SDL's own size, not the desktop's 512 frames, which
@@ -506,6 +532,7 @@ jsDelivr).
 | `port/web/src/web_gl_host.c` | The renderer's services for WebGL 2 |
 | `port/web/src/web_stubs.c` | UPnP and an MSVC intrinsic |
 | `port/web/src/web_shared.h`, `web_touch.c` | The words of memory the page reads and writes: frames shown, the touch controls' state |
+| `port/web/src/web_settings.h`, `web_settings.c` | The setting mailbox: the page's `set` and `get` of a setting, and its pause of a game played alone |
 | `port/web/src/web_library.js`, `web_pre.js` | The JavaScript halves: messages to the page, the brokers' WebSockets, the workers' errors |
 | `port/web/site/` | The page (`index.html`, `app.js`, `style.css`), touch controls, rooms and WebRTC; separate Xbox, CE, MCC and mod importers; `map-import-storage.js` and `map-storage-worker.js` own browser transactions; service worker, manifest and icons |
 | `port/web/stamp_version.py`, `licenses.py` | `version.json` and `licenses.txt` |
