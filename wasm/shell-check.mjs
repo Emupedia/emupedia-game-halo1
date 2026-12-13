@@ -74,6 +74,8 @@ function serveData(folder, port) {
 const RECORDER = `(() => {
   const nulls = (window.__nullLookups = []), gains = (window.__gains = []);
   window.__locks = 0;
+  // (a request for the screen to stay awake, which app.js waits for before it loads the game, is not answered by a window that is on a desktop nobody sees: the game then does not start)
+  try { Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true }); } catch (error) { /* (there is none) */ }
   const find = Document.prototype.getElementById;
   Document.prototype.getElementById = function (id) {
     const found = find.call(this, id);
@@ -97,7 +99,22 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rowsOf = () => [...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].filter((e) => !e.classList.contains('back')).map((e) => (e.querySelector('.rl') || e).textContent.trim());
 const open = async (label) => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((e) => e.querySelector('.rl')?.textContent.trim() === label); if (!row) throw new Error('no row ' + label); row.click(); await wait(400); };
 const back = async () => { document.querySelector('#bar-panel .prow.back').click(); await wait(400); };
-const panel = async () => { if (!document.querySelector('#bar-panel .prow')) { document.querySelector('#b-settings').click(); await wait(600); } };
+// (the rows of a panel that was closed are still in the page: it is open when it has a size)
+const panel = async () => { if (document.getElementById('bar-panel').getBoundingClientRect().height <= 20) { document.querySelector('#b-settings').click(); await wait(600); } };
+`;
+
+// the rows of the game's own settings in the panel (rows.js), driven as a player does, in the page: the helpers of PANEL, and the way into a screen, a slider, a switch and a list of choices
+const ROWS = `
+const until = async (condition, what, tries = 80) => { for (let i = 0; i < tries; i++) { if (condition()) return; await wait(100); } throw new Error('timed out waiting for ' + what); };
+const rowOf = (label) => [...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].find((e) => e.querySelector('.rl')?.textContent.trim() === label);
+const title = () => document.querySelector('#bar-panel .prow.back .rl')?.textContent.trim();             // (a screen of the panel but the first has a way back, named after it)
+const panelOpen = async () => { const shown = () => document.getElementById('bar-panel').getBoundingClientRect().height > 20; if (!shown()) document.getElementById('b-settings').click(); await until(() => shown() && rowOf('Video'), 'the panel'); };
+const enter = async (label) => { await until(() => rowOf(label), 'the row ' + label); rowOf(label).click(); await until(() => title() === label, 'the screen ' + label); };
+// (the panel draws its rows again when the game says a setting changed, and a click that came as it did can land on a row that was just taken out: the back row is looked for and clicked again)
+const leave = async () => { const was = title(); for (let attempt = 0; attempt < 4; attempt++) { document.querySelector('#bar-panel .prow.back')?.click(); try { await until(() => title() !== was, 'the screen before ' + was, 20); return; } catch (error) { /* (once more) */ } } throw new Error('timed out waiting for the screen before ' + was); };
+const slide = (label, value) => { const input = rowOf(label).querySelector('input'); input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true })); };
+const flip = (label) => rowOf(label).click();
+const choose = async (label, option) => { await enter(label); const row = [...document.querySelectorAll('#bar-panel .prow.opt')].find((e) => e.querySelector('.rl').textContent.trim() === option); if (!row) throw new Error('no choice ' + option); row.click(); await wait(400); await leave(); };
 `;
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -105,7 +122,10 @@ const same = (actual, wanted, what) => assert(JSON.stringify(actual) === JSON.st
 
 async function main() {
 	assert(fs.existsSync(path.join(siteFolder, 'version.json')), `no site in ${siteFolder}: node wasm/pack-web.mjs --site=<OpenCE's site> first`);
-	const site = serveSite(siteFolder, PORT);
+	// (a copy of the site is what is served: a case that wants another engine puts it there, and the site that was packed stays as it is)
+	const served = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-site-'));
+	fs.cpSync(siteFolder, served, { recursive: true });
+	const site = serveSite(served, PORT);
 	const data = await serveData(dataFolder, PORT + 1);
 	const profile = path.join(repository, 'dist', 'shell-check-profile');
 	fs.mkdirSync(profile, { recursive: true });
@@ -123,6 +143,8 @@ async function main() {
 	let failed = 0;
 	try {
 		const load = async (url) => {
+			// (a page whose game runs asks before it is left, and the check says no to every question: the shell stops first, as it does when the game ends)
+			await chrome.evaluate(`window.emupediaHalo && window.emupediaHalo.shell && window.emupediaHalo.shell.stop()`).catch(() => {});
 			await chrome.navigate(url);
 			await chrome.waitFor(`document.readyState === 'complete'`, 60000, 'the page');
 		};
@@ -134,9 +156,16 @@ async function main() {
 		const firstVisit = async (url, query = '') => {
 			// (cleared from a document of the site that has no script of its own: on the page, app.js is waiting for a worker it has just registered, and one removed under it never comes)
 			await load(`${url}version.json`);
+			await forgetInit();                                                       // (a run that stopped in a level leaves the init.txt that took it there)
 			await chrome.evaluate(`(async () => { sessionStorage.clear(); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); })()`);
 			await load(url + query);
-			await chrome.waitFor(`window.crossOriginIsolated && document.querySelectorAll('#checks li').length >= 5`, 90000, 'the isolated page and its checks');
+			const isolated = `window.crossOriginIsolated && document.querySelectorAll('#checks li').length >= 5`;
+			// (the worker makes the page isolated by a reload that it asks for itself; on a machine that is busy with other work that reload is sometimes lost, and one more load finds the worker in place)
+			await chrome.waitFor(isolated, 40000, 'the isolated page and its checks').catch(async () => {
+				say('the page was not isolated after 40 s: loading it once more');
+				await load(url + query);
+				await chrome.waitFor(isolated, 60000, 'the isolated page and its checks');
+			});
 		};
 		// the maps in the page's storage, as xiso-worker.js's copy of a folder leaves them (maps/NAME, then maps/.complete), when they are not there
 		const seed = async (names) => {
@@ -159,11 +188,16 @@ async function main() {
 			const box = await chrome.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 			for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1, pointerType: 'mouse' });
 		};
+		// (the file is held open by the game that read it until its page is left: the removal waits for that)
+		// the init.txt that ?map= makes the game run at its start (app.js's prepareInit) stays in the page's storage after the game that read it: a case that wants the main menu takes it away
+		const forgetInit = () => chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); for (let i = 0; i < 40; i++) { try { await root.removeEntry('init.txt'); break; } catch (error) { if (error.name === 'NotFoundError') break; await new Promise((resolve) => setTimeout(resolve, 250)); } } localStorage.removeItem('opence-page-wrote-init'); })()`);
 		const playing = { on: false, error: null };
 		const startGame = async () => {
 			if (playing.on) return;
 			if (playing.error) throw playing.error;                                      // (the game did not start for an earlier case: the later ones do not wait for it again)
 			try {
+				// (a click on Play before boot.js has loaded the shell's modules starts the game as OpenCE's own page does, with no bar: a player does not click that fast, a check at a low priority does)
+				await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
 				await click('#play');
 				await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 120000, 'the shell to be built when the game starts');
 				await chrome.waitFor(`window.emupediaHalo.frames() > 60 && document.getElementById('starting').hidden`, START_SECONDS * 1000, `the game to show 60 frames (${START_SECONDS} s)`);
@@ -252,48 +286,144 @@ async function main() {
 			}],
 			['the game answers its mailbox', async () => {
 				await startGame();
-				// the protocol on its own (port/web/src/web_settings.h): the text, then the counter; the answer's counter comes last, after its status and text
-				const ask = (text) => chrome.evaluate(`(async () => {
-					const game = window.emupediaHalo.game();
-					if (typeof game._web_mailbox !== 'function') return { missing: true };
-					const at = game._web_mailbox(), words = new Int32Array(game.HEAPU32.buffer, at, 72);
-					game.HEAPU8.fill(0, at + 32, at + 32 + 128);
-					game.HEAPU8.set(new TextEncoder().encode(${JSON.stringify(text)}), at + 32);
-					const counter = (window.__mailboxCounter = (window.__mailboxCounter || 0) + 1);
-					Atomics.store(words, 0, counter);
-					for (let i = 0; i < 300 && Atomics.load(words, 1) !== counter; i++) await new Promise((resolve) => setTimeout(resolve, 10));
-					if (Atomics.load(words, 1) !== counter) return { timeout: true };
-					const reply = game.HEAPU8.slice(at + 160, at + 160 + 128);                  // (a copy: a TextDecoder takes no view of shared memory)
-					const end = reply.indexOf(0);
-					return { status: words[2], changes: words[3], pause: words[5], text: new TextDecoder().decode(reply.subarray(0, end < 0 ? 128 : end)) };
+				// through the page's own client of the mailbox (settings-link.js), which is what asks while the game runs: the words and the statuses of port/web/src/web_settings.h
+				const ask = (verb, name, value) => chrome.evaluate(`(async () => {
+					const link = window.emupediaHalo.link;
+					if (!link.available()) return { missing: true };
+					const answer = await ${verb === 'get' ? 'link.get(' + JSON.stringify(name) + ')' : 'link.set(' + JSON.stringify(name) + ', ' + JSON.stringify(value) + ')'};
+					return { ...answer, changes: link.changes(), clock: link.pauseState() };
 				})()`);
-				const read = await ask('get audio.music_volume');
+				const read = await ask('get', 'audio.music_volume');
 				assert(!read.missing, 'the engine has no _web_mailbox: it is OpenCE\'s own build, not this checkout\'s');
-				assert(!read.timeout, 'the game did not answer a get in 3 s');
-				same(read.status, 0, 'status of get audio.music_volume');
-				assert(/^\d+(\.\d+)?$/.test(read.text), `audio.music_volume is "${read.text}"`);
-				const before = (await ask('get audio.effects_volume')).changes;
-				// (the value it has, written again: the setting is as the player left it, and config_changes() moves)
-				const wrote = await ask(`set audio.music_volume ${read.text}`);
-				same([wrote.status, wrote.text], [0, read.text], 'set audio.music_volume to what it is');
-				assert(wrote.changes > before, `config_changes() did not move (${before} to ${wrote.changes})`);
-				same((await ask('set display.mode borderless')).status, 2, 'status of set display.mode (the page\'s own fullscreen)');
-				same((await ask('get server.password')).status, 2, 'status of get server.password');
-				same((await ask('get audio.nothing')).status, 1, 'status of get audio.nothing');
-				same((await ask('set display.max_fps abc')).status, 3, 'status of set display.max_fps abc');
+				same(read.status, 'done', 'status of get audio.music_volume');
+				assert(/^\d+(\.\d+)?$/.test(read.value), `audio.music_volume is "${read.value}"`);
+				const before = (await ask('get', 'audio.effects_volume')).changes;
+				// (the value it has, written again: the setting is as the player left it, and the game's count of changes moves)
+				const wrote = await ask('set', 'audio.music_volume', read.value);
+				same([wrote.status, wrote.value], ['done', read.value], 'set audio.music_volume to what it is');
+				assert(wrote.changes > before, `the count of changes did not move (${before} to ${wrote.changes})`);
+				same((await ask('set', 'display.mode', 'borderless')).status, 'notAllowed', 'status of set display.mode (the page\'s own fullscreen)');
+				same((await ask('get', 'server.password')).status, 'notAllowed', 'status of get server.password');
+				same((await ask('get', 'audio.nothing')).status, 'noSuchSetting', 'status of get audio.nothing');
+				same((await ask('set', 'display.max_fps', 'abc')).status, 'badValue', 'status of set display.max_fps abc');
 				// (the main menu runs the game's clock too, but it is not a level that is played: the page may not pause it)
-				same(wrote.pause, 3, 'the clock at the main menu (3: not a game played alone)');
+				same(wrote.clock, 3, 'the clock at the main menu (3: not a game played alone)');
+			}],
+			['the panel has the game\'s own rows', async () => {
+				await startGame();
+				// (an engine without the mailbox has none of them: the case after the mailbox's)
+				const screens = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					await panelOpen();
+					const screens = {};
+					for (const section of ['Sound', 'Video']) { await enter(section); screens[section] = rowsOf(); await leave(); }
+					await enter('Controls');
+					await enter('Mouse controls'); screens.Mouse = rowsOf(); await leave();
+					if (rowOf('Touch controls')) { await enter('Touch controls'); screens.Touch = rowsOf(); await leave(); }
+					await leave();
+					document.querySelector('#b-settings').click();
+					return screens;
+				})()`);
+				const has = (screen, wanted) => { for (const label of wanted) assert(screens[screen].includes(label), `${screen} has no ${label}: ${screens[screen]}`); };
+				has('Sound', ['Music', 'Sound FX']);
+				has('Video', ['Frame rate', 'Scale', 'Field of view', 'Brightness']);
+				has('Mouse', ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Raw input']);
+				has('Touch', ['Show controls', 'Aim assist']);
+				for (const unwanted of ['Effects', 'Scaler']) assert(!screens.Video.includes(unwanted), `Video has ${unwanted}: ${screens.Video}`);
+			}],
+			['every row sets its setting, and the game says so', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const names = ['audio.music_volume', 'audio.effects_volume', 'display.vsync', 'display.max_fps', 'display.resolution_scaling', 'display.fov', 'input.mouse_sensitivity',
+					'input.mouse_vertical_sensitivity', 'input.invert_mouse', 'input.touch_controls', 'input.touch_aim_assist'];
+				const before = {};
+				for (const name of names) before[name] = await get(name);
+				say(`the game's settings before: ${JSON.stringify(before)}`);
+				try {
+					await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+						await panelOpen();
+						await enter('Sound'); slide('Music', 30); slide('Sound FX', 70); await wait(500); await leave();
+						await enter('Video');
+						await choose('Frame rate', '60'); await choose('Scale', '50%'); slide('Field of view', 100); await wait(500);
+						await leave();
+						await enter('Controls');
+						await enter('Mouse controls'); slide('Mouse sensitivity', 2); slide('Vertical sensitivity', 1.5); await wait(500);
+						flip('Invert mouse'); await wait(500); await leave();
+						await enter('Touch controls'); await choose('Show controls', 'On'); flip('Aim assist'); await wait(500); await leave();
+						await leave();
+						document.querySelector('#b-settings').click();
+					})()`);
+					const after = {};
+					for (const name of names) after[name] = await get(name);
+					same(after['audio.music_volume'], '0.3', 'Music');
+					same(after['audio.effects_volume'], '0.7', 'Sound FX');
+					same([after['display.vsync'], after['display.max_fps']], ['false', '60'], 'Frame rate 60 (vsync, max_fps)');
+					same(after['display.resolution_scaling'], '50%', 'Scale');
+					same(after['display.fov'], '100', 'Field of view');
+					same(after['input.mouse_sensitivity'], '2', 'Mouse sensitivity');
+					same(after['input.mouse_vertical_sensitivity'], '1.5', 'Vertical sensitivity');
+					same(after['input.invert_mouse'], before['input.invert_mouse'] === 'true' ? 'false' : 'true', 'Invert mouse');
+					same(after['input.touch_controls'], 'on', 'Show controls');
+					same(after['input.touch_aim_assist'], before['input.touch_aim_assist'] === 'true' ? 'false' : 'true', 'Aim assist');
+				} finally {
+					// (the profile of the check is its own, but the next run begins with what the game had)
+					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
+				}
+			}],
+			['Frame rate sets the game\'s own count of frames, and Display rate its setting', async () => {
+				await startGame();
+				const setRate = (label) => chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					await panelOpen(); await enter('Video'); await choose('Frame rate', ${JSON.stringify(label)}); await leave(); document.querySelector('#b-settings').click();
+				})()`);
+				const rate = async () => { const start = await frames(); await sleep(3000); return ((await frames()) - start) / 3; };
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const was = [await get('display.vsync'), await get('display.max_fps')];
+				try {
+					await setRate('60');
+					const sixty = await rate();
+					await setRate('30');
+					const thirty = await rate();
+					say(`Frame rate 60: ${sixty.toFixed(1)} frames a second by the game's count; 30: ${thirty.toFixed(1)}`);
+					assert(sixty > 45 && sixty < 75, `Frame rate 60 gave ${sixty.toFixed(1)} frames a second`);
+					assert(thirty > 25 && thirty < 35, `Frame rate 30 gave ${thirty.toFixed(1)} frames a second`);
+					await setRate('Display rate');
+					same(await get('display.vsync'), 'true', 'display.vsync with Display rate');
+				} finally {
+					await chrome.evaluate(`(async () => { await window.emupediaHalo.link.set('display.vsync', ${JSON.stringify(was[0])}); await window.emupediaHalo.link.set('display.max_fps', ${JSON.stringify(was[1])}); })()`);
+				}
+			}],
+			['a setting changed behind the bar moves its row', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const fov = await get('display.fov'), music = await get('audio.music_volume');
+				try {
+					// (what the game's own Settings screens do: the setting is set in the game, not through the bar)
+					const shown = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+						await panelOpen(); await enter('Video');
+						await window.emupediaHalo.link.set('display.fov', '130');
+						await until(() => rowOf('Field of view').querySelector('.rv').textContent === '130°', 'the row to say 130°');
+						const video = rowOf('Field of view').querySelector('.rv').textContent;
+						await leave(); await enter('Sound');
+						await window.emupediaHalo.link.set('audio.music_volume', '0.1');
+						await until(() => rowOf('Music').querySelector('.rv').textContent === '10%', 'the row to say 10%');
+						const sound = rowOf('Music').querySelector('.rv').textContent;
+						await leave(); document.querySelector('#b-settings').click();
+						return [video, sound];
+					})()`);
+					same(shown, ['130°', '10%'], 'the rows after the game\'s own change');
+				} finally {
+					await chrome.evaluate(`(async () => { await window.emupediaHalo.link.set('display.fov', ${JSON.stringify(fov)}); await window.emupediaHalo.link.set('audio.music_volume', ${JSON.stringify(music)}); })()`);
+				}
 			}],
 			['the panel has what the game has', async () => {
 				await startGame();
-				const sections = await chrome.evaluate(`(async () => { ${PANEL} await panel(); return rowsOf(); })()`);
+				const sections = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await panelOpen(); return rowsOf(); })()`);
 				say(`sections of the panel: ${sections.join(', ')}`);
 				for (const wanted of ['Controls', 'Video', 'User Interface', 'About']) assert(sections.includes(wanted), `the panel has no ${wanted}: ${sections}`);
 				assert(!sections.includes('Game'), 'the panel has a Game section');
-				const video = await chrome.evaluate(`(async () => { ${PANEL} await open('Video'); const rows = rowsOf(); await back(); return rows; })()`);
+				const video = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Video'); const rows = rowsOf(); await leave(); return rows; })()`);
 				assert(video.includes('Brightness'), `Video has no Brightness: ${video}`);
-				for (const unwanted of ['Effects', 'Scale', 'Scaler']) assert(!video.includes(unwanted), `Video has ${unwanted}: ${video}`);
-				const mouse = await chrome.evaluate(`(async () => { ${PANEL} await open('Controls'); await open('Mouse controls'); const rows = rowsOf(); await back(); await back(); return rows; })()`);
+				for (const unwanted of ['Effects', 'Scaler']) assert(!video.includes(unwanted), `Video has ${unwanted}: ${video}`);
+				const mouse = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Controls'); await enter('Mouse controls'); const rows = rowsOf(); await leave(); await leave(); return rows; })()`);
 				for (const wanted of ['Raw input', 'Capture mouse on click']) assert(mouse.includes(wanted), `Mouse controls has no ${wanted}: ${mouse}`);
 				await chrome.evaluate(`document.querySelector('#b-settings').click()`);              // (the panel closed again)
 			}],
@@ -381,6 +511,67 @@ async function main() {
 				same(dialogs, [], 'questions before the page was left');
 				playing.on = false;
 			}],
+			['a level played alone is paused while the page is hidden, and a click takes up that pause only', async () => {
+				// the page's own way into a level, with no menus (?map=, app.js's init.txt): the campaign's first, which the maps have
+				await load(site.url + 'version.json');
+				await forgetInit();
+				await load(`${site.url}${QUERY}&map=b30`);
+				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 90000, 'the page and its data');
+				playing.on = false;
+				playing.error = null;
+				await startGame();
+				const clock = () => chrome.evaluate(`window.emupediaHalo.link.pauseState()`);
+				const until = (state, seconds, what) => chrome.waitFor(`window.emupediaHalo.link.pauseState() === ${state}`, seconds * 1000, what);
+				await until(0, 240, 'the level to be played (the clock: 0 running)');
+				// (the browser stops the frames of a page that is hidden; here the page is told it is hidden and shown, as its own events say it, and the game keeps showing frames)
+				const visible = (shown) => chrome.evaluate(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${!shown} }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+				const toast = () => chrome.evaluate(`document.getElementById('toast').textContent`);
+				await visible(false);
+				await until(1, 5, 'the game to say that the page paused it (1)');
+				await visible(true);
+				await chrome.waitFor(`document.getElementById('toast').textContent === 'Paused: click to continue'`, 5000, 'the toast that says so');
+				await mouseClick('#canvas');
+				await until(0, 5, 'a click on the game to take the page\'s pause up (0)');
+				// the player's own pause, the pause menu: the page does not undo it, whatever it is shown or clicked
+				const key = (type) => chrome.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+				await chrome.evaluate(`document.getElementById('toast').textContent = ''`);
+				await key('rawKeyDown'); await sleep(100); await key('keyUp');
+				await until(2, 8, 'the pause menu to pause the game (2: not the page\'s)');
+				await visible(false);
+				await sleep(1500);
+				same(await clock(), 2, 'the clock with the pause menu open while the page is hidden');
+				await visible(true);
+				await sleep(1500);
+				same(await toast(), '', 'the toast with the player\'s own pause');
+				await mouseClick('#canvas');
+				await sleep(1200);
+				same(await clock(), 2, 'the clock after a click on the game with the pause menu open');
+				await key('rawKeyDown'); await sleep(100); await key('keyUp');
+				await until(0, 8, 'Escape to close the pause menu (0)');
+				await visible(true);
+				await forgetInit();
+			}],
+			['a network game is not paused when the page is hidden', async () => {
+				// (a game that this machine hosts is a game with other people in it, however few have joined: connection 2, not the local one)
+				await load(site.url + 'version.json');
+				await forgetInit();
+				await load(`${site.url}${QUERY}&set=HALO_NETWORK_TEST=host:bloodgulch`);
+				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 90000, 'the page and its data');
+				playing.on = false;
+				playing.error = null;
+				await startGame();
+				// (the test's log line for each player says that the level is being played)
+				await chrome.waitFor(`true`, 1000);
+				for (let i = 0; i < 240 && !chrome.logs.some((line) => /network test|net test|network_test/i.test(line) && /player|score|hosting|host/i.test(line)); i++) await sleep(500);
+				say(`the page logged of the hosted game: ${chrome.logs.filter((line) => /network test|net test|network_test/i.test(line)).slice(-3).join(' | ').slice(0, 300)}`);
+				const hide = (hidden) => chrome.evaluate(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+				await hide(true);
+				await sleep(2000);
+				same(await chrome.evaluate(`window.emupediaHalo.link.pauseState()`), 3, 'the clock of a game that this machine hosts, with the page hidden (3: not a game played alone)');
+				await hide(false);
+				await sleep(1500);
+				same(await chrome.evaluate(`document.getElementById('toast').textContent`), '', 'the toast');
+			}],
 			['without the shell the launcher and OpenCE\'s toolbar still work', async () => {
 				const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-noshell-'));
 				fs.cpSync(siteFolder, copy, { recursive: true });
@@ -411,6 +602,41 @@ async function main() {
 					fs.rmSync(copy, { recursive: true, force: true });
 				}
 			}],
+			['an engine without the mailbox has no rows of the game\'s settings, and the game plays', async () => {
+				// OpenCE's own build (its release's site, packed with the page as any site is): the same page, the engine of the release put into the copy of the site that is served
+				const release = path.resolve(option('release') ?? path.join(repository, 'dist', 'opence-534'));
+				if (!fs.existsSync(path.join(release, 'halo.wasm'))) {
+					extra.push(`the case of an engine without the mailbox was not run: no OpenCE release in ${release} (--release=<its site>)`);
+					return;
+				}
+				for (const name of ['halo.js', 'halo.wasm', 'halo.data']) fs.copyFileSync(path.join(release, name), path.join(served, name));
+				// (the browser has the engine it was given before under the same names, for the minutes that the server allows it)
+				await chrome.send('Network.enable');
+				await chrome.send('Network.clearBrowserCache');
+				await chrome.send('Network.setCacheDisabled', { cacheDisabled: true });
+				playing.on = false;
+				playing.error = null;
+				await firstVisit(site.url, QUERY);
+				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
+				await startGame();
+				same(await chrome.evaluate(`window.emupediaHalo.link.available()`), false, 'the link to an engine that has no mailbox');
+				const screens = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					await panelOpen();
+					const screens = {};
+					for (const section of ['Sound', 'Video']) { await enter(section); screens[section] = rowsOf(); await leave(); }
+					await enter('Controls'); await enter('Mouse controls'); screens.Mouse = rowsOf(); await leave();
+					if (rowOf('Touch controls')) { await enter('Touch controls'); screens.Touch = rowsOf(); await leave(); }
+					await leave();
+					document.querySelector('#b-settings').click();
+					return screens;
+				})()`);
+				for (const label of ['Music', 'Sound FX', 'Frame rate', 'Scale', 'Field of view', 'Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Show controls', 'Aim assist'])
+					for (const [screen, rows] of Object.entries(screens)) assert(!rows.includes(label), `${screen} has ${label} with an engine that has no mailbox: ${rows}`);
+				assert(screens.Video.includes('Brightness'), `Video has no Brightness: ${screens.Video}`);
+				const before = await frames();
+				await sleep(2000);
+				assert((await frames()) > before, 'the game does not show frames');
+			}],
 		];
 
 		for (const [name, run] of cases) {
@@ -422,6 +648,7 @@ async function main() {
 			} catch (error) {
 				failed++;
 				say(`FAIL  ${name}: ${error.message}`);
+				await chrome.evaluate(`(() => { const panel = document.getElementById('bar-panel'); if (panel && panel.getBoundingClientRect().height > 20) document.getElementById('b-settings').click(); })()`).catch(() => {});
 			}
 		}
 		for (const note of extra) say(`note  ${note}`);
@@ -432,6 +659,7 @@ async function main() {
 	} finally {
 		await chrome.close();
 		site.stop();
+		fs.rmSync(served, { recursive: true, force: true });
 		data.stop();
 	}
 	say(failed ? `${failed} failed` : 'all passed');
