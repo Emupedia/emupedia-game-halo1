@@ -2,7 +2,7 @@
 
 `egg-opence-dedicated-server.json` is an egg (`PTDL_v2`) that installs a
 release of OpenCE from GitHub and runs it as a dedicated server
-(`docs/dedicated_server.md`). Pelican imports the same file.
+(`opence-docs/dedicated_server.md`). Pelican imports the same file.
 
 ## Importing it
 
@@ -38,7 +38,7 @@ variable names, and keeps `config.toml`, `init.txt`, `publisher.key`,
 ## Variables
 
 Every variable is one of the server's settings, by its environment name
-(docs/dedicated_server.md and port/linux/README.md, "Dedicated server"). A
+(opence-docs/dedicated_server.md and port/linux/README.md, "Dedicated server"). A
 variable wins over `config.toml`, and the web page's settings cannot
 change it.
 

@@ -1,7 +1,7 @@
 /*
 SERVER_MODE.H
 
-A dedicated server (halo --server: server_mode.c; docs/dedicated_server.md):
+A dedicated server (halo --server: server_mode.c; opence-docs/dedicated_server.md):
 whether this run is one, its start before the game's, its signals, its
 frames' pace and its exit codes. The Linux and Windows builds have it; the
 Android and web builds compile the server's files to nothing
@@ -17,7 +17,7 @@ Android and web builds compile the server's files to nothing
 #define HALO_SERVER_BUILD 1
 #endif
 
-/* the exit codes (docs/dedicated_server.md) */
+/* the exit codes (opence-docs/dedicated_server.md) */
 enum
 {
 	SERVER_EXIT_STOPPED = 0,

@@ -2,7 +2,7 @@
 CACHE_FILE_FORMATS.C
 
 Halo Custom Edition caches and Custom Edition resource maps
-(cache_file_formats.h; docs/custom_edition_caches.md).
+(cache_file_formats.h; opence-docs/custom_edition_caches.md).
 
 Sources for the layouts, cited per structure below:
 - OpenSauce (GPL-3.0, Kornner Studios; the snapshot examined is the
@@ -17,7 +17,7 @@ Sources for the layouts, cited per structure below:
 No code from either project is used: they are documentation here. Facts
 that neither source states were established by reading the sample Custom
 Edition maps; the comments below say so where they are used ("observed",
-"every map examined"), and docs/custom_edition_caches.md lists each with its
+"every map examined"), and opence-docs/custom_edition_caches.md lists each with its
 evidence.
 */
 
@@ -1611,7 +1611,7 @@ own data_file_read instead.) The entry's copy of the header is used for the
 fields the map's copy leaves zero, its sample rate, encoding, compression
 and longest permutation length, which it holds as the Xbox maps of build
 2276 do. Its pointers and tag references belong to the editing kit and to
-the map that sounds.map was built with (docs/custom_edition_caches.md). */
+the map that sounds.map was built with (opence-docs/custom_edition_caches.md). */
 static enum cache_file_status resource_sound_load(
 	struct load_state *state,
 	uint8_t *instance,
@@ -3472,7 +3472,7 @@ static void hud_meters_convert(
 flag at half the size of its bitmap, and Custom Edition's HUD bitmaps are
 made for that: in Blood Gulch every flagged element draws a bitmap twice the
 size of the one its Xbox counterpart draws, and every other element one of
-the same size (docs/custom_edition_caches.md). A bitmap with Halo PC's HUD
+the same size (opence-docs/custom_edition_caches.md). A bitmap with Halo PC's HUD
 scale flags is drawn at its flags' scale instead (hud_bitmap_flags_scale):
 the halopc-restored HUD's ammo icons and meters, whose elements have the flag,
 draw at the stock ones' size at a quarter, as the backgrounds without it do.

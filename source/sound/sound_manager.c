@@ -4172,7 +4172,8 @@ that jumps further in a tick than any vehicle moves (a cut, a teleport) has
 no velocity for that tick.
 
 Explicit cuts and lifecycle changes reset this history; the distance limit
-below is a fallback for other teleports. See docs/reading/audio_doppler.md. */
+below is a fallback for other teleports. See opence-docs/reading/audio_doppler.md
+(port: the folder was docs/). */
 #define LISTENER_SNAP_DISTANCE 10.f
 
 static struct

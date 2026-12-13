@@ -29,7 +29,7 @@ Steam's own client downloads Workshop items and the game finds them in place
   description.
   - Installing an item builds it in `mcc_staging/steam_<id>`, then moves it into
     `mcc_maps/<id>/` whole, replacing an older copy.
-  - The package has the layout of an MCC package in `mcc_maps` (`docs/mcc_maps.md`).
+  - The package has the layout of an MCC package in `mcc_maps` (`opence-docs/mcc_maps.md`).
   - `steam/downloads.txt` records which version each item came from, which is
     how an update is told.
 - **MANAGE ACCOUNT > LOG OUT:** revokes the sign-in with Steam

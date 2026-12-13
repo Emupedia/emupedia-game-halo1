@@ -1,5 +1,5 @@
 {
-  "_comment": "MCSManager quick-install entries for the OpenCE dedicated server (docs/dedicated_server.md). Each package unzips the release into the instance's folder; put the maps/ folder of your own copy of the game beside opence before the first start. Settings: config.toml beside opence, written at the first start, or HALO_* variables.",
+  "_comment": "MCSManager quick-install entries for the OpenCE dedicated server (opence-docs/dedicated_server.md). Each package unzips the release into the instance's folder; put the maps/ folder of your own copy of the game beside opence before the first start. Settings: config.toml beside opence, written at the first start, or HALO_* variables.",
   "languages": [
     {
       "label": "English",

@@ -2,7 +2,7 @@
 SERVER_MASTER.H
 
 A dedicated server's publishing to the official master servers
-(server_master.c; docs/master_protocol.md): its operator's publisher key
+(server_master.c; opence-docs/master_protocol.md): its operator's publisher key
 (publisher.key, made by halo --server --keygen), the masters of masters.txt,
 the state of the game published to each every 30 seconds and at once when
 it changes, signed with the key, and the masters' reachability probes
@@ -40,7 +40,7 @@ a key) */
 void server_master_start(void);
 /* a player's host (not a dedicated server's): published as above while it
 hosts a public internet game, when this machine has a publisher key and
-masters.txt names masters (docs/master_protocol.md); nothing otherwise */
+masters.txt names masters (opence-docs/master_protocol.md); nothing otherwise */
 void server_master_start_host(void);
 /* the game's state to publish (the director's, as it changes): its JSON
 object's members (name, map, gametype, variant, players, ...); changed

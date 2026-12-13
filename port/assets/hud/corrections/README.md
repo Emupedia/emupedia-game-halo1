@@ -17,5 +17,5 @@ CE's existing 8x artwork remains untouched, as explicitly requested.
 Run `python tools/hud_corrections.py` from the repository root. It requires
 Pillow, NumPy and SciPy. These supplied pictures never go through an SVG renderer.
 
-See [the runtime walkthrough](../../../../docs/reading/hud_corrections.md) for
+See [the runtime walkthrough](../../../../opence-docs/reading/hud_corrections.md) for
 stock identification, texture ownership and verification limits.

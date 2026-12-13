@@ -22,7 +22,7 @@ project's implementation is `opence-master`
 (github.com/OpenCommunityEdition/opence-master-server, Go, AGPL-3.0-or-later),
 whose `testdata/vectors.json` holds fixed keys and every value this
 document derives from them, and whose `tests/conformance` is the test a
-master must pass to be an official one. `docs/dedicated_server.md` is the
+master must pass to be an official one. `opence-docs/dedicated_server.md` is the
 server's side: its settings, `--keygen` and `--sign`.
 
 ## Conventions
@@ -506,7 +506,7 @@ and `ETag: "cd755a50c5cfc457"`.
 A master compiles the IPv4 ranges of VPN providers, Tor exits and
 datacenters into one signed list, the *netlist*, which dedicated servers
 fetch and check joining players' addresses against on their own
-(`port/linux/src/server_netlist.c`, `docs/dedicated_server.md`, "VPNs"): no
+(`port/linux/src/server_netlist.c`, `opence-docs/dedicated_server.md`, "VPNs"): no
 player's address is sent to a master or to anyone else to be judged.
 
 `GET /v1/netlist`, no signature needed, plain HTTP allowed (the body is
@@ -687,7 +687,7 @@ server publishes to (the masters of `server.masters_file`, with
 that master's pinned key; it was issued no more than 300 seconds ahead of
 the server's clock and expires no more than 300 seconds behind it; and the
 proof checks with the pass's player key. Then the player is a verified
-Discord account, and a server may ban the account (`docs/dedicated_server.md`).
+Discord account, and a server may ban the account (`opence-docs/dedicated_server.md`).
 
 The game sends its pass only when a server asks for it, by refusing the
 join with `_rejection_code_vpn_link_required` (8): it joins again at once

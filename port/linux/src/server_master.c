@@ -2,7 +2,7 @@
 SERVER_MASTER.C
 
 A dedicated server's publishing to the official master servers
-(server_master.h; docs/master_protocol.md).
+(server_master.h; opence-docs/master_protocol.md).
 */
 
 #include "platform.h"
@@ -447,7 +447,7 @@ static unsigned long header_number(const char *headers, const char *name)
 }
 
 /* whether a master's refusal is logged again once a minute while it lasts
-(docs/master_protocol.md, "Errors") */
+(opence-docs/master_protocol.md, "Errors") */
 static int logged_each_minute(const char *code)
 {
 	return !strcmp(code, "unknown_key") || !strcmp(code, "publisher_pending") || !strcmp(code, "application_denied") ||
@@ -847,7 +847,7 @@ int server_master_probe(const unsigned char *data, int size, unsigned long addre
 		master.probe_second = second;
 		master.probe_answers = 0;
 	}
-	/* (a nonce answered once a second at most, as docs/master_protocol.md
+	/* (a nonce answered once a second at most, as opence-docs/master_protocol.md
 	says: a master's probe round sends one nonce for its attempts, a second
 	or more apart, and a new one each round; a longer window than a second
 	would refuse a round's retries. A nonce resent counts against nothing) */

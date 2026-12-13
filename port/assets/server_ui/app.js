@@ -1,7 +1,7 @@
 /*
 APP.JS
 
-The dedicated server's admin page (docs/dedicated_server.md: the HTTP API
+The dedicated server's admin page (opence-docs/dedicated_server.md: the HTTP API
 and the RCON). It is served with Content-Security-Policy default-src 'self',
 so it makes every element with createElement and sets text with textContent:
 no HTML from strings, no inline styles or handlers.
@@ -104,7 +104,7 @@ const STATES = { waiting: 'Starting', starting: 'Starting', hosting: 'Making the
   loading: 'Loading', playing: 'Playing', postgame: 'Postgame', stopping: 'Stopping' };
 const stateLabel = (state) => STATES[state] || String(state || '–');
 
-// a refusal as a sentence (the error codes of docs/dedicated_server.md)
+// a refusal as a sentence (the error codes of opence-docs/dedicated_server.md)
 function errorText(result) {
   const error = (result && result.error) || {};
   const message = error.message || '';

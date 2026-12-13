@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The dedicated server's protocol simulator: the HTTP API, the RCON over
-WebSocket and the admin page of docs/dedicated_server.md, with a scripted
+WebSocket and the admin page of opence-docs/dedicated_server.md, with a scripted
 server behind them and no game.
 
     python3 tools/server_sim.py --port 8099      then open http://127.0.0.1:8099/

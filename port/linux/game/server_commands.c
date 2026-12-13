@@ -1,7 +1,7 @@
 /*
 SERVER_COMMANDS.C
 
-A dedicated server's commands (server_director.h; docs/dedicated_server.md,
+A dedicated server's commands (server_director.h; opence-docs/dedicated_server.md,
 "Commands"): the lines the server's owner, its web page and its remote
 console give, whichever they came from, run on the game's thread as the
 console's are (hs.c hands each line here first: server_command_try). Each

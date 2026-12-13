@@ -33,7 +33,7 @@ MCC level panels automatically use `Images.Large`, falling back to
 `Images.Thumbnail` or the question-mark picture. The image fits inside the
 existing thumbnail box in each menu style. Supported PNGs are 8-bit RGB/RGBA,
 non-interlaced, at most 2048 by 2048 pixels and 8 MiB per file; other encodings
-keep the placeholder. See [MCC previews](../../docs/reading/mcc_level_previews.md).
+keep the placeholder. See [MCC previews](../../opence-docs/reading/mcc_level_previews.md).
 
 The importer defaults to the Workshop ID as its destination folder; an optional
 name can use letters, digits, spaces, underscores and hyphens. It checks package
@@ -61,7 +61,7 @@ Start the game after importing. **Campaign Missions** uses the package's mission
 order and advances to the next mission. It is on by default. If you previously
 turned it off, enable it under **Settings > Network Setup > Map Sharing > MCC Packages**.
 **Collection Folders** can group identified imported
-packages without Steam. See [MCC packages](../../docs/mcc_maps.md) for desktop
+packages without Steam. See [MCC packages](../../opence-docs/mcc_maps.md) for desktop
 discovery, resource rules and compatibility limits.
 
 The archived [Android importer test](https://github.com/chestahh/GulchCE/blob/1db929c5e34101a45f644436e031016b5584c7bf/tools/test_mcc_android_importer.py)
@@ -173,9 +173,9 @@ To install the data from a computer:
 | Item | Location in `/sdcard/Android/data/com.halo.decomp/files` |
 | --- | --- |
 | Saved games (`z:\` and `u:\`) | `save` |
-| [Mods](../../docs/mods.md) | `mods` (use `adb push <mod folder> /sdcard/Android/data/com.halo.decomp/files/mods/`) |
+| [Mods](../../opence-docs/mods.md) | `mods` (use `adb push <mod folder> /sdcard/Android/data/com.halo.decomp/files/mods/`) |
 | Custom Edition maps | `custom_maps`, with `bitmaps.map`, `sounds.map` and `loc.map` at the top level |
-| [Community Maps downloads](../../docs/mods.md#downloading-a-map) | `custom_maps/Community Maps` by default |
+| [Community Maps downloads](../../opence-docs/mods.md#downloading-a-map) | `custom_maps/Community Maps` by default |
 | Log | `debug.txt` |
 | Settings | `config.toml` |
 

@@ -1,7 +1,7 @@
 /*
 MASTER_LIST.H
 
-The server browser's master servers (master_list.c; docs/master_protocol.md,
+The server browser's master servers (master_list.c; opence-docs/master_protocol.md,
 "The list"): while the browser is open, each master of masters.txt is asked
 for its list every 30 seconds (and on Refresh), on a thread of its own (the
 official masters, built in, when masters.txt names none); a list whose

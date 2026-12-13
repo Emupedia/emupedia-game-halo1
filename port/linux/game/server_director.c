@@ -1,7 +1,7 @@
 /*
 SERVER_DIRECTOR.C
 
-A dedicated server's director (server_director.h; docs/dedicated_server.md):
+A dedicated server's director (server_director.h; opence-docs/dedicated_server.md):
 what the game lacks to host one game after another with no player of its
 own. Once the main menu is up, it hosts as the pregame screen's fast setup
 does (as network_test.c's host does), with no player, and plays the

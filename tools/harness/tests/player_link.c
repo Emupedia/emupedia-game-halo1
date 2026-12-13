@@ -1,7 +1,7 @@
 /*
 PLAYER_LINK.C (test)
 
-A Discord link's pass and a dedicated server's netlist (docs/master_protocol.md,
+A Discord link's pass and a dedicated server's netlist (opence-docs/master_protocol.md,
 "The netlist", "Player keys, links and passes"), byte for byte against the
 master's test vectors (vectors.inc, from its testdata/vectors.json): a pass
 read, its master's signature, a connection's binding and the player key's

@@ -232,7 +232,7 @@ static const struct config_setting config_settings[] =
 		"P1 custom controller layout; empty uses the profile. Edit in Gamepads >\n"
 		"Button Remapping. v3: stores 26 physical-button names, including unbound.\n"
 		"Gameplay and debug camera have separate bindings. Old ten-action and v2 layouts\n"
-		"are accepted. See docs/reading/controller_remapping.md for the full order." },
+		"are accepted. See opence-docs/reading/controller_remapping.md for the full order." },
 	{ "input.controller_p2", _config_string, "\"\"", "HALO_CONTROLLER_P2", _environment_value, _platform_all,
 		"P2 custom controller buttons, same format as controller_p1. Empty uses the profile." },
 	{ "input.controller_p3", _config_string, "\"\"", "HALO_CONTROLLER_P3", _environment_value, _platform_all,
@@ -673,7 +673,7 @@ static const struct config_setting config_settings[] =
 		"in custom_maps or one folder below it. Put any local copies of\n"
 		"bitmaps.map, sounds.map and loc.map at the top of custom_maps.\n"
 		"Maps requiring OpenSauce cannot run.\n"
-		"Set to false to refuse Custom Edition maps (docs/custom_edition_caches.md)." },
+		"Set to false to refuse Custom Edition maps (opence-docs/custom_edition_caches.md)." },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
 		_environment_value, _platform_desktop,
@@ -1117,7 +1117,7 @@ static const struct config_setting config_settings[] =
 	{ "server.enabled", _config_boolean, "false", "HALO_SERVER", _environment_set_is_true, _platform_server,
 		"Run as a dedicated server (as --server does): host games with no\n"
 		"window, sound or player of its own, one after another from\n"
-		"server.rotation (docs/dedicated_server.md)." },
+		"server.rotation (opence-docs/dedicated_server.md)." },
 	{ "server.name", _config_string, "\"OpenCE Server\"", "HALO_SERVER_NAME", _environment_value, _platform_server,
 		"The game's name in the lobby and the server browser: 15 characters of\n"
 		"printable ASCII." },

@@ -157,7 +157,7 @@ static uint64_t mcc_hud_layout_visit(struct mcc_runtime *r,uint32_t const *entry
 
 static int mcc_hud_layout_stock(uint64_t hash)
 {
-    /* Populated from verified stock layouts; see docs/mcc_maps.md. */
+    /* Populated from verified stock layouts; see opence-docs/mcc_maps.md. */
     static uint64_t const stock[]={
         UINT64_C(0xfe9912f6fa6cee40), /* weapons/assault rifle/assault rifle */
         UINT64_C(0x617a95573df35cff), /* ui/hud/master rounds */

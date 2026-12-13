@@ -83,10 +83,10 @@ the existing `game.mcc_campaigns` opt-in. Importing does not enable it.
 Host downloads retain the host/client sharing opt-ins and version prompts;
 browser MCC publication uses a local journal because OPFS cannot rename a
 package directory atomically. See the
-[browser import and storage walkthrough](../../docs/reading/browser_imports.md)
+[browser import and storage walkthrough](../../opence-docs/reading/browser_imports.md)
 for ownership, recovery, quota and download details.
 
-In the game, open [**Mods > Community Maps**](../../docs/mods.md#community-maps)
+In the game, open [**Mods > Community Maps**](../../opence-docs/mods.md#community-maps)
 to browse installed Custom Edition maps and refresh all sources by default.
 Choose **Filters > Catalogue > Offline** and **OK** to use cached listings.
 The web build downloads direct copies from FractumSeraph. A version
@@ -97,7 +97,7 @@ counts loose maps and maps one folder deep when you return to the page.
 **Manage > Remove** in the game removes one verified browser download.
 Keep your own `bitmaps.map`, `sounds.map` and `loc.map` in `custom_maps`.
 
-On the launcher, **Mods > Add a mod folder…** copies a [mod's](../../docs/mods.md)
+On the launcher, **Mods > Add a mod folder…** copies a [mod's](../../opence-docs/mods.md)
 `mod.toml`, optional PNG, JPEG or BMP previews and `tags` folder into
 `mods/` in browser storage. Adding a folder with the same name replaces that mod.
 **Remove** deletes the selected mod. The folder's paths are
@@ -252,7 +252,7 @@ MCC-specific commands below apply to the companion implementation, not this
 documentation-only branch. `mcc_storage.mjs` is in its focused regression subset;
 `map_import.mjs` is retained in the
 [full source archive](https://github.com/chestahh/GulchCE/blob/1db929c5e34101a45f644436e031016b5584c7bf/port/web/tests/map_import.mjs).
-See the [reading guide](../../docs/reading/README.md#scope-and-provenance) for
+See the [reading guide](../../opence-docs/reading/README.md#scope-and-provenance) for
 the tested revisions and which coverage was submitted upstream.
 
 ```sh

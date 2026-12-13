@@ -1,6 +1,6 @@
 # The dedicated server under systemd
 
-`halo-server@.service` runs the dedicated server (`docs/dedicated_server.md`)
+`halo-server@.service` runs the dedicated server (`opence-docs/dedicated_server.md`)
 as a templated unit: one instance for each folder
 `/opt/opence/servers/<name>`, all sharing one release in `/opt/opence/bin`
 and one read-only copy of the game data in `/opt/opence/data`.
@@ -41,7 +41,7 @@ HALO_SERVER_VEHICLE_RIDING_OVERRIDE_GAMETYPE=false
 The first is the base setting; in multiplayer each gametype's riding rule
 overrides it (a gametype
 without the rule is off), and the second, set to `true`, turns that override off. A co-op entry's `+riding` rule or a map's own
-choice takes precedence (docs/dedicated_server.md, "Vehicle riding").
+choice takes precedence (opence-docs/dedicated_server.md, "Vehicle riding").
 
 A second instance on the machine needs ports of its own, and its own
 loopback address for system link:

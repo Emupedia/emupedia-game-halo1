@@ -1,4 +1,4 @@
-"""The game's side of the master servers' protocol (docs/master_protocol.md) against the master's test vectors: a
+"""The game's side of the master servers' protocol (opence-docs/master_protocol.md) against the master's test vectors: a
 signed list's checks, its entries taken, and masters.txt (master_list.c), the host's listing read and its signature
 checked (p2p_lobby.c), a dedicated server's key, instance, server id, signed requests, its publishes and their answers,
 and its probe's answer and limits (server_master.c), on the real SHA-256 and Ed25519 (p2p_crypto.c, Monocypher).
@@ -153,7 +153,7 @@ NEGATIVE_CONTROLS = {
                                "\n\t{\n\t\tif (master.nonce_seconds"), "server_master_probe", "probe-nonces"),
 }
 
-# a vector the code disagrees with: the case and why (docs/master_protocol.md)
+# a vector the code disagrees with: the case and why (opence-docs/master_protocol.md)
 DISAGREEMENTS = {}
 
 

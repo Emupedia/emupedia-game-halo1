@@ -2,7 +2,7 @@
 PLAYER_LINK.H
 
 A player's Discord account linked at a master server (player_link.c;
-docs/master_protocol.md, "Player keys, links and passes"): the player key
+opence-docs/master_protocol.md, "Player keys, links and passes"): the player key
 (player.key beside config.toml, made the first time it is needed), the
 master's link page opened in the browser, the passes the masters give for
 the key (pass-<master key id>.bin beside it), asked for again on a thread of
@@ -71,7 +71,7 @@ void player_link_code(const unsigned char *public_key, unsigned long long ts, ch
 ("opence-pass-get-1") signs, for the master's key id */
 void player_link_request_text(const char *prefix, const unsigned char *master_key_id,
 	const unsigned char *public_key, unsigned long long ts, char *text, int size);
-/* a server's whole check of a pass shown to it (docs/master_protocol.md, "The
+/* a server's whole check of a pass shown to it (opence-docs/master_protocol.md, "The
 pass at the door"): its master one of the keys, its signature theirs, its
 times within 300 seconds of now, the proof its player key's for the
 binding. 1 with its fields */

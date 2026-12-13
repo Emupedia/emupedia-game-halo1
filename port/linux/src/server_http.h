@@ -1,7 +1,7 @@
 /*
 SERVER_HTTP.H
 
-A dedicated server's web port (server_http.c; docs/dedicated_server.md,
+A dedicated server's web port (server_http.c; opence-docs/dedicated_server.md,
 "HTTP" and "The RCON"): the admin page, the JSON API, the remote console
 over WebSocket, /healthz and /metrics, served on a thread of their own so
 that they answer while the game loads a map. What needs the game (a

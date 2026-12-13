@@ -2,7 +2,7 @@
 NETWORK_AFK.C
 
 A dedicated server's kick of a player away from the controls
-(docs/dedicated_server.md, "Players away"). The host sees each tick's input
+(opence-docs/dedicated_server.md, "Players away"). The host sees each tick's input
 of every player (update_server_update_actions): a button pressed or let go,
 a stick or the trigger held, or the view turned shows a player there. A
 machine none of whose players has shown so for server.afk_kick_minutes (5;

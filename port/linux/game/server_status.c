@@ -1,7 +1,7 @@
 /*
 SERVER_STATUS.C
 
-A dedicated server's status (server_director.h; docs/dedicated_server.md,
+A dedicated server's status (server_director.h; opence-docs/dedicated_server.md,
 "The status"): the server, its game and its players as JSON, for the API,
 the remote console's status events, the status file, sv_status --json and
 the master servers. Addresses and hardware ids are written only for the

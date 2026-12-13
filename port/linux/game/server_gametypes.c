@@ -1,7 +1,7 @@
 /*
 SERVER_GAMETYPES.C
 
-A dedicated server's gametypes (server_gametypes.h; docs/dedicated_server.md):
+A dedicated server's gametypes (server_gametypes.h; opence-docs/dedicated_server.md):
 the variant of a built-in gametype by its name (the Xbox's default gametypes'
 builders, game_engine_playlist.h), of OpenCE's (game_modes.c), of a gametype
 file (gametypes/<name>.toml: its base, then its rules) or of a gametype a
