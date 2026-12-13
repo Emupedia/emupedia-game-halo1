@@ -71,6 +71,9 @@ short ui_widget_lobby_chat_right(void);
 /* port: MCC's menu actions name levels of its own catalog (mcc_maps.c) */
 boolean ui_widget_port_mcc_multiplayer_map_choose(char const *level_name);
 boolean ui_widget_port_mcc_cooperative_level_choose(char const *level_name, short difficulty);
+/* port: whether a menu that pauses the game's clock is open (the web page's own
+pause must not undo it: port/web/src/web_settings.c) */
+boolean ui_widget_port_pauses_game_time(void);
 
 boolean event_controller_index_compatible_with_widget(
 	struct event_record const *event,

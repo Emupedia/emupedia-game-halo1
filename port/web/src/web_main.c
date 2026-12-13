@@ -19,6 +19,7 @@ game (shell_xbox.c's main, renamed halo_game_main by tools/web_build.py).
 
 #include "web_shared.h"
 #include "web_memory.h"
+#include "web_settings.h"
 
 int halo_game_main(void);
 /* web_net.c: the arguments, for posix_command_line_argument */
@@ -39,6 +40,8 @@ EMSCRIPTEN_KEEPALIVE volatile int32_t *web_state(void)
 void web_frame_shown(void)
 {
 	__atomic_add_fetch(&web_shared[_web_frames_shown], 1, __ATOMIC_RELAXED);
+	/* the page's requests for a setting or a pause (web_settings.h) */
+	web_settings_poll();
 }
 
 /* ---------- start */
