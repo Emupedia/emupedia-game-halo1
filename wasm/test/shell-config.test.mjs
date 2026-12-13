@@ -1,0 +1,56 @@
+// What the page tells the shell about the game (wasm/web/shell-config.js).   node --test "wasm/test/*.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { aboutHtml, haloShell, webFrames } from '../web/shell-config.js';
+
+const STAMP = { version: 'abc', build: 534, flavor: 'release', commit: 'd75a850e1342ecfa7365fec55d383773cc3d4b30', network_version: 44 };
+
+test('haloShell gives the step 1 options', () => {
+	const canvas = {}, mount = {}, frames = () => 1;
+	const options = haloShell({ canvas, mount, frames, stamp: STAMP });
+	assert.deepEqual(Object.keys(options).sort(), ['bar', 'canvas', 'capture', 'effects', 'frames', 'fullscreenKeys', 'id', 'mount', 'sdl', 'stage']);
+	assert.equal(options.id, 'halo');
+	assert.equal(options.canvas, canvas);
+	assert.equal(options.mount, mount);
+	assert.equal(options.frames, frames);
+	assert.equal(options.effects, false);
+	assert.equal(options.sdl, true);
+	assert.equal(options.capture, true);
+	assert.deepEqual(options.fullscreenKeys, ['Escape']);
+	assert.equal(options.stage.label, 'Halo: Combat Evolved');
+	assert.equal(options.stage.about, aboutHtml(STAMP));
+	assert.deepEqual(options.bar.about, { label: 'About Halo', help: 'What this page runs, and which build.' });
+});
+
+test('aboutHtml says the build, the first twelve characters of the commit and the network version', () => {
+	const html = aboutHtml(STAMP);
+	assert.match(html, /534 \(release\)/);
+	assert.match(html, /d75a850e1342(?![0-9a-f])/);
+	assert.match(html, /\b44\b/);
+	assert.doesNotMatch(html, /unknown/);
+	assert.match(aboutHtml({ ...STAMP, build: 0, flavor: 'debug' }), /local \(debug\)/);
+});
+
+test('aboutHtml escapes what version.json says', () => {
+	const html = aboutHtml({ build: '<b>1</b>', flavor: '"', commit: '<img src=x onerror=alert(1)>', network_version: '<i>' });
+	assert.doesNotMatch(html, /<img|<b>|<i>|onerror=alert\(1\)>/);
+	assert.match(html, /&lt;img src=x o/);
+	assert.match(html, /&lt;b&gt;1&lt;\/b&gt;/);
+});
+
+test('aboutHtml with no stamp, an empty one or null says unknown', () => {
+	for (const stamp of [undefined, null, {}]) assert.equal((aboutHtml(stamp).match(/unknown/g) ?? []).length, 3, JSON.stringify(stamp));
+});
+
+test('webFrames reads word 0 of the game\'s memory and answers 0 without a game or without the function', () => {
+	const memory = new Uint32Array(16);
+	memory[2] = 123;                                                            // (web_state() is the address 8: word 2 of the memory)
+	const game = { HEAPU32: memory, _web_state: () => 8 };
+	assert.equal(webFrames(() => game)(), 123);
+	memory[2] = 124;
+	assert.equal(webFrames(() => game)(), 124);                                 // (read again each time)
+	assert.equal(webFrames(() => null)(), 0);
+	assert.equal(webFrames(() => ({ HEAPU32: memory }))(), 0);
+	assert.equal(webFrames(() => ({ _web_state: () => 8 }))(), 0);
+	assert.equal(webFrames(() => ({ HEAPU32: memory, _web_state: () => 4000 }))(), 0);
+});
