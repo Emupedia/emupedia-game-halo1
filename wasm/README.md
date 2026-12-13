@@ -52,12 +52,18 @@ is `node wasm/pack-web.mjs --site=<its site> --record-upstream`.
 The checks need game data: the 24 Xbox maps (1.86 GB) in `assets/maps`, which is ignored (`--data=<folder>` names another folder):
 
 ```sh
-node wasm/shell-check.mjs                                              # the page on the real engine in headless Chrome (SwiftShader: a game at about 10 frames a second)
+node wasm/shell-check.mjs                                              # the page on the real engine: Chrome with a window on a hidden desktop, on the graphics card (--software: headless, on the processor)
 node wasm/speed-check.mjs                                              # one-time: the game's frame rate here and on OpenCE's own page, in a Chrome with a window on the graphics card
 ```
 
 `shell-check.mjs` serves the site as GitHub Pages does, so that OpenCE's `sw.js` isolates the page, copies the maps into the page's storage the first time (the Chrome profile `dist/shell-check-profile`
 and the port stay between runs, because the storage belongs to the origin), and runs the cases in order on one running game. `--only=<text>` runs the cases whose name has the text.
+
+It runs Chrome with a window on a Windows desktop object of its own that is never shown (the shell's `tools/lib/chrome.mjs` does that), on the real graphics card, with the sound muted, the pointer lock
+replaced and its input sent through the page only: nothing opens on the screen of the person running it or takes their focus, and the game is not drawn on the processor. `--software` runs the old way, headless
+on SwiftShader, which takes every core. `--fps` (30 by default, 0 for none) caps the frames the game draws, through its settings `HALO_NO_VSYNC` and `HALO_MAX_FPS`: a check needs a few frames, not 144 a second.
+To have a run verified (its windows on the hidden desktop and none on the screen, and who had the focus), start it with a wrapper that does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker `--halo-other-desktop`,
+with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says so.
 
 ## Notes
 
@@ -82,7 +88,7 @@ and the port stay between runs, because the storage belongs to the origin), and 
 ## Limits
 
 - Chrome only. OpenCE runs in Firefox, and the shell has been tried in Chrome only.
-- This headless Chrome does not make the frame fullscreen (its `requestFullscreen` is not honoured), so the fullscreen button, and the game bar staying over a fullscreen game, have not been seen working:
+- The Chrome of the checks does not make the frame fullscreen (its desktop is not the one that is shown, and the built-in browser pane does not honour `requestFullscreen` either), so the fullscreen button, and the game bar staying over a fullscreen game, have not been seen working:
   what the code does when the game fails in fullscreen is tested without a browser (`test/game-hooks.test.mjs`).
 - The game's own settings (`config.toml`), key bindings and volumes are read when the game starts and are not in the game bar: that is step 2.
 
