@@ -153,7 +153,7 @@ html, body { background: var(--ground); }
 .sheet .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; padding: 16px 28px; border-top: 1px solid var(--label); background: rgba(0, 0, 0, 0.7); }
 
 /* a new build: a bar at the top */
-.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #fff; text-transform: uppercase; letter-spacing: 0.05em; font: 15px/1.55 var(--label-font); }
+.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #fff; letter-spacing: 0.05em; font: 15px/1.55 var(--label-font); }
 .banner button { border-color: var(--edge-bright); }
 
 [hidden] { display: none !important; }

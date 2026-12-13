@@ -76,6 +76,18 @@ The cases of step 2 ask the game for each of its settings after the panel's rows
 To have a run verified (its windows on the hidden desktop and none on the screen, and who had the focus), start it with a wrapper that does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker `--halo-other-desktop`,
 with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says so.
 
+## Publishing
+
+The site that GitHub Pages serves is this repository's `docs/` on the `wasm-port` branch (repository Settings, Pages: Deploy from a branch, `wasm-port`, folder `/docs`). It is a pack of the engine of this checkout, committed:
+
+```sh
+python tools/ci_build.py web release                                   # the engine, as CI's web job builds it (Emscripten 6.0.10): build/web/site
+node wasm/pack-web.mjs --site=build/web/site --out=docs               # empties docs/ first, then writes the site
+```
+
+Pages cannot send the headers that the game's threads need; OpenCE's `sw.js` adds them, so the first visit loads the page twice. `docs/halo.wasm` is 22 MB: each build committed adds about its compressed size
+to the repository, so a build is committed when it is to be published, not on every change. OpenCE's own documents are in `opence-docs/`, not here.
+
 ## Notes
 
 - **How the shell is put in.** `app.js` starts the game by giving `window.HaloP2P.attach(options)` the game's options just before `createHalo`, and gives `window.HaloNet.attach(module)` the game's module
