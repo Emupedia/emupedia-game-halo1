@@ -53,7 +53,7 @@ static int write_count, apply_count, pause_calls;
 static char last_name[160], last_value[160], order[256];
 static int32_t reply_during_apply;
 
-static int time_initialized_flag, game_in_progress_flag, game_connection_value, cinematic_flag, paused_flag, widget_flag;
+static int time_initialized_flag, game_in_progress_flag, menu_scene_flag, game_connection_value, cinematic_flag, paused_flag, widget_flag;
 /* calls of the game's functions that need its clock, made before it has one (game_in_progress dereferences its globals) */
 static int violations;
 static int last_paused_argument = -1;
@@ -123,6 +123,7 @@ static int need_clock(void)
 }
 
 unsigned char game_time_initialized(void) { return (unsigned char)time_initialized_flag; }
+unsigned char game_time_menu_scene(void) { return (unsigned char)menu_scene_flag; }
 unsigned char game_in_progress(void) { need_clock(); return (unsigned char)game_in_progress_flag; }
 short game_connection(void) { return (short)game_connection_value; }
 unsigned char cinematic_in_progress(void) { return (unsigned char)cinematic_flag; }
@@ -208,7 +209,7 @@ static void reset(void)
 	reply_during_apply = -1;
 	game_in_progress_flag = 1;
 	game_connection_value = 0;
-	cinematic_flag = paused_flag = widget_flag = 0;
+	cinematic_flag = paused_flag = widget_flag = menu_scene_flag = 0;
 }
 
 /* ---------- the cases */
@@ -474,6 +475,26 @@ static void before_the_game_has_a_clock(void)
 	CHECK(violations == 0);
 }
 
+/* the main menu is a map the game runs with a clock, but it is not a level that is played: nothing of it is paused */
+static void not_at_the_main_menu(void)
+{
+	reset();
+	menu_scene_flag = 1;
+	poll_with_pause_request(_web_pause_ask_pause);
+	CHECK(mailbox()[_web_settings_pause_state] == _web_pause_impossible);
+	CHECK(pause_calls == 0);
+	menu_scene_flag = 0;
+	poll_with_pause_request(_web_pause_ask_pause);
+	CHECK(mailbox()[_web_settings_pause_state] == _web_pause_by_page);
+	/* (a level that ends in the main menu: the page's pause is over with it) */
+	menu_scene_flag = 1;
+	web_settings_poll();
+	CHECK(mailbox()[_web_settings_pause_state] == _web_pause_impossible);
+	menu_scene_flag = 0;
+	web_settings_poll();
+	CHECK(mailbox()[_web_settings_pause_state] == _web_pause_otherwise);
+}
+
 static void run(const char *name, void (*body)(void))
 {
 	case_failures = 0;
@@ -503,6 +524,7 @@ int main(void)
 	run("resume_taken_up", resume_taken_up);
 	run("state_each_frame", state_each_frame);
 	run("before_the_game_has_a_clock", before_the_game_has_a_clock);
+	run("not_at_the_main_menu", not_at_the_main_menu);
 	printf("done %d failed\n", failures);
 	return failures ? 1 : 0;
 }
