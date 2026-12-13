@@ -5,6 +5,7 @@
 // the processor.  --software runs it in headless Chrome on SwiftShader instead, for a machine with no graphics card: that takes every core for the minutes it runs.
 //
 //   node wasm/shell-check.mjs [--site=dist/emupedia-halo] [--data=assets/maps] [--only=<text>] [--port=8731] [--timeout=<seconds the game may take to start>] [--fps=30] [--software]
+// (the same options in the environment variable HALO_CHECK_ARGS, for a wrapper that passes none)
 //
 // It serves the site with OpenCE's tools/web_serve.py --as-github-pages (so that sw.js isolates the page, as it will on GitHub Pages) and the maps from a second port, and copies the maps into
 // the page's storage once: the profile of Chrome is dist/shell-check-profile and stays, and so does the port, because the storage belongs to the origin.  The service worker's cache does not
@@ -23,13 +24,15 @@ import { launchChrome, sleep } from './shell/tools/lib/chrome.mjs';
 
 const wasm = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(wasm, '..');
-const option = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+// (the options come from the command line, and from HALO_CHECK_ARGS, separated by spaces: a wrapper that starts the check on a desktop of its own passes no arguments)
+const args = [...process.argv.slice(2), ...(process.env.HALO_CHECK_ARGS ?? '').split(/\s+/).filter(Boolean)];
+const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const siteFolder = path.resolve(option('site') ?? path.join(repository, 'dist', 'emupedia-halo'));
 const dataFolder = path.resolve(option('data') ?? path.join(repository, 'assets', 'maps'));
 const only = option('only');
 const PORT = Number(option('port') ?? 8731);
 const START_SECONDS = Number(option('timeout') ?? 600);
-const SOFTWARE = process.argv.includes('--software');
+const SOFTWARE = args.includes('--software');
 const FPS = Number(option('fps') ?? 30);
 // (the page passes ?set=NAME=value to the game as its setting, port/web/site/app.js; display.max_fps counts only with vsync off, which is HALO_NO_VSYNC)
 const QUERY = FPS > 0 ? `?set=HALO_NO_VSYNC=1&set=HALO_MAX_FPS=${FPS}` : '';
@@ -246,6 +249,40 @@ async function main() {
 				same(await chrome.evaluate(`getComputedStyle(document.getElementById('toolbar')).display`), 'none', 'OpenCE\'s toolbar');
 				same(await chrome.evaluate(`document.getElementById('fatal').hidden`), true, 'the fatal sheet is hidden');
 				same(pageErrors(), [], 'page errors');
+			}],
+			['the game answers its mailbox', async () => {
+				await startGame();
+				// the protocol on its own (port/web/src/web_settings.h): the text, then the counter; the answer's counter comes last, after its status and text
+				const ask = (text) => chrome.evaluate(`(async () => {
+					const game = window.emupediaHalo.game();
+					if (typeof game._web_mailbox !== 'function') return { missing: true };
+					const at = game._web_mailbox(), words = new Int32Array(game.HEAPU32.buffer, at, 72);
+					game.HEAPU8.fill(0, at + 32, at + 32 + 128);
+					game.HEAPU8.set(new TextEncoder().encode(${JSON.stringify(text)}), at + 32);
+					const counter = (window.__mailboxCounter = (window.__mailboxCounter || 0) + 1);
+					Atomics.store(words, 0, counter);
+					for (let i = 0; i < 300 && Atomics.load(words, 1) !== counter; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+					if (Atomics.load(words, 1) !== counter) return { timeout: true };
+					const reply = game.HEAPU8.slice(at + 160, at + 160 + 128);                  // (a copy: a TextDecoder takes no view of shared memory)
+					const end = reply.indexOf(0);
+					return { status: words[2], changes: words[3], pause: words[5], text: new TextDecoder().decode(reply.subarray(0, end < 0 ? 128 : end)) };
+				})()`);
+				const read = await ask('get audio.music_volume');
+				assert(!read.missing, 'the engine has no _web_mailbox: it is OpenCE\'s own build, not this checkout\'s');
+				assert(!read.timeout, 'the game did not answer a get in 3 s');
+				same(read.status, 0, 'status of get audio.music_volume');
+				assert(/^\d+(\.\d+)?$/.test(read.text), `audio.music_volume is "${read.text}"`);
+				const before = (await ask('get audio.effects_volume')).changes;
+				// (the value it has, written again: the setting is as the player left it, and config_changes() moves)
+				const wrote = await ask(`set audio.music_volume ${read.text}`);
+				same([wrote.status, wrote.text], [0, read.text], 'set audio.music_volume to what it is');
+				assert(wrote.changes > before, `config_changes() did not move (${before} to ${wrote.changes})`);
+				same((await ask('set display.mode borderless')).status, 2, 'status of set display.mode (the page\'s own fullscreen)');
+				same((await ask('get server.password')).status, 2, 'status of get server.password');
+				same((await ask('get audio.nothing')).status, 1, 'status of get audio.nothing');
+				same((await ask('set display.max_fps abc')).status, 3, 'status of set display.max_fps abc');
+				// (the main menu runs the game's clock too, but it is not a level that is played: the page may not pause it)
+				same(wrote.pause, 3, 'the clock at the main menu (3: not a game played alone)');
 			}],
 			['the panel has what the game has', async () => {
 				await startGame();

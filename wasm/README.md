@@ -44,6 +44,9 @@ python tools/web_serve.py dist/emupedia-halo --as-github-pages        # http://l
 node --test "wasm/test/*.test.mjs"                                    # the tests (Node 24); they need no other repository
 ```
 
+The game's own settings in the game bar and the pause of a hidden page (step 2) need the engine of this repository, which has the setting mailbox (`port/web/src/web_settings.c`, `port/web/README.md`): build it with
+`ninja web` (Emscripten 6.0.10) and pack `build/web/site`. A site that OpenCE's release built works too, with none of those rows.
+
 `pack-web.mjs` empties its output folder first, so it takes only an empty folder or the folder of an earlier pack (one with a `version.json` and a `boot.js`), and never one that holds the site, the
 page or the shell. It stops, and says why, when the site is a mix of two builds, when the page lacks an id of OpenCE's `index.html` (its `app.js` looks them up), and when a file of OpenCE's differs from
 `upstream.json`: read what changed, then pack again with `--accept-upstream`, and with `--record-upstream` to record the new build's files. Writing `upstream.json` for another build of OpenCE
