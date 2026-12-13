@@ -85,7 +85,7 @@ Download MCC's shared files and Halo 1 Workshop maps directly in OpenCE:
 2. Sign in with a Steam account that owns **Halo: The Master Chief Collection** and **Halo: Combat Evolved Anniversary**, then complete Steam Guard approval if requested.
 3. Use **MCC File Status** to download the shared resources, then **Browse Workshop** to find and install Halo 1 maps or campaigns.
 
-When you join an MCC game while signed in, OpenCE can install its Workshop package and missing shared resources directly from Steam. It checks the package against the host's copy; if it differs or the download fails, the existing host-download prompt remains available. See the [Steam Workshop guide](docs/steam_workshop.md).
+When you join an MCC game while signed in, OpenCE can install its Workshop package and missing shared resources directly from Steam. It checks the package against the host's copy; if it differs or the download fails, the existing host-download prompt remains available. See the [Steam Workshop guide](opence-docs/steam_workshop.md).
 
 **Manual installation remains a fallback:** copy a complete Workshop package folder or ZIP from your PC. Quit OpenCE, long-press its launcher icon, choose **Import MCC maps**, then select **Workshop package**. Import required base resources using **Singleplayer shared resources** or **Multiplayer shared resources**. See the [Android import guide](port/android/README.md#importing-mcc-packages).
 
@@ -109,7 +109,7 @@ If Steam Discovery is unavailable or disabled, required base resources can be co
 | `halo1/maps/custom_edition/bitmaps.map` | `mcc_maps/_shared/multiplayer/bitmaps.map` |
 | `halo1/maps/custom_edition/sounds.map` | `mcc_maps/_shared/multiplayer/sounds.map` |
 
-These are MCC's resources, including its own `custom_edition` directory. Self-contained packages do not need shared resources. See the [package layout guide](docs/mcc_maps.md#installation-and-menus) for manual layouts and supported metadata.
+These are MCC's resources, including its own `custom_edition` directory. Self-contained packages do not need shared resources. See the [package layout guide](opence-docs/mcc_maps.md#installation-and-menus) for manual layouts and supported metadata.
 
 ### Selecting a map
 
@@ -123,7 +123,7 @@ Copy your Custom Edition maps into `custom_maps`, together with `bitmaps.map`, `
 
 The Gearbox multiplayer maps, such as Ice Fields and Death Island, can also be copied from your Custom Edition installation. They are not bundled with OpenCE. Maps that require OpenSauce are unsupported.
 
-See the [Custom Edition guide](docs/custom_edition_caches.md) for format support and limitations.
+See the [Custom Edition guide](opence-docs/custom_edition_caches.md) for format support and limitations.
 
 ## Playing online
 
@@ -167,7 +167,7 @@ Downloaded MCC packages are validated before use. **Download Maps** controls whe
 
 Run `halo --server` (`halo.exe --server` on Windows). Dedicated servers support Xbox, Custom Edition and MCC maps, including MCC campaign co-op. Use `sv_maps` to list available maps and their paths.
 
-See the [dedicated server guide](docs/dedicated_server.md) for setup, rotations, administration and deployment. OpenCE also documents [Zenith Hosting](https://zenith.hosting/host/opence) for managed dedicated servers.
+See the [dedicated server guide](opence-docs/dedicated_server.md) for setup, rotations, administration and deployment. OpenCE also documents [Zenith Hosting](https://zenith.hosting/host/opence) for managed dedicated servers.
 
 ## Customising the game
 
@@ -221,7 +221,7 @@ Each mod is a folder of Halo PC tag files, as the Halo Editing Kit and Invader m
 
 Mods in the main menu turns them on and off and sets their order. Think of it like a resource pack list, the mod at the top plays over the ones below it. The game also refuses mods that say they cannot be played together.
 
-See the [mod guide](docs/mods.md).
+See the [mod guide](opence-docs/mods.md).
 
 ## Building and contributing
 
@@ -234,7 +234,7 @@ ninja windows
 
 Use `ninja linux`, `ninja android_apk` or `ninja web` for the other platforms. Add `--portable` when configuring native builds intended for other computers. The Xbox SDK is not required.
 
-Start with the [code reader's guide](docs/reading/README.md), [repository requirements](AGENTS.md) and [coding standards](CODINGSTANDARDS.md). Platform guides cover build options; the repository requirements list the regression checks.
+Start with the [code reader's guide](opence-docs/reading/README.md), [repository requirements](AGENTS.md) and [coding standards](CODINGSTANDARDS.md). Platform guides cover build options; the repository requirements list the regression checks.
 
 Release downloads include `SHA256SUMS` for verification. Where signing is configured, verify `SHA256SUMS.sig` with `tools/release_sign.sh verify SHA256SUMS` using OpenSSL 3 and the [release key](deploy/release-key.pub).
 

@@ -1,5 +1,5 @@
 /* Halo 1 MCC cache reader. All file integers are explicitly little-endian.
- * Public format references and observed-fixture details: docs/mcc_maps.md. */
+ * Public format references and observed-fixture details: opence-docs/mcc_maps.md. */
 #include "mcc_cache_format.h"
 #include <stdlib.h>
 #include <stdio.h>

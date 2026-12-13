@@ -1,8 +1,8 @@
 /*
 SERVER_NETLIST.H
 
-A dedicated server's netlists (server_netlist.c; docs/master_protocol.md,
-"The netlist"; docs/dedicated_server.md, "VPNs and linked Discord
+A dedicated server's netlists (server_netlist.c; opence-docs/master_protocol.md,
+"The netlist"; opence-docs/dedicated_server.md, "VPNs and linked Discord
 accounts"): the IPv4 ranges of VPNs, Tor exits and datacenters each master
 it publishes to signs, fetched every hour on a thread of their own and kept
 on disk beside bans.txt (netlist-<master key id>.bin), or server.vpn_list's

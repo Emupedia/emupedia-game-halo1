@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A command-line client of the dedicated server's remote console (RCON,
-docs/dedicated_server.md): a WebSocket to /ws with the subprotocol
+opence-docs/dedicated_server.md): a WebSocket to /ws with the subprotocol
 opence-rcon-1. Standard library only.
 
     python3 tools/opence_rcon.py --url http://127.0.0.1:8080 --password … sv_status

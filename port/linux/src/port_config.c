@@ -202,7 +202,7 @@ static const struct config_setting config_settings[] =
 		"P1 custom controller layout; empty uses the profile. Edit in Gamepads >\n"
 		"Button Remapping. v3: stores 26 physical-button names, including unbound.\n"
 		"Gameplay and debug camera have separate bindings. Old ten-action and v2 layouts\n"
-		"are accepted. See docs/reading/controller_remapping.md for the full order." },
+		"are accepted. See opence-docs/reading/controller_remapping.md for the full order." },
 	{ "input.controller_p2", _config_string, "\"\"", "HALO_CONTROLLER_P2", _environment_value, _platform_all,
 		"P2 custom controller buttons, same format as controller_p1. Empty uses the profile." },
 	{ "input.controller_p3", _config_string, "\"\"", "HALO_CONTROLLER_P3", _environment_value, _platform_all,
@@ -600,7 +600,7 @@ static const struct config_setting config_settings[] =
 		"the custom_maps folder beside the maps folder; the map lists show them\n"
 		"as CUSTOM SINGLEPLAYER and CUSTOM MULTIPLAYER. Their tags are checked\n"
 		"as the game's own maps' are before they run; false refuses them\n"
-		"(docs/custom_edition_caches.md)." },
+		"(opence-docs/custom_edition_caches.md)." },
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
 		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
 		"join its lobby with the players, as far as the game has room. Not in\n"
@@ -1029,7 +1029,7 @@ static const struct config_setting config_settings[] =
 	{ "server.enabled", _config_boolean, "false", "HALO_SERVER", _environment_set_is_true, _platform_server,
 		"Run as a dedicated server (as halo --server does): host games with no\n"
 		"window, sound or player of its own, one after another from\n"
-		"server.rotation (docs/dedicated_server.md)." },
+		"server.rotation (opence-docs/dedicated_server.md)." },
 	{ "server.name", _config_string, "\"OpenCE Server\"", "HALO_SERVER_NAME", _environment_value, _platform_server,
 		"The game's name in the lobby and the server browser: 15 characters of\n"
 		"printable ASCII." },

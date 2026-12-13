@@ -1,7 +1,7 @@
 /*
 MASTER_PROTOCOL.C (test)
 
-The game's side of the master servers' protocol (docs/master_protocol.md),
+The game's side of the master servers' protocol (opence-docs/master_protocol.md),
 byte for byte against the master's test vectors (vectors.inc, from its
 testdata/vectors.json): the server browser's check of a signed list, the
 entries it takes from one and its masters.txt (port/linux/src/
@@ -638,7 +638,7 @@ int main(int argc, char **argv)
 			instance_name(instance, sizeof(instance));
 			CHECK(!strcmp(instance, names[index].expected), "\"%s\" / \"%s\" made %s, not %s", names[index].instance,
 				names[index].name, instance, names[index].expected);
-			/* (docs/master_protocol.md's form) */
+			/* (opence-docs/master_protocol.md's form) */
 			CHECK(strlen(instance) >= 1 && strlen(instance) <= 32 && isalnum((unsigned char)instance[0]),
 				"%s is no instance", instance);
 			for (character = 0; instance[character]; character++)

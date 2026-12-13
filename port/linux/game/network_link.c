@@ -2,8 +2,8 @@
 NETWORK_LINK.C
 
 A dedicated server's door for VPNs, and the Discord accounts its machines
-show (network_link.h; docs/dedicated_server.md, "VPNs and linked Discord
-accounts"; docs/master_protocol.md, "Player keys, links and passes").
+show (network_link.h; opence-docs/dedicated_server.md, "VPNs and linked Discord
+accounts"; opence-docs/master_protocol.md, "Player keys, links and passes").
 
 A machine joining from an address the masters' netlist lists (a VPN's, a
 Tor exit's, a datacenter's: server_netlist.c) is refused, unless it shows
@@ -95,7 +95,7 @@ boolean network_link_machine_verified(
 }
 
 /* an IPv4 address (host byte order) that the internet routes: none of IANA's
-special-purpose ranges (docs/master_protocol.md, "Publishing") */
+special-purpose ranges (opence-docs/master_protocol.md, "Publishing") */
 static boolean network_link_address_global(
 	unsigned long address)
 {

@@ -211,7 +211,7 @@ These files are in the data root:
 | --- | --- |
 | `debug.txt` | The log of the game. At start-up, the game shows the data root in the terminal. A crash writes its report (the faulting address and the calls that led to it) here as well; the `reference address` line at the top of each session places those addresses in the build. |
 | `init.txt` | Console commands that the game does at start-up. For example, `map_name levels\a10\a10` starts the first campaign level. |
-| `mods/` | Mods: folders of Halo PC tag files whose sounds, bitmaps, text and models play over the maps' on this machine, in the order of the main menu's Mods (`load_order.toml`). Refer to [docs/mods.md](../../docs/mods.md). |
+| `mods/` | Mods: folders of Halo PC tag files whose sounds, bitmaps, text and models play over the maps' on this machine, in the order of the main menu's Mods (`load_order.toml`). Refer to [opence-docs/mods.md](../../opence-docs/mods.md). |
 
 The settings are in `config.toml` next to the executable. Refer to
 "Settings". Internet play's MQTT brokers are in `brokers.txt` next to it
@@ -513,22 +513,22 @@ the setting for one start of the game. It has priority over the file.
 | `display.hud_button_style` | `classic` | `HALO_HUD_BUTTON_STYLE` | Manual high-res gameplay button style: `classic`, `gems`, `menu_gems` (Xbox Dark Gems), `xbox_modern`, `ps_classic`, `ps_gems`, `ps_dark_gems`, `ps_modern`, `switch_classic`, `switch_gems`, `switch_modern`, `keyboard`. Keyboard uses current gameplay bindings and works with High-Res HUD off; select it with auto detection off. Existing Xbox artwork and saved tokens are unchanged. Applies to Xbox and Custom Edition prompts. |
 | `input.auto_button_detection` | `true` | `HALO_AUTO_BUTTON_DETECTION` | Gamepads > Button Appearance: restrict controller artwork to the assigned family. With Keyboard Glyphs enabled, keyboard/mouse activity selects gameplay keycaps; controller activity restores its artwork. Off uses the manual style. Detection runs independently of this choice. Controller artwork requires High-Res HUD; keyboard glyphs do not. |
 | `display.menu_button_glyphs` | `false` | `HALO_MENU_BUTTON_GLYPHS` | PC menu legends and inline face-button prompts use Xbox or PlayStation Dark Gems, Switch Gems, or keyboard keycaps according to the selected button family. Keyboard uses fixed menu controls (Return, Esc, Del, Tab), independently of gameplay bindings. Does not require High-Res HUD; Xbox menu selection and ordinary text buttons stay native. |
-| `display.keyboard_glyphs` | `false` | `HALO_KEYBOARD_GLYPHS` | Gamepads > Button Appearance: opt in to automatic binding-aware keyboard/mouse gameplay prompts. Requires Auto Button Detection. Manual Keyboard style works with detection off independently of this setting. Enable Menu Glyphs to show keycaps in PC menus as well. See [keyboard prompts](../../docs/reading/keyboard_prompts.md). |
+| `display.keyboard_glyphs` | `false` | `HALO_KEYBOARD_GLYPHS` | Gamepads > Button Appearance: opt in to automatic binding-aware keyboard/mouse gameplay prompts. Requires Auto Button Detection. Manual Keyboard style works with detection off independently of this setting. Enable Menu Glyphs to show keycaps in PC menus as well. See [keyboard prompts](../../opence-docs/reading/keyboard_prompts.md). |
 | `display.hud_bumper_style` | `original` | `HALO_HUD_BUMPER_STYLE` | Gamepads > Button Appearance: BUMPER STYLE offers `original` (Original Xbox black/white buttons) and `modern` (LB/RB), only for Xbox Classic, Xbox Gems and Xbox Dark Gems. Shared by local players and retained with automatic detection on. Requires High-Res HUD; other styles keep their own bumpers. |
-| `input.controller_p1` | `""` | `HALO_CONTROLLER_P1` | P1 custom controller layout, including D-pad, communication, debug camera and unbound actions; empty uses the profile preset. Debug includes Cycle Camera (hold RB/Black for one second by default) to enter and leave flying view. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
-| `input.controller_p2` | `""` | `HALO_CONTROLLER_P2` | P2 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
-| `input.controller_p3` | `""` | `HALO_CONTROLLER_P3` | P3 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
-| `input.controller_p4` | `""` | `HALO_CONTROLLER_P4` | P4 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
+| `input.controller_p1` | `""` | `HALO_CONTROLLER_P1` | P1 custom controller layout, including D-pad, communication, debug camera and unbound actions; empty uses the profile preset. Debug includes Cycle Camera (hold RB/Black for one second by default) to enter and leave flying view. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../opence-docs/reading/controller_remapping.md). |
+| `input.controller_p2` | `""` | `HALO_CONTROLLER_P2` | P2 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../opence-docs/reading/controller_remapping.md). |
+| `input.controller_p3` | `""` | `HALO_CONTROLLER_P3` | P3 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../opence-docs/reading/controller_remapping.md). |
+| `input.controller_p4` | `""` | `HALO_CONTROLLER_P4` | P4 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../opence-docs/reading/controller_remapping.md). |
 | `display.hud_button_style_xbox` | `classic` | `HALO_HUD_BUTTON_STYLE_XBOX` | Xbox preference while automatic detection is on: `classic`, `gems`, `menu_gems`, `xbox_modern`. |
 | `display.hud_button_style_ps` | `ps_classic` | `HALO_HUD_BUTTON_STYLE_PS` | PlayStation preference while automatic detection is on: `ps_classic`, `ps_gems`, `ps_dark_gems`, `ps_modern`. |
-| `display.hud_button_style_switch` | `switch_classic` | `HALO_HUD_BUTTON_STYLE_SWITCH` | Switch preference while automatic detection is on: `switch_classic`, `switch_gems`, `switch_modern`. Preferences are per family; each split-screen viewport resolves its own assigned controller. See the [controller walkthrough](../../docs/reading/controller_buttons.md). |
+| `display.hud_button_style_switch` | `switch_classic` | `HALO_HUD_BUTTON_STYLE_SWITCH` | Switch preference while automatic detection is on: `switch_classic`, `switch_gems`, `switch_modern`. Preferences are per family; each split-screen viewport resolves its own assigned controller. See the [controller walkthrough](../../opence-docs/reading/controller_buttons.md). |
 | `display.high_res_text` | `true` | `HALO_HIGH_RES_TEXT` | `true`: the menus' and HUD's text is drawn with the fonts in `port/assets/fonts` (Overpass, in place of the maps' Interstate) at the resolution the game draws at, laid out as before; the menus' titles are drawn from the high-res pictures in `port/assets/titles`, and the controller button icons from those in `port/assets/buttons`. `false`: the maps' bitmap fonts, titles and button icons. |
-| `display.widescreen_loading` | `true` | `HALO_WIDESCREEN_LOADING` | Widen the original loading screen, keeping its stock mask, sweep, blur and glow trails. Off keeps the central 4:3 framing. PC Settings > Video > Graphics, including from the PC-style pause menu. See [loading presentation](../../docs/loading_presentation.md). |
+| `display.widescreen_loading` | `true` | `HALO_WIDESCREEN_LOADING` | Widen the original loading screen, keeping its stock mask, sweep, blur and glow trails. Off keeps the central 4:3 framing. PC Settings > Video > Graphics, including from the PC-style pause menu. See [loading presentation](../../opence-docs/loading_presentation.md). |
 | `display.shadow_resolution` | `128` | `HALO_SHADOW_RESOLUTION` | Modern shadow map size in pixels per side. The menu offers 128, 256, 512, 1024 and 2048. A saved value of 4096 or higher still renders at 4096 and appears as 2048 in the menu. Classic sizes each object up to 1024. |
 | `display.shadow_map_reuse` | `false` | `HALO_SHADOW_MAP_REUSE` | `true`: a shadow smaller than 160 pixels on the screen (in the game's 480 lines) has its map drawn every other frame, the objects taking turns; the frame between projects the map kept from the frame before where the object is now. A map is drawn again when its size, the light's direction or the object's size changes. The kept maps are in at most 64 MB of the GPU's memory: as many objects' as fit at `display.shadow_resolution` (128 up to 256; at 512, 113 on desktop OpenGL and 48 on OpenGL ES; at 1024, 40 and 12), the others' drawn each frame. Less GPU time with many shadows in view. `false`: each shadow's map is drawn each frame, as on the Xbox. |
 | `display.shader_prepare` | `false` | `HALO_SHADER_PREPARE` | Windows and Linux: prepare observed shader pairs and bounded opaque/transparent material variants during loading. Records GLSL recipes in `shader_cache/`, including when the driver binary cache is unavailable. Effects outside the pass still prepare on first use. |
 | `display.texture_prepare_mb` | `0` | `HALO_TEXTURE_PREPARE_MB` | Windows and Linux, Xbox/CE maps: load non-paletted textures through the existing cache before gameplay. Conservative budget in MiB, at most 128; zero disables. Does not change texture quality. |
-| `display.modern_shadows` | `"off"` | `HALO_MODERN_SHADOWS` | Classic, Hard or Soft. Hard and Soft shadow up to eight local lights per view. Changes take effect on map load. See the [renderer guide](../../docs/reading/modern_dynamic_shadows.md). |
+| `display.modern_shadows` | `"off"` | `HALO_MODERN_SHADOWS` | Classic, Hard or Soft. Hard and Soft shadow up to eight local lights per view. Changes take effect on map load. See the [renderer guide](../../opence-docs/reading/modern_dynamic_shadows.md). |
 | `display.soft_shadow_filter` | `"pcss"` | `HALO_SOFT_SHADOW_FILTER` | Choose Soft Shadow Filter under Graphics > Shadows when Modern Soft is selected. Shadows stay sharp at contact and soften with distance from the caster. `"pcss"` samples a wider area. `"fast"` uses fewer samples and limits the blur. Applies on the next map load. |
 | `display.environment_sun` | `false` | `HALO_ENVIRONMENT_SUN` | Shadow nearby geometry and objects using the active sky direction. |
 | `display.sun_colour_tint` | `true` | `HALO_SUN_COLOUR_TINT` | Add sky-coloured sunlight with Modern Sun Shadows. Off preserves exposed lightmaps and casts neutral shadows using the same sky direction and authored power. |
@@ -684,7 +684,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.min_players` | `1` | `HALO_SERVER_MIN_PLAYERS` | The players in the lobby before it counts down to a game (1 to 16). |
 | `server.password` | `""` | `HALO_SERVER_PASSWORD` | The password the server browser asks for (an invite link joins without it). Empty: none. It is never logged. `HALO_SERVER_PASSWORD_FILE` names a file whose first line is it instead (a container's secret; pinned, as the variable would be). |
 | `server.public` | `true` | `HALO_SERVER_PUBLIC` | `true`: the server is in everyone's server browser (on the master servers, with `network.online`). `false`: players join with its invite link, or on the LAN. |
-| `server.rotation` | `"bloodgulch:ctf, sidewinder:team_slayer, prisoner:slayer"` | `HALO_SERVER_ROTATION` | The games, played one after another: `map[:gametype[+rule=value...]]`, separated by commas, semicolons or new lines, 64 at most (an entry 255 characters, the whole 4096); a line that begins with `#` is a comment. A map is a multiplayer map's name (`bloodgulch`), `custom_maps\<name>` or a level's path; a gametype is a built-in gametype's name (`slayer`, `team_slayer`, `ctf`...), an OpenCE gametype's (`swat`...), a gametype file's (`gametypes/<name>.toml`) or `file=<saved gametype>`. An entry that cannot be played is left out with a warning. A change of the rotation (a command, the web page, `sv_reload`) keeps its place: the next game is the entry after the one played last. Refer to `docs/dedicated_server.md`, "The rotation". |
+| `server.rotation` | `"bloodgulch:ctf, sidewinder:team_slayer, prisoner:slayer"` | `HALO_SERVER_ROTATION` | The games, played one after another: `map[:gametype[+rule=value...]]`, separated by commas, semicolons or new lines, 64 at most (an entry 255 characters, the whole 4096); a line that begins with `#` is a comment. A map is a multiplayer map's name (`bloodgulch`), `custom_maps\<name>` or a level's path; a gametype is a built-in gametype's name (`slayer`, `team_slayer`, `ctf`...), an OpenCE gametype's (`swat`...), a gametype file's (`gametypes/<name>.toml`) or `file=<saved gametype>`. An entry that cannot be played is left out with a warning. A change of the rotation (a command, the web page, `sv_reload`) keeps its place: the next game is the entry after the one played last. Refer to `opence-docs/dedicated_server.md`, "The rotation". |
 | `server.rotation_fallback` | `false` | `HALO_SERVER_ROTATION_FALLBACK` | `true`: with no entry of `server.rotation` that can be played, play `bloodgulch:slayer`. `false`: stop (exit code 3). |
 | `server.lobby_seconds` | `15` | `HALO_SERVER_LOBBY_SECONDS` | The seconds the lobby counts down once `server.min_players` are in (0 to 300; `0`: the game starts at once). A player's START NOW takes five seconds off it. |
 | `server.postgame_seconds` | `12` | `HALO_SERVER_POSTGAME_SECONDS` | The seconds the scores show after a game (0 to 300). |
@@ -692,7 +692,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.idle_minutes` | `0` | `HALO_SERVER_IDLE_MINUTES` | The minutes a game goes on with no score before it ends. `0`: it does not end. |
 | `server.team_start` | `"one"` | `HALO_SERVER_TEAM_START` | A team game. `"one"`: it starts with the players of one team (the next players to join balance the teams). `"both"`: it waits, saying nothing, for a player on each team. `"skip"`: while one player waits, a team game (not one `sv_map` asked for) gives way to the rotation's next entry without teams, if it has one; checked when the lobby opens and again when its countdown would begin. |
 | `server.one_team_ends_game` | `false` | `HALO_SERVER_ONE_TEAM_ENDS_GAME` | A team game. `false`: it goes on while only one team's players are in it, as when it starts before the other team's players have loaded the map or they leave, to its score or time limit; a team whose players are all out of lives still ends it. `true`: it ends as soon as only one team's players are in it, as the Xbox game's does. A game a player hosts goes by `network.one_team_ends_game`. |
-| `server.team_switch` | `true` | `HALO_SERVER_TEAM_SWITCH` | `true`: a player in a team game changes teams by saying `!switch` (or `!team`) in the chat; the line goes to no one, and everyone is told of the switch. Not in the postgame, co-op or Infection, and with the gametype's auto team balance only to a team with fewer players than theirs (one player bigger than the old at most after). A living player dies as they switch, no one's kill and no suicide scored. Refer to `docs/dedicated_server.md`, "Changing teams". |
+| `server.team_switch` | `true` | `HALO_SERVER_TEAM_SWITCH` | `true`: a player in a team game changes teams by saying `!switch` (or `!team`) in the chat; the line goes to no one, and everyone is told of the switch. Not in the postgame, co-op or Infection, and with the gametype's auto team balance only to a team with fewer players than theirs (one player bigger than the old at most after). A living player dies as they switch, no one's kill and no suicide scored. Refer to `opence-docs/dedicated_server.md`, "Changing teams". |
 | `server.team_switch_cooldown_seconds` | `30` | `HALO_SERVER_TEAM_SWITCH_COOLDOWN_SECONDS` | The seconds a player waits after a `!switch` before another (`0` to `3600`; `0`: no wait). |
 | `server.motd` | `""` | `HALO_SERVER_MOTD` | A notice each machine sees when it joins (127 characters). Empty: none. |
 | `server.frame_rate` | `60` | `HALO_SERVER_FRAME_RATE` | The frames a second (30 to 120); the game's ticks stay at 30 a second. A server with no other machine runs 10 frames a second. |
@@ -709,7 +709,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.log_addresses` | `false` | `HALO_SERVER_LOG_ADDRESSES` | `true`: the players' internet addresses and hardware IDs are in the log, the events and the API for every role (the owner's console always has them). |
 | `server.log_debug_echo` | `false` | `HALO_SERVER_LOG_DEBUG_ECHO` | `true`: the lines of `debug.txt` are also written to the standard error. |
 | `server.status_file` | `""` | `HALO_SERVER_STATUS_FILE` | A file the status (as `/api/status` gives it) is written to every 2 seconds, for a panel without HTTP. Empty: none. |
-| `server.auto_update` | `"install"` | `HALO_SERVER_AUTO_UPDATE` | `"check"`: every `server.update_check_minutes`, the server looks for a newer release and logs it (the Docker image's default: its image is updated instead). `"install"`: it also installs it at once (on a thread of its own, the server playing on meanwhile) and stops with exit code 5, to be started again: a release of the same network version once the server has been empty for 10 minutes; one of a new network version when the game ends (players are told "This server updates after this game"; in the lobby, after 30 seconds' notice), a game going on past `server.update_game_minutes` being ended with its scores. An install that fails is tried again at the next check. `"off"`: neither. Refer to `docs/dedicated_server.md`, "Updates". |
+| `server.auto_update` | `"install"` | `HALO_SERVER_AUTO_UPDATE` | `"check"`: every `server.update_check_minutes`, the server looks for a newer release and logs it (the Docker image's default: its image is updated instead). `"install"`: it also installs it at once (on a thread of its own, the server playing on meanwhile) and stops with exit code 5, to be started again: a release of the same network version once the server has been empty for 10 minutes; one of a new network version when the game ends (players are told "This server updates after this game"; in the lobby, after 30 seconds' notice), a game going on past `server.update_game_minutes` being ended with its scores. An install that fails is tried again at the next check. `"off"`: neither. Refer to `opence-docs/dedicated_server.md`, "Updates". |
 | `server.update_check_minutes` | `30` | `HALO_SERVER_UPDATE_CHECK_MINUTES` | The minutes between checks for a newer release (`5` to `1440`; the first two minutes after the start). |
 | `server.update_game_minutes` | `30` | `HALO_SERVER_UPDATE_GAME_MINUTES` | After a new network version's install, the minutes a game may go on before it is ended for the update (`0`: until it ends; up to `240`). |
 | `server.upnp` | `false` | `HALO_SERVER_UPNP` | `true`: ask the router (UPnP) to forward the tunnel's port (as `network.allow_upnp`, for a server at home). |
@@ -722,7 +722,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.region` | `""` | `HALO_SERVER_REGION` | A region the server browser shows (`eu`, `na-east`...): 16 characters. Empty: none. |
 | `server.chat_filter` | `"off"` | `HALO_SERVER_CHAT_FILTER` | The words the server keeps out of its chat and its players' names (streamer mode's list): `"off"`; `"censor"`, a line's words shown as stars; `"block"`, a line with them refused (its sender told why) and a player whose name has them refused at the door. Links are `network.text_chat`'s. |
 | `server.chat_filter_slurs`, `server.chat_filter_swearing`, `server.chat_filter_insults` | `"mild"`, `"off"`, `"off"` | `HALO_SERVER_CHAT_FILTER_SLURS`, `_SWEARING`, `_INSULTS` | With `server.chat_filter`, each group's words kept out: `"off"`, `"severe"` (the worst), `"strong"` or `"mild"` (all). |
-| `server.vpn_policy` | `"link"` | `HALO_SERVER_VPN_POLICY` | Machines joining from the address of a VPN, a Tor exit or a datacenter (the master servers' netlist): `"link"`, refused unless the player shows a Discord account linked at a master server this server publishes to; `"block"`, refused; `"off"`, let in. Refer to `docs/dedicated_server.md`, "VPNs and linked Discord accounts". |
+| `server.vpn_policy` | `"link"` | `HALO_SERVER_VPN_POLICY` | Machines joining from the address of a VPN, a Tor exit or a datacenter (the master servers' netlist): `"link"`, refused unless the player shows a Discord account linked at a master server this server publishes to; `"block"`, refused; `"off"`, let in. Refer to `opence-docs/dedicated_server.md`, "VPNs and linked Discord accounts". |
 | `server.vpn_fail` | `"open"` | `HALO_SERVER_VPN_FAIL` | Until a netlist is held: `"open"` lets every machine in, `"closed"` refuses those from the internet as `server.vpn_policy` `"block"` would. |
 | `server.vpn_list` | `""` | `HALO_SERVER_VPN_LIST` | A netlist file checked besides the master servers' (next to `config.toml` unless a full path): for a server that publishes nowhere, or a test. Read at the start and by `sv_reload`. |
 | `server.vpn_check_lan` | `false` | `HALO_SERVER_VPN_CHECK_LAN` | Check the LAN's machines' addresses against the netlist too (tests). |
@@ -781,9 +781,9 @@ conversion, rendering and script adapters. On desktop, **Steam Discovery** finds
 installed Workshop packages. Android and browsers can import local packages.
 **Campaign Missions** uses a campaign's authored mission order. In co-op the host
 advances the campaign. Both settings are on by default and respect saved choices.
-See [MCC maps](../../docs/mcc_maps.md) for supported formats, resources and limits,
-[MCC previews](../../docs/reading/mcc_level_previews.md) for menu discovery, and
-[browser imports](../../docs/reading/browser_imports.md) for browser storage.
+See [MCC maps](../../opence-docs/mcc_maps.md) for supported formats, resources and limits,
+[MCC previews](../../opence-docs/reading/mcc_level_previews.md) for menu discovery, and
+[browser imports](../../opence-docs/reading/browser_imports.md) for browser storage.
 
 A Steam Workshop map shows its publisher: the Steam name of the account that
 published the item, who may not be the map's original maker.
@@ -1583,7 +1583,7 @@ Only machines with the invite can find the game:
   left and right (only while the vote runs: then they do nothing else; the
   box shows the keys of what you last used). `!yes` and `!no` in the chat do
   the same. A dedicated server's OPs cannot be voted out, and have chat
-  commands of their own (`docs/dedicated_server.md`, "OPs"). Players can also vote to end the game: say `!endgame` in the
+  commands of their own (`opence-docs/dedicated_server.md`, "OPs"). Players can also vote to end the game: say `!endgame` in the
   chat (`network.vote_end_game`). `votekick <player name>` in the developer console does
   the same. The host also gets **Kick** and **Ban** in this menu: these do
   the same as the `kick` and `ban` commands (click **Ban** two times). The
@@ -1746,7 +1746,7 @@ with another. UNLINK ALL deletes the key and its passes; each master's page
 The game keeps its key in `player.key` and the passes in
 `pass-<master key id>.bin`, next to `config.toml`. The key is this
 machine's: whoever has it joins as the account. Refer to
-`docs/master_protocol.md`, "Player keys, links and passes".
+`opence-docs/master_protocol.md`, "Player keys, links and passes".
 
 ## Dedicated server
 
@@ -1756,7 +1756,7 @@ It hosts the games of `server.rotation` one after another: the lobby counts
 down when `server.min_players` are in, the game is played, its scores show,
 and the lobby opens with the next entry. Players join it as they join any
 host: on the LAN, with its invite link, or from the server browser.
-`docs/dedicated_server.md` is the reference: the command line, the exit
+`opence-docs/dedicated_server.md` is the reference: the command line, the exit
 codes, the commands, the HTTP API, the remote console, the events and the
 files.
 
@@ -1810,10 +1810,10 @@ lines), and the game's own log to `debug.txt` as the game does
   players, the name, the map) is published within 5 seconds; made
   private, the server makes a new invite and takes itself off the
   masters' lists, as `network.public_lobby = false` does
-  (`docs/dedicated_server.md`, "The listing"). `server.list_on_brokers`
+  (`opence-docs/dedicated_server.md`, "The listing"). `server.list_on_brokers`
   also lists it with the games players host. A player's public game is published to the masters too
   when `publisher.key` is next to `config.toml` (not as a dedicated
-  server), and withdrawn when it ends. `docs/master_protocol.md` is the
+  server), and withdrawn when it ends. `opence-docs/master_protocol.md` is the
   protocol.
 - **Ports.** The tunnel's UDP port (`network.tunnel_port`, 2302 for a
   server) must be reachable from the internet; `network.public_address`
@@ -1847,12 +1847,12 @@ lines), and the game's own log to `debug.txt` as the game does
 file (`deploy/docker`), a Pterodactyl and Pelican egg (`deploy/pterodactyl`),
 a Helm chart (`deploy/helm/opence-server`), PufferPanel and MCSManager
 templates (`deploy/pufferpanel`, `deploy/mcsmanager`), example gametype
-files (`deploy/gametypes`, described in `docs/dedicated_server.md`,
+files (`deploy/gametypes`, described in `opence-docs/dedicated_server.md`,
 "Gametype files": their rules have their full names, `team_vehicles`, not
 the rotation's short names) and an example `init.txt`
 (`deploy/init.txt.example`). The README of each of the first six folders
 says how to use it. `deploy/release-key.pub` is the public key of the
-releases' signed `SHA256SUMS` (`docs/dedicated_server.md`, "Releases").
+releases' signed `SHA256SUMS` (`opence-docs/dedicated_server.md`, "Releases").
 
 **Fleets.** For many servers on many machines, beside the panels,
 `opence-fleet`
@@ -1861,7 +1861,7 @@ is one control plane over them all: an agent on each machine runs its
 servers and drives each through the API as the owner, from the machine
 itself (`server.web_owner_password`), drains a server before an update
 (`sv_stop game`, `POST /api/stop`) and bans an address on every server at
-once (`POST /api/bans`); `docs/dedicated_server.md`, "Panels and fleets".
+once (`POST /api/bans`); `opence-docs/dedicated_server.md`, "Panels and fleets".
 
 ## Mods
 
@@ -1880,7 +1880,7 @@ their files again and `mods_enable false` plays the maps' own tags. The game
 checks every file before it plays it, and leaves out (with a line in
 `debug.txt`) one it cannot trust or that does not fit the map's tag it
 replaces. A mod changes nothing that the machines of a
-network game agree on. Refer to [docs/mods.md](../../docs/mods.md).
+network game agree on. Refer to [opence-docs/mods.md](../../opence-docs/mods.md).
 
 ## Streamer mode
 
@@ -1967,7 +1967,7 @@ CUSTOM MULTIPLAYER, played as campaign levels (alone, or as network co-op)
 or as multiplayer maps by their scenario type, and `game.custom_edition =
 false` refuses them. `map_validate` checks them too, with the resource maps
 beside each map or in `--maps <folder>`. See
-`docs/custom_edition_caches.md`.
+`opence-docs/custom_edition_caches.md`.
 
 Defensive checks stay in the game code too. An index into a tag block, the
 tags or a tag's data that is out of range gets zeros (`tag_empty_data` in
@@ -2003,7 +2003,7 @@ saved with their syntax is not taken; the one before it is kept.
 | High-res text | The menus' and HUD's text is drawn with Overpass (`port/assets/fonts`, SIL Open Font License) in place of the maps' bitmap fonts, which are Interstate. `src/text_hires.c` rasterizes each glyph with stb_truetype (`port/third_party/stb`) at the resolution the game draws at, into an atlas that a placeholder bitmap of the game stands for. The game lays the text out from its font tags as before: each font is as tall as its tag's capitals, and narrowed where the tag's letters are narrower than the Xbox maps' (the fonts of a Custom Edition `loc.map`), so that its letters do not run into each other. The menus' titles (the screens' headers and the main menu's items) are pictures of text in the maps, so they are drawn as the high-res HUD is: `tools/title_assets.py` sets each one again in OpenCE, Roger White's public-domain Newtown respaced to match the maps' commercial title typeface (`tools/title_font.py`), at 4x the bitmap's size over its own plate or glow, each letter placed where the map's letter is, in `port/assets/titles`. The postgame carnage report's title is set over a hand-made SVG redraw of its panel (`port/assets/titles/svg`) instead. The A, B, X and Y button icons beside the menus' key labels and in their text ("Press A to Join") are drawn from hand-made SVG redraws at 8x the size of the maps' bitmaps (`port/assets/buttons`, made by `tools/button_assets.py`), in the same sizes and places. `display.high_res_text = false` turns it off. |
 | Anti-aliasing | Off unless `display.anti_aliasing` is set (`src/d3d8_gl.c`, `src/xgpu_post.c`). FXAA (written in the port) and SMAA (`port/third_party/smaa`, MIT licensed, at its HIGH preset, compiled as GLSL) are passes over the 3D view of each window, after the lens flares and before the HUD and the menus (`render/render.c`). Their programs are built when the setting is chosen. Supersampling draws the render targets the size of the screen at two times the resolution in each direction, and the display blit scales them down. Multisampling draws the back buffer and its depth buffer into multisampled renderbuffers, and with them any target that is drawn together with one of them (a mirror's view, in the secondary target with the back buffer's depth buffer), so that the attachments of a framebuffer are all multisampled or none is. A target's pixels are resolved into its texture before something reads the texture (as a texture, or at the display blit). Visibility tests count samples, divided by the samples of a pixel. An alpha-tested surface (foliage, grates) covers the samples of a pixel in proportion to its alpha past the reference (`gl_SampleMask`, not on Android). |
 | HDR | Off unless `display.hdr` is set (`src/d3d8_gl.c`, `src/xgpu_post.c`). The back buffer's texture, and its multisampled renderbuffer, is `GL_RGBA16F` (`GL_HALF_FLOAT` on Android), with the same `GL_DEPTH24_STENCIL8` depth buffer. The game's pixel shaders give colours from 0 to 1, as the NV2A's register combiners did, so the light past white comes from blending, which a floating-point target does not clamp. The tone mapping pass is a pass over the 3D view of each window, before the anti-aliasing (`render/render.c`): it takes each pixel from gamma 2.2 to linear light, multiplies it by `display.hdr_exposure`, applies the curve, and returns to gamma 2.2. It writes the colour only, since the game keeps its own data in the alpha. The display blit becomes a draw that clamps to 1, or, in a floating-point window, gives scRGB (linear light, 1 at the display's SDR white, which SDL reports with the headroom). The settings are read between frames; a change of `display.hdr` makes the back buffer again in the other format. Extra Effects' HDR CALIBRATION, there with a floating-point window on an HDR display, sets the peak and paper white by eye (`game/menu_functions.c`'s "port hdr calibration"): while its screen is drawn, the display takes the values its rows show, and after the display blit a program fills rectangles and rings of the window in scRGB, over its menus. For the peak, a square at the peak shown with a ring in it at 10000 nits, which disappears into the square once the square is as bright as the display goes; for paper white, a grey scale up to white, beside a white square with a ring at the peak. OK writes the values, Cancel goes back to the settings' own. |
-| Sound | Xbox DirectSound on SDL3 audio (`src/dsound_sdl.c`): PCM and Xbox ADPCM, mixed at 48 kHz in stereo or 5.1, with volume, pitch, mix bins, distance, pan, occlusion and obstruction, and the Doppler effect of the velocities that the game gives the sounds (a Banshee's pitch falls as it passes), optionally including positioned stereo sources (`audio.stereo_doppler`, off by default). A sound the game cuts off (each shot of a rapid-fire weapon cuts off the last) fades out over 5 ms rather than stopping dead, which clicked. The [Xbox audio walkthrough](../../docs/reading/xbox_audio.md) explains the measured HRTF, 24 kHz reverb, level handling and remaining differences (including unimplemented cones). On 5.1 the game gets the AC-3 speaker setting of the Xbox and sends its 2D sounds to the center and back speakers, 3D sounds use HRTF and share the front and back pairs, and the reverb plays from the front and back pairs. The game sends nothing to the LFE channel. |
+| Sound | Xbox DirectSound on SDL3 audio (`src/dsound_sdl.c`): PCM and Xbox ADPCM, mixed at 48 kHz in stereo or 5.1, with volume, pitch, mix bins, distance, pan, occlusion and obstruction, and the Doppler effect of the velocities that the game gives the sounds (a Banshee's pitch falls as it passes), optionally including positioned stereo sources (`audio.stereo_doppler`, off by default). A sound the game cuts off (each shot of a rapid-fire weapon cuts off the last) fades out over 5 ms rather than stopping dead, which clicked. The [Xbox audio walkthrough](../../opence-docs/reading/xbox_audio.md) explains the measured HRTF, 24 kHz reverb, level handling and remaining differences (including unimplemented cones). On 5.1 the game gets the AC-3 speaker setting of the Xbox and sends its 2D sounds to the center and back speakers, 3D sounds use HRTF and share the front and back pairs, and the reverb plays from the front and back pairs. The game sends nothing to the LFE channel. |
 | Input | XInput on SDL3 (`src/xinput_sdl.c`): keyboard, mouse, gamepads with rumble, and the debug keyboard for the console. |
 | Files | The Win32 file functions and the MSVC file functions on POSIX, with the translation of Xbox paths. |
 | Threads | Threads, events, mutexes, critical sections, interlocked operations and alertable waits. |
@@ -2105,7 +2105,7 @@ Other changes:
 | `scenario/scenario.c` | The BSP connection tables have names, not MSVC offsets. |
 | `rasterizer/xbox/rasterizer_xbox_environment_fog.c` | A local pointer gets its value from the file-scope array with the same name. |
 | `game/player_control.c` | The mouse aims the player on controller 1 directly. |
-| `game/player_control.c` | `dualsense_game_update` (`game/dualsense_game.c`) runs after local input, including menus and dead players, and requests feedback from the weapon, physical action mapping and gameplay state. Map initialization/unload calls `dualsense_game_reset`; the saved-game before-load callback resets checkpoint history too. See the [DualSense walkthrough](../../docs/reading/dualsense.md). |
+| `game/player_control.c` | `dualsense_game_update` (`game/dualsense_game.c`) runs after local input, including menus and dead players, and requests feedback from the weapon, physical action mapping and gameplay state. Map initialization/unload calls `dualsense_game_reset`; the saved-game before-load callback resets checkpoint history too. See the [DualSense walkthrough](../../opence-docs/reading/dualsense.md). |
 | `game/player_queues_new.c` | When a client machine's input stops arriving, its player stands still but keeps its one-shot buttons (flashlight, action, equipment, reload) pressed. Holding them does nothing. If they were released, each one still held when the input comes back would fire a second time. |
 | `sound/game_sound.c` | The game calculates the obstruction of each sound one time for each tick, not for each frame. |
 | `effects/player_effects.c` | A camera shake or impulse is drawn as the first frame after a tick made it by every frame until the next tick, as the Xbox drew it for the tick: its full scale showed only on that first frame, an eighth of the tick at 240 frames a second, so firing shook the view a fraction as much, and the assault rifle's short kick hardly at all. |
@@ -2113,7 +2113,7 @@ Other changes:
 | `camera/observer.c` | The camera's turns however small are made and measured (`observer_apply_rotational_displacement`, `observer_rotation_vector_from_matrices`). The observer, which the port moves every frame drawn, turns the camera a step a frame toward where it is to look; `normalize3d` calls a vector of less than 0.0001 none, so at thousands of frames a second a slow turn's steps were not made and a turn left of less than 0.0002 was taken for none: the main menu's camera moved but never turned. |
 | `sound/sound_manager.c` | Music and scripted dialogue keep their channels when effects fill a pool. Other sounds, including ordinary unit combat chatter, retain their class priorities and distance tie-breaks (OpenH1 issue 1125). |
 | `sound/sound_preferences.c` | Larger channel pools accommodate replacement sounds that share music's stereo format. Android and web use smaller budgets; these are allocation limits, not measured device performance guarantees. |
-| `sound/sound_definitions.c`, `sound/sound_definitions.h` | Sound ranges can choose from up to 256 variations. Extra played bits are kept outside the tag, reused when mod ranges retire and reset on map changes. Allocation failure temporarily limits a pick to the first 32 without changing the tag; ranges of 32 or fewer keep their original picks and random-seed progression. See [sound channels and variation selection](../../docs/reading/audio_channels.md). |
+| `sound/sound_definitions.c`, `sound/sound_definitions.h` | Sound ranges can choose from up to 256 variations. Extra played bits are kept outside the tag, reused when mod ranges retire and reset on map changes. Allocation failure temporarily limits a pick to the first 32 without changing the tag; ranges of 32 or fewer keep their original picks and random-seed progression. See [sound channels and variation selection](../../opence-docs/reading/audio_channels.md). |
 | `sound/sound_manager.c`, `camera/observer.c`, `camera/director.c` | The listener's velocity, which the Doppler effect takes, is the game's velocity for the camera's position as if it were fixed to the unit the camera follows (`director_get_followed_unit`, `object_get_point_velocity`), as the sounds on that unit get theirs, so that they cancel exactly, from a chase camera too, even through a network client's corrections and a turret's swing, and swinging the camera round adds nothing. With no such unit (a cinematic's camera, a flying one) it is measured from how far the focus moves from one tick to the next (`listener_measure_velocity`, `observer_get_focus_position`), and none across a jump of more than 10 world units a tick. The observer's velocity, which the game gave, is a tick's motion divided by a frame's time on the native ports, several times too fast at a high frame rate, and zero while a cinematic forces the camera, so that sounds moving with the camera rose in pitch. |
 | `sound/sound_manager.c`, `sound/sound_dsound_xbox.c` | A stereo sound in the world, panned towards where it is, is shifted by the Doppler effect as a mono one is: the game gives the mixer how fast it comes towards the listener (`dsound_port_set_channel_stereo_position`). The Xbox played stereo sounds flat; panned, without it, a Pelican's wind held its pitch while its engines' changed. The mixer applies it only with `audio.stereo_doppler`, off by default. |
 | `sound/game_sound.c`, `objects/objects.c` | A sound on an object moves as the point it is attached to does, with the spin of the object it rides (`object_get_point_velocity`), not only as the object's centre does, for the Doppler effect. The listener's velocity has the spin in it: without the sounds' too, a vehicle's own engine rose and fell in pitch for whoever rode it as it turned. |
@@ -2203,5 +2203,5 @@ each of the browser's frames, the cache thread starts at a function of
 declarations given their definitions' types, which WebAssembly needs, are
 listed in "Game source changes" in [../web/README.md](../web/README.md).
 
-The [Doppler audio walkthrough](../../docs/reading/audio_doppler.md) explains
+The [Doppler audio walkthrough](../../opence-docs/reading/audio_doppler.md) explains
 listener motion, camera-cut resets and pitch limits.

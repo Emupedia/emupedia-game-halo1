@@ -1,7 +1,7 @@
 /*
 SERVER_EVENTS.H
 
-A dedicated server's events (server_events.c; docs/dedicated_server.md,
+A dedicated server's events (server_events.c; opence-docs/dedicated_server.md,
 "Events"): what happens to the game, its players and the server, each a
 JSON object numbered in order, kept in a ring of the last
 SERVER_EVENTS_RING_SIZE for the remote console's subscribers and

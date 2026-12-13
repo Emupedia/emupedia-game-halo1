@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# The dedicated server (docs/dedicated_server.md) as a container image, made
+# The dedicated server (opence-docs/dedicated_server.md) as a container image, made
 # from a release's halo-linux-release.zip (the portable build: halo, its
 # libSDL3.so.0, brokers.txt, masters.txt):
 #

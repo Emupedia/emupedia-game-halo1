@@ -1,7 +1,7 @@
 # The dedicated server on MCSManager
 
 `mcsmanager-config.json` holds two MCSManager quick-install entries for the
-dedicated server (`docs/dedicated_server.md`). Each unzips a release's
+dedicated server (`opence-docs/dedicated_server.md`). Each unzips a release's
 `halo-linux-release.zip` into the instance's folder and runs
 `./halo --server` there, stopped with `quit`.
 
@@ -52,7 +52,7 @@ gametype's riding rule overrides it (a gametype
 without the rule is off), and the second, set to `true`, turns
 that override off. A co-op entry's
 `+riding` rule or a map's own choice takes precedence
-(docs/dedicated_server.md, "Vehicle riding").
+(opence-docs/dedicated_server.md, "Vehicle riding").
 
 ## Ports
 

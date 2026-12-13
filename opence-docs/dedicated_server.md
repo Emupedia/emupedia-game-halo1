@@ -6,7 +6,7 @@ server browser, as they join any host. `port/linux/README.md`, "Dedicated
 server", says how to run one; this document is the reference for what it
 takes and answers: the command line, the exit codes, the commands, the
 HTTP API, the remote console (RCON) over WebSocket, the events, the log and
-the files. `docs/master_protocol.md` is the master servers' protocol, which
+the files. `opence-docs/master_protocol.md` is the master servers' protocol, which
 the server publishes to and the server browser reads.
 
 The code is `port/linux/src/server_*.c` (the platform side: the mode, the
@@ -521,7 +521,7 @@ as `sv_end_game` ends it, its scores shown.
 
 A dedicated server refuses by default machines that join from the address
 of a VPN, a Tor exit or a datacenter, as the master servers' netlist says
-(`docs/master_protocol.md`, "The netlist"), and lets one in that shows a
+(`opence-docs/master_protocol.md`, "The netlist"), and lets one in that shows a
 pass of a Discord account linked at a master the server publishes to ("Player
 keys, links and passes" there): a player on a VPN links a Discord account
 once, and joins. `server.vpn_policy`, live:
@@ -1049,7 +1049,7 @@ override and a map's own choice take precedence ("Vehicle riding", above).
 
 A public server (`server.public`, with `network.online` and
 `network.public_lobby`) is published to each master server of
-`masters.txt` (`docs/master_protocol.md`). A change that a list shows (the
+`masters.txt` (`opence-docs/master_protocol.md`). A change that a list shows (the
 listing made public or private, a player joining or leaving, the name, the
 map) is published within 5 seconds. Made private, the server makes a new
 invite and sends the masters a closed publish, which takes it off their
@@ -1069,7 +1069,7 @@ lists;
 | `gametypes/<name>.toml` | Gametype files: the `gametypes` folder beside `config.toml` if there is one, else the data root's |
 | `gametypes/<name>.gametype` | Gametypes saved by a player's game (`file=<name>` in the rotation): the same `gametypes` folder |
 | `publisher.key` | The publisher key for the master servers (beside `config.toml`). On Windows, a server's `config.toml` and `publisher.key` are given an access list of their owner alone (the entries inherited for Administrators and SYSTEM taken out) |
-| `masters.txt` | The master servers (`server.masters_file`: beside `config.toml`, else beside the executable); one that names none leaves the official masters, built in: the server publishes to each, checks addresses against all their netlists and takes passes any of them signed (`docs/master_protocol.md`) |
+| `masters.txt` | The master servers (`server.masters_file`: beside `config.toml`, else beside the executable); one that names none leaves the official masters, built in: the server publishes to each, checks addresses against all their netlists and takes passes any of them signed (`opence-docs/master_protocol.md`) |
 | `bans.txt`, `cheaters.txt`, `debug.txt`, `ops.txt` | In `paths.logs`, else the data root |
 | `vpn_allow.txt`, `vpn_block.txt`, `netlist-<master key id>.bin` | Beside `bans.txt`: ranges never refused as a VPN's, ranges refused besides, and the masters' netlists held ("VPNs and linked Discord accounts") |
 | `status.json` (`server.status_file`) | The status, written every 2 seconds |

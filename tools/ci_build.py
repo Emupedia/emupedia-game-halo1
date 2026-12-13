@@ -194,14 +194,14 @@ def main() -> int:
         shutil.copy2(ROOT / "port/assets/network/brokers.txt", dist / "brokers.txt")
         # the master servers that list dedicated servers, for the server
         # browser and the dedicated server (network.masters_file and
-        # server.masters_file, docs/dedicated_server.md)
+        # server.masters_file, opence-docs/dedicated_server.md)
         masters = ROOT / "port/assets/network/masters.txt"
         if masters.exists():
             shutil.copy2(masters, dist / "masters.txt")
     if args.platform in ("linux", "windows"):
         shutil.copy2(ROOT / "build" / args.platform / "talking-timer.bin", dist)
         # the dedicated server's examples: init.txt's commands and gametype
-        # files (docs/dedicated_server.md, "Files")
+        # files (opence-docs/dedicated_server.md, "Files")
         shutil.copy2(ROOT / "deploy/init.txt.example", dist / "init.txt.example")
         shutil.copytree(ROOT / "deploy/gametypes", dist / "gametypes")
     if args.platform == "linux":

@@ -1,7 +1,7 @@
 /*
 SERVER_MODE.C
 
-A dedicated server (server_mode.h; docs/dedicated_server.md): the game run
+A dedicated server (server_mode.h; opence-docs/dedicated_server.md): the game run
 with no window, sound or player of its own (port_config.c forces those
 settings for the run), hosting one game after another
 (port/linux/game/server_director.c). This file is its start, before the
@@ -163,7 +163,7 @@ static void print_help(void)
 {
 	fprintf(stdout,
 		"halo [--server] [--config <file>] [--keygen] [--sign <text>] [--probe [<invite>]] [--version] [--help]\n"
-		"  --server         a dedicated server (docs/dedicated_server.md)\n"
+		"  --server         a dedicated server (opence-docs/dedicated_server.md)\n"
 		"  --probe [<invite>]  prints the invite's game (or the LAN's first) as one line of JSON\n"
 		"  --config <file>  the settings file (else config.toml beside the executable)\n"
 		"  --keygen         writes a publisher key for the master servers and prints its public key\n"

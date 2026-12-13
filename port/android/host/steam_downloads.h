@@ -12,7 +12,7 @@ Steam), MCC FILE STATUS (the shared sets, and the Workshop packages in
 mcc_maps: updated or removed) and BROWSE WORKSHOP (the Halo 1 Workshop by
 sort and type, a page at a time, with each item's preview picture).
 Downloads go into mcc_maps, where the MCC loader reads them
-(docs/mcc_maps.md):
+(opence-docs/mcc_maps.md):
 
 - the shared sets, from Halo: CE Anniversary's depot of MCC (976733):
   halo1/maps/bitmaps.map to mcc_maps/_shared/singleplayer/bitmaps.map,

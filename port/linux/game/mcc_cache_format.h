@@ -1,5 +1,5 @@
 /* Independent reader for Halo 1 MCC version-13 cache files.
- * Wire layouts are described in docs/mcc_maps.md. No Xbox or Custom Edition
+ * Wire layouts are described in opence-docs/mcc_maps.md. No Xbox or Custom Edition
  * loader is called, modified, or used as an alternate interpretation. */
 #ifndef MCC_CACHE_FORMAT_H
 #define MCC_CACHE_FORMAT_H

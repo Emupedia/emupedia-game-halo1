@@ -1,4 +1,4 @@
-# A dedicated server under systemd (docs/dedicated_server.md), one instance
+# A dedicated server under systemd (opence-docs/dedicated_server.md), one instance
 # for each folder /opt/opence/servers/<name>:
 #
 #   /opt/opence/bin/                the release (halo-linux-release.zip, unzipped)

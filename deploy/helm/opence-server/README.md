@@ -1,6 +1,6 @@
 # opence-server
 
-The OpenCE dedicated server (`docs/dedicated_server.md`) on Kubernetes: one
+The OpenCE dedicated server (`opence-docs/dedicated_server.md`) on Kubernetes: one
 pod of the image `ghcr.io/opencommunityedition/opence-server`
 (`deploy/docker`), its tunnel port behind a UDP Service, its web page behind
 a ClusterIP Service, probes on `GET /healthz`, and a NetworkPolicy.
@@ -73,7 +73,7 @@ also unset (`null`); both game settings default to `false`. The first is
 the base setting; in multiplayer each gametype's riding rule overrides it (a gametype
 without the rule is off),
 and the second, set to `true`, turns that override off. A co-op entry's `+riding` rule or a map's own choice takes
-precedence (docs/dedicated_server.md, "Vehicle riding").
+precedence (opence-docs/dedicated_server.md, "Vehicle riding").
 
 ## Web password
 

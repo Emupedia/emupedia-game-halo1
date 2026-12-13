@@ -1,4 +1,4 @@
-"""The dedicated server (halo --server: docs/dedicated_server.md) with the game: its refusals and exit codes, a
+"""The dedicated server (halo --server: opence-docs/dedicated_server.md) with the game: its refusals and exit codes, a
 rotation played by a joined client (lobby, game, postgame and the next entry), the HTTP API (status, players, kick,
 ban and unban, say, the rotation), the events, standard input's commands, the owner's sign-in from loopback, a ban of
 an address, drains (sv_stop empty, sv_restart game), and its shutdown by quit, SIGTERM and SIGINT. Needs the retail
@@ -646,7 +646,7 @@ def test_probe_prints_the_server(machines):
     assert not (prober.folder / "bin" / "config.toml").exists(), "the probe wrote its settings"
 
 
-# ---------- VPNs and linked Discord accounts (docs/dedicated_server.md; docs/master_protocol.md, "The netlist",
+# ---------- VPNs and linked Discord accounts (opence-docs/dedicated_server.md; opence-docs/master_protocol.md, "The netlist",
 # "Player keys, links and passes")
 
 MASTER_SEED = bytes(range(32))
@@ -737,7 +737,7 @@ class FakeMaster:
 
 
 def netlist_body(ranges, serial):
-    """a netlist (docs/master_protocol.md) of (first, last) dotted IPv4 ranges"""
+    """a netlist (opence-docs/master_protocol.md) of (first, last) dotted IPv4 ranges"""
     def number(text):
         return struct.unpack(">I", socket.inet_aton(text))[0]
 

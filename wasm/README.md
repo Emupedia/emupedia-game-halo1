@@ -11,6 +11,8 @@ This folder holds a separate Emupedia page for OpenCE's web build: the same game
 mods, rooms and servers for internet play) and the game inside EmuShell's game bar and settings panel, as Half-Life and Quake II have it. OpenCE's own page (`port/web`) is not
 changed: the pack step takes a site that OpenCE built, replaces its page, adds the shell, and leaves the launcher's scripts as OpenCE wrote them.
 
+OpenCE's own documents are in `opence-docs/` on this branch (upstream calls the folder `docs/`), so that the repository's own `docs/` is free for the published site, as in the other Emupedia ports.
+
 [`docs/superpowers/specs/2026-12-13-halo-emushell-design.md`](docs/superpowers/specs/2026-12-13-halo-emushell-design.md) is the design and the reasons;
 [`docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md`](docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md) is the plan of the first of its four steps, which this folder is.
 

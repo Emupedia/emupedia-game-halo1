@@ -83,10 +83,10 @@ the existing `game.mcc_campaigns` opt-in. Importing does not enable it.
 Host downloads retain the host/client sharing opt-ins and version prompts;
 browser MCC publication uses a local journal because OPFS cannot rename a
 package directory atomically. See the
-[browser import and storage walkthrough](../../docs/reading/browser_imports.md)
+[browser import and storage walkthrough](../../opence-docs/reading/browser_imports.md)
 for ownership, recovery, quota and download details.
 
-Mods (`docs/mods.md`): under **Mods**, **Add a mod folder…** copies a mod's
+Mods (`opence-docs/mods.md`): under **Mods**, **Add a mod folder…** copies a mod's
 `mod.toml` and `tags` folder into the browser's storage (`mods/`, which the
 game reads as a native build reads the data root's), replacing a mod of the
 same folder's name, and **Remove** deletes one. The folder's paths are
@@ -241,7 +241,7 @@ MCC-specific commands below apply to the companion implementation, not this
 documentation-only branch. `mcc_storage.mjs` is in its focused regression subset;
 `map_import.mjs` is retained in the
 [full source archive](https://github.com/chestahh/GulchCE/blob/1db929c5e34101a45f644436e031016b5584c7bf/port/web/tests/map_import.mjs).
-See the [reading guide](../../docs/reading/README.md#scope-and-provenance) for
+See the [reading guide](../../opence-docs/reading/README.md#scope-and-provenance) for
 the tested revisions and which coverage was submitted upstream.
 
 ```sh

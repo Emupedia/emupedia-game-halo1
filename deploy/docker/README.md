@@ -1,7 +1,7 @@
 # The dedicated server in a container
 
 `ghcr.io/opencommunityedition/opence-server` is the dedicated server
-(`docs/dedicated_server.md`) as a container image: a release's
+(`opence-docs/dedicated_server.md`) as a container image: a release's
 `halo-linux-release.zip` on Debian 12 with the 32-bit C runtime, run as
 `halo --server` by the user 10001. CI builds it from each release
 (`.github/workflows/server-image.yml`) and signs it with cosign; the tags are
@@ -66,7 +66,7 @@ the generated web password if none was given.
 ## Settings
 
 Every setting is an environment variable (port/linux/README.md, "Dedicated
-server", and docs/dedicated_server.md). A variable that is set wins over
+server", and opence-docs/dedicated_server.md). A variable that is set wins over
 `config.toml`, and the web page's settings cannot change it. The image sets:
 
 | Variable | Value |
@@ -94,7 +94,7 @@ without the rule is off), and
 `HALO_SERVER_VEHICLE_RIDING_OVERRIDE_GAMETYPE=true` turns that override off.
 Both default to `false` when unset;
 Compose passes them only when given. A co-op entry's `+riding` rule or a
-map's own choice takes precedence (docs/dedicated_server.md, "Vehicle riding").
+map's own choice takes precedence (opence-docs/dedicated_server.md, "Vehicle riding").
 
 A tunnel port other than 2302 is published as the same number on both sides
 (`-e HALO_NET_TUNNEL_PORT=2303 -p 2303:2303/udp`), as the server offers its

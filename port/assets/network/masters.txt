@@ -1,4 +1,4 @@
-# The master servers that list dedicated servers (docs/master_protocol.md):
+# The master servers that list dedicated servers (opence-docs/master_protocol.md):
 # the server browser asks each for its signed list, and a dedicated server
 # publishes its game to each. One master on each line: its https:// URL and
 # its list-signing key, "ed25519:" and 64 hex digits; up to 4; "#" starts a

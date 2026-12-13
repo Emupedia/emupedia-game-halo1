@@ -93,7 +93,7 @@ the Xbox memory at `0x80000000`.
 first SDL call, including the early settings read for Custom Edition.
 The shipped SDL DLL keeps ASLR enabled. A reservation failure is reported
 once logging is connected, and map loading retries without replacing other
-allocations. See [MCC map limits](../../docs/mcc_maps.md) for the remaining
+allocations. See [MCC map limits](../../opence-docs/mcc_maps.md) for the remaining
 address-space constraints.
 
 ### Headers
