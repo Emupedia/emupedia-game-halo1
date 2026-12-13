@@ -288,3 +288,15 @@ test('a slider shows the value that is being written until the game has it, not 
 	assert.equal(music.get(), 30, 'and when the game has it');
 	assert.equal(fov.get(), 120);
 });
+
+test('a setting that someone else set through the link draws the rows again, though the link has the value already', async () => {
+	const m = menus({ ...START });
+	const changed = [];
+	const stop = m.rows.watch(() => changed.push(1), { period: 120 });
+	await m.clock.advance(300);
+	assert.equal(changed.length, 0, 'nothing moved: the rows were primed with what the game has');
+	await m.link.set('display.fov', '95');
+	await m.clock.advance(400);
+	assert.equal(changed.length, 1);
+	stop();
+});

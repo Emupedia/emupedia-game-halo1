@@ -204,7 +204,7 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		};
 		const refresh = async () => {
 			refreshing = true;
-			const at = link.changes();
+			const at = link.changes(), first = seen === null;
 			let complete = true;
 			for (const name of SETTINGS) {
 				const before = link.cached(name);
@@ -213,7 +213,11 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 				if (answer.status !== 'done') { complete = false; break; }
 				if (link.cached(name) !== before) dirty = true;
 			}
-			if (complete) seen = at;
+			if (complete) {
+				seen = at;
+				// (a setting that someone set through the link has its value cached already: the rows are drawn again all the same)
+				if (!first) dirty = true;
+			}
 			refreshing = false;
 			draw();
 		};
