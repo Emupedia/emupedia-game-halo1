@@ -8,11 +8,21 @@
 > repository's [README](../README.md) and [AUTHORS](../AUTHORS.md)); so is [EmuShell](https://github.com/Emupedia/emupedia-shell).
 
 This folder holds a separate Emupedia page for OpenCE's web build: the same game, with OpenCE's launcher (the browser checks, the game data from your own disc image, custom maps,
-mods, rooms and servers for internet play) inside EmuShell's game bar and settings panel, as Half-Life and Quake II have it. OpenCE's own page (`port/web`) is not changed: the pack
-step takes a site that OpenCE built, replaces its page, adds the shell, and leaves the launcher's scripts as OpenCE wrote them.
+mods, rooms and servers for internet play) and the game inside EmuShell's game bar and settings panel, as Half-Life and Quake II have it. OpenCE's own page (`port/web`) is not
+changed: the pack step takes a site that OpenCE built, replaces its page, adds the shell, and leaves the launcher's scripts as OpenCE wrote them.
 
 [`docs/superpowers/specs/2026-12-13-halo-emushell-design.md`](docs/superpowers/specs/2026-12-13-halo-emushell-design.md) is the design and the reasons;
-[`docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md`](docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md) is the plan of the first of four steps.
+[`docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md`](docs/superpowers/plans/2026-12-13-halo-emushell-step-1.md) is the plan of the first of its four steps, which this folder is.
+
+## What the game bar has
+
+Fullscreen, Capture mouse, master volume and mute, the frame rate (the game's own count), and a settings panel with Video (Brightness), Sound, Controls (Mouse controls: Raw input and
+Capture mouse on click), User Interface (UI scale, bar position, minimal bar, Ask before closing, the frame rate counter) and About. Rebinding keys, the game's own volumes and settings,
+Aspect ratio and Scale, and saved games in the bar are the next steps of the design.
+
+There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
+the page cannot read it (`drawImage`, `texImage2D` and `createImageBitmap` give transparent black, `captureStream` gives no frames): the effects would be drawn black over the game. Brightness,
+which is a filter of the canvas as it is shown, does work.
 
 ## Layout
 
@@ -20,25 +30,63 @@ step takes a site that OpenCE built, replaces its page, adds the shell, and leav
 |---|---|
 | `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
-| `pack/`, `pack-web.mjs` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and records OpenCE's files so that a change of OpenCE's launcher is noticed |
-| `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against |
+| `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json` |
+| `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
+| `shell-check.mjs`, `speed-check.mjs` | Checks on the real engine, in Chrome |
 | `test/` | `node:test` tests that need nothing else |
-| `docs/` | The design, the plans, the notes |
+| `docs/` | The design, the plans |
 
 ## Use
 
 ```sh
-node --test "wasm/test/*.test.mjs"     # the tests (Node 24); they need no other repository
+node wasm/pack-web.mjs --site=<a site that OpenCE built: build/web/site after ninja web, or the release's zip unpacked>
+python tools/web_serve.py dist/emupedia-halo --as-github-pages        # http://localhost:8000/
+node --test "wasm/test/*.test.mjs"                                    # the tests (Node 24); they need no other repository
 ```
 
-More commands are added here as the steps of the plan make them.
+`pack-web.mjs` stops, and says why, when the site is a mix of two builds, when the page lacks an id of OpenCE's `index.html` (its `app.js` looks them up), and when a file of OpenCE's differs from
+`upstream.json`: read what changed, then pack again with `--accept-upstream`, and with `--record-upstream` to record the new build's files. Writing `upstream.json` for another build of OpenCE
+is `node wasm/pack-web.mjs --site=<its site> --record-upstream`.
+
+The checks need game data: the 24 Xbox maps (1.86 GB) in `assets/maps`, which is ignored (`--data=<folder>` names another folder):
+
+```sh
+node wasm/shell-check.mjs                                              # the page on the real engine in headless Chrome (SwiftShader: a game at about 10 frames a second)
+node wasm/speed-check.mjs                                              # one-time: the game's frame rate here and on OpenCE's own page, in a Chrome with a window on the graphics card
+```
+
+`shell-check.mjs` serves the site as GitHub Pages does, so that OpenCE's `sw.js` isolates the page, copies the maps into the page's storage the first time (the Chrome profile `dist/shell-check-profile`
+and the port stay between runs, because the storage belongs to the origin), and runs the cases in order on one running game. `--only=<text>` runs the cases whose name has the text.
 
 ## Notes
 
-- The shell commit that `wasm/shell` records has the two options that this page needs (`frames` and `effects`). It is in the local checkout of emupedia-shell only until that repository is pushed,
-  so a fresh clone of this one cannot fetch it before then.
-- A game whose canvas was handed to a worker (OpenCE's is) cannot be copied by the page, so EmuShell's screen effects, GPU scalers and widescreen filler are not for it: see the design.
+- **How the shell is put in.** `app.js` starts the game by giving `window.HaloP2P.attach(options)` the game's options just before `createHalo`, and gives `window.HaloNet.attach(module)` the game's module
+  after it. `boot.js` wraps those two calls: the shell is built at the first one (its stage goes into `#game` and the canvas into its frame, before the canvas goes to the game's thread), and the module of
+  the second is the source of the frame counter. If OpenCE renames either, `boot.js` says so in the console and the page is OpenCE's own page. A shell that cannot be loaded means `boot.js` is not run at
+  all, and OpenCE's toolbar stays.
+- **The game ends.** The options that `app.js` gives the game are wrapped so that the shell stops, and fullscreen is left, when the game quits or fails: otherwise the shell's Ask before closing question
+  would come up on the game's own Quit (`app.js` reloads the page), and `app.js`'s fatal sheet could not be seen over a fullscreen frame.
+- **Sound.** The shell's SDL kit was made for SDL 2's script processor; OpenCE's SDL 3 backend is one too, and the master volume and mute reach it (a gain node on the connection to the speakers). Whether
+  the wider buffers of the kit stop the dropouts under load is for the ear.
+- **The shell's CSS.** `shell/style.css` has rules for `html`, `body` and `main` (it is made for a page that is only a game): the page links it first and puts them right in its own `style.css`.
+- **Test handle.** `boot.js` sets `window.emupediaHalo = { shell, options, frames, game }` when the game starts; `shell-check.mjs` reads it.
+- **The shell commit.** The commit that `wasm/shell` records has the two options that this page needs (`frames` and `effects`). It is in the local checkout of emupedia-shell only until that repository is
+  pushed, so a fresh clone of this one cannot fetch it before then.
+
+## Limits
+
+- Chrome only. OpenCE runs in Firefox, and the shell has been tried in Chrome only.
+- This headless Chrome does not make the frame fullscreen (its `requestFullscreen` is not honoured), so the fullscreen button, and the game bar staying over a fullscreen game, have not been seen working:
+  what the code does when the game fails in fullscreen is tested without a browser (`test/game-hooks.test.mjs`).
+- The game's own settings (`config.toml`), key bindings and volumes are read when the game starts and are not in the game bar: that is step 2.
+
+## To try by hand
+
+Automation here has no real mouse, screen or ears. In a Chrome with the page open and the maps imported: a click on the game takes the pointer (and Esc lets it go); the fullscreen button takes the
+whole frame with the bar; sound plays, and the volume and Sound: off change it; Quit from the game's own menu returns to the launcher without a question, and Ctrl+W or F5 while the game runs asks;
+and, on a phone or tablet, OpenCE's touch controls still work with the bar. Then the same in Firefox.
 
 ## Licence
 
-The page is under the licence of this repository (AGPL-3.0-or-later, see `LICENSE`), and uses EmuShell, which is GPL-2.0-or-later (`shell/LICENSE`); "or later" lets the two be conveyed together under the AGPL.
+The page is under the licence of this repository (AGPL-3.0-or-later, see `LICENSE`), and uses EmuShell, which is GPL-2.0-or-later (`shell/LICENSE`); "or later" lets the two be conveyed together under
+the AGPL.
