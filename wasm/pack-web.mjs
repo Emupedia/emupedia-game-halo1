@@ -39,13 +39,22 @@ const copy = (from, to) => {
 	fs.copyFileSync(from, to);
 };
 
-/** OpenCE's own stamp_version.py over the output: the version is a hash of every file, the build, commit and flavor stay OpenCE's (the site's own), and `files` is what sw.js caches. */
-function pythonStamp({ out, files, flavor, build, commit }) {
+/**
+ * OpenCE's own stamp_version.py over the output: the version is a hash of every file, the build and flavor stay OpenCE's (the site's own), and `files` is what sw.js caches.  The script reads the
+ * network version from this checkout's source, and takes the commit from its git when the site gives none, so those two are put back as the site has them (they do not go into the version's hash):
+ * the network version is what the page's server list is filtered by, and the About block says both.
+ */
+function pythonStamp({ out, files, flavor, build, commit, networkVersion }) {
 	const python = process.platform === 'win32' ? 'python' : 'python3';
-	const run = spawnSync(python, [path.join(repository, 'port', 'web', 'stamp_version.py'), '--flavor', flavor, path.join(out, 'version.json'), ...files.map((name) => path.join(out, name))], {
+	const stampFile = path.join(out, 'version.json');
+	const run = spawnSync(python, [path.join(repository, 'port', 'web', 'stamp_version.py'), '--flavor', flavor, stampFile, ...files.map((name) => path.join(out, name))], {
 		env: { ...process.env, HALO_BUILD_NUMBER: String(build ?? 0), GITHUB_SHA: commit ?? '' }, encoding: 'utf8',
 	});
 	if (run.status !== 0) throw new Error(`stamp_version.py failed: ${run.stderr || run.error}`);
+	const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
+	if (networkVersion !== undefined) stamp.network_version = networkVersion;
+	stamp.commit = commit ?? '';
+	fs.writeFileSync(stampFile, `${JSON.stringify(stamp, null, 1)}\n`);
 }
 
 /**
@@ -56,6 +65,10 @@ function pythonStamp({ out, files, flavor, build, commit }) {
 export async function packSite({ site, out, web, shell, upstreamFile, acceptUpstream = false, record = false, stamp = pythonStamp }) {
 	for (const kept of [site, web, shell]) {
 		if (inside(out, kept) || inside(kept, out)) throw new Error(`the output folder ${out} is, or holds, or is inside ${kept}, which must stay as it is: it is emptied first`);
+	}
+	// the output is emptied first, so only a folder that is empty or is an earlier pack (it has the version.json and the boot.js of one) is taken
+	if (fs.existsSync(out) && fs.readdirSync(out).length && !(fs.existsSync(path.join(out, 'version.json')) && fs.existsSync(path.join(out, 'boot.js')))) {
+		throw new Error(`the output folder ${out} has other things in it and is not a previous pack (it has no version.json and boot.js): it is emptied first, so use another folder, or empty this one`);
 	}
 	const { stamp: opence, files } = checkSite(site);
 	const lacking = missingIds(fs.readFileSync(path.join(site, 'index.html'), 'utf8'), fs.readFileSync(path.join(web, 'index.html'), 'utf8'));
@@ -86,7 +99,7 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 	const shellLicence = fs.readFileSync(path.join(shell, '..', 'LICENSE'), 'utf8');
 	fs.writeFileSync(licenses, `${kept}${kept && !kept.endsWith('\n') ? '\n' : ''}\n---------- EmuShell (the game bar and the settings panel of this page)\n\n${shellLicence}\n${KEY_DRAWINGS}\n`);
 
-	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json'), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit });
+	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json'), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
 	return { files: filesUnder(out) };
 }
 
