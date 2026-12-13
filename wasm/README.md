@@ -44,7 +44,8 @@ python tools/web_serve.py dist/emupedia-halo --as-github-pages        # http://l
 node --test "wasm/test/*.test.mjs"                                    # the tests (Node 24); they need no other repository
 ```
 
-`pack-web.mjs` stops, and says why, when the site is a mix of two builds, when the page lacks an id of OpenCE's `index.html` (its `app.js` looks them up), and when a file of OpenCE's differs from
+`pack-web.mjs` empties its output folder first, so it takes only an empty folder or the folder of an earlier pack (one with a `version.json` and a `boot.js`), and never one that holds the site, the
+page or the shell. It stops, and says why, when the site is a mix of two builds, when the page lacks an id of OpenCE's `index.html` (its `app.js` looks them up), and when a file of OpenCE's differs from
 `upstream.json`: read what changed, then pack again with `--accept-upstream`, and with `--record-upstream` to record the new build's files. Writing `upstream.json` for another build of OpenCE
 is `node wasm/pack-web.mjs --site=<its site> --record-upstream`.
 
@@ -64,6 +65,8 @@ and the port stay between runs, because the storage belongs to the origin), and 
   after it. `boot.js` wraps those two calls: the shell is built at the first one (its stage goes into `#game` and the canvas into its frame, before the canvas goes to the game's thread), and the module of
   the second is the source of the frame counter. If OpenCE renames either, `boot.js` says so in the console and the page is OpenCE's own page. A shell that cannot be loaded means `boot.js` is not run at
   all, and OpenCE's toolbar stays.
+- **Fullscreen.** The shell's fullscreen button takes its frame, where OpenCE's page takes `#game`, so the touch controls, the loading spinner and the invite link of a hosted game (which sit in `#game`
+  beside the canvas) are moved into the frame (`moveLayers`), or they would not be seen in fullscreen.
 - **The game ends.** The options that `app.js` gives the game are wrapped so that the shell stops, and fullscreen is left, when the game quits or fails: otherwise the shell's Ask before closing question
   would come up on the game's own Quit (`app.js` reloads the page), and `app.js`'s fatal sheet could not be seen over a fullscreen frame.
 - **Sound.** The shell's SDL kit was made for SDL 2's script processor; OpenCE's SDL 3 backend is one too, and the master volume and mute reach it (a gain node on the connection to the speakers). Whether

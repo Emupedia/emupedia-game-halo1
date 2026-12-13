@@ -183,6 +183,8 @@ async function main() {
 				same(await chrome.evaluate(`!!document.querySelector('#stage #frame #canvas')`), true, 'the canvas is inside the stage\'s frame');
 				same(await chrome.evaluate(`document.getElementById('canvas').id`), 'canvas', 'the canvas keeps its id');
 				same(await chrome.evaluate(`(() => { const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); return ids.filter((id, i) => ids.indexOf(id) !== i); })()`), [], 'ids that occur twice');
+				// (the frame is what goes fullscreen: the touch controls, the loading spinner and the invite link of a hosted game must be inside it to be seen then)
+				same(await chrome.evaluate(`['touch', 'starting', 'invite'].filter((id) => !document.querySelector('#frame #' + id))`), [], 'layers that are not inside the frame');
 				same(await chrome.evaluate(`getComputedStyle(document.getElementById('toolbar')).display`), 'none', 'OpenCE\'s toolbar');
 				same(await chrome.evaluate(`document.getElementById('fatal').hidden`), true, 'the fatal sheet is hidden');
 				same(pageErrors(), [], 'page errors');
@@ -306,6 +308,9 @@ async function main() {
 					same(await chrome.evaluate(`document.querySelectorAll('#stage').length`), 0, 'stages');
 					same(await chrome.evaluate(`getComputedStyle(document.getElementById('toolbar')).display !== 'none'`), true, 'OpenCE\'s toolbar is visible');
 					same(await chrome.evaluate(`!!document.querySelector('#game > #canvas')`), true, 'the canvas is where OpenCE\'s page has it');
+					// (the game takes its size from the canvas: one with no rule of its own is 300 by 150 in a corner)
+					const size = await chrome.evaluate(`(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { canvas: [Math.round(r.width), Math.round(r.height)], window: [innerWidth, innerHeight] }; })()`);
+					same(size.canvas, size.window, 'the size of the canvas and of the window');
 				} finally {
 					bare.stop();
 					fs.rmSync(copy, { recursive: true, force: true });

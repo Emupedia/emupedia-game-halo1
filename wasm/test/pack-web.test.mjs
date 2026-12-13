@@ -19,7 +19,7 @@ const write = (folder, files) => {
 };
 
 // OpenCE's site, the page's folder and the shell's, made up, in a temporary folder; version.json names the site's files (not .nojekyll)
-function fixture(t, { siteFiles = {}, webFiles = {} } = {}) {
+function fixture(t, { siteFiles = {}, webFiles = {}, network = 44, commit = 'c'.repeat(40) } = {}) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-pack-web-'));
 	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 	const site = path.join(root, 'site'), web = path.join(root, 'web'), shell = path.join(root, 'shell', 'web'), out = path.join(root, 'out');
@@ -29,7 +29,7 @@ function fixture(t, { siteFiles = {}, webFiles = {} } = {}) {
 	};
 	write(site, files);
 	write(site, { '.nojekyll': '' });
-	fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version: 'old', build: 534, flavor: 'release', commit: 'c'.repeat(40), network_version: 44, files: Object.keys(files) }));
+	fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version: 'old', build: 534, flavor: 'release', commit, network_version: network, files: Object.keys(files) }));
 	write(web, { 'index.html': '<main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
 	write(shell, { 'canvas-shell.js': "import { a } from './a.js';\nexport const load = () => import('./b.js');\n", 'a.js': 'export const a = 1;', 'b.js': 'export const b = 2;', 'unused.js': 'x', 'style.css': 'shell css', 'keys/k.svg': '<svg/>' });
 	fs.writeFileSync(path.join(root, 'shell', 'LICENSE'), 'THE SHELL LICENCE\n');
@@ -111,6 +111,17 @@ test('the stamp is asked for every file of the output but version.json, with Ope
 	assert.deepEqual([asked[0].flavor, asked[0].build, asked[0].commit], ['release', 534, 'c'.repeat(40)]);
 });
 
+test('an output folder that has other things in it is not emptied: only a previous pack is replaced', async (t) => {
+	const f = fixture(t);
+	fs.mkdirSync(f.out, { recursive: true });
+	fs.writeFileSync(path.join(f.out, 'precious.txt'), 'not a pack');
+	await assert.rejects(pack(f), /previous pack/);
+	assert.equal(fs.readFileSync(path.join(f.out, 'precious.txt'), 'utf8'), 'not a pack');
+	fs.rmSync(path.join(f.out, 'precious.txt'));
+	await pack(f);                                                          // (an empty folder is fine, and so is the folder of an earlier pack)
+	await pack(f);
+});
+
 test('an output folder that is, or holds, the site is refused and nothing is deleted', async (t) => {
 	const f = fixture(t);
 	await assert.rejects(pack(f, { out: f.site }), /output/);
@@ -129,4 +140,14 @@ test('with the real stamp_version.py the version.json lists the output\'s files,
 	assert.equal(stamp.flavor, 'release');
 	assert.notEqual(stamp.version, 'old');
 	assert.ok(fs.existsSync(path.join(repository, 'port', 'web', 'stamp_version.py')));
+});
+
+test('the network version and the commit of the output are the packed site\'s, not this checkout\'s', { skip: !python && 'python is not found' }, async (t) => {
+	for (const [network, commit] of [[7, 'b'.repeat(40)], [3, '']]) {
+		const f = fixture(t, { network, commit });
+		await packSite({ site: f.site, out: f.out, web: f.web, shell: f.shell, upstreamFile: f.upstreamFile, record: true });
+		const stamp = JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8'));
+		assert.equal(stamp.network_version, network);
+		assert.equal(stamp.commit, commit);
+	}
 });

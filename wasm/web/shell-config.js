@@ -37,6 +37,24 @@ export function webFrames(getGame) {
 	};
 }
 
+// What OpenCE's page shows over the game, inside #game beside the canvas: the touch controls, the loading spinner and the invite link of a game hosted for the internet.
+const LAYERS = ['touch', 'starting', 'invite'];
+
+/**
+ * Moves those layers into the shell's frame.  The frame is what the shell's fullscreen button takes fullscreen (OpenCE's page takes #game, which holds them): anything that is outside it is not seen
+ * then, which for the touch controls of a phone means no way to play.  They are found by their ids, as app.js and touch.js find them, so they work where they are put.  Answers the ids it moved.
+ */
+export function moveLayers(frame, doc = document) {
+	const moved = [];
+	for (const id of LAYERS) {
+		const layer = doc.getElementById(id);
+		if (!layer) continue;
+		frame.append(layer);
+		moved.push(id);
+	}
+	return moved;
+}
+
 /**
  * The options of createCanvasShell for the page, step 1 of the design: canvas, mount (where the stage goes: #game), frames (webFrames) and stamp (OpenCE's version.json, or null).  effects: false,
  * because the game draws in a worker and the page cannot copy its canvas.

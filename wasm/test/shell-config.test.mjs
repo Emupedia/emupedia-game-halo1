@@ -1,7 +1,7 @@
 // What the page tells the shell about the game (wasm/web/shell-config.js).   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aboutHtml, haloShell, webFrames } from '../web/shell-config.js';
+import { aboutHtml, haloShell, moveLayers, webFrames } from '../web/shell-config.js';
 
 const STAMP = { version: 'abc', build: 534, flavor: 'release', commit: 'd75a850e1342ecfa7365fec55d383773cc3d4b30', network_version: 44 };
 
@@ -53,4 +53,19 @@ test('webFrames reads word 0 of the game\'s memory and answers 0 without a game 
 	assert.equal(webFrames(() => ({ HEAPU32: memory }))(), 0);
 	assert.equal(webFrames(() => ({ _web_state: () => 8 }))(), 0);
 	assert.equal(webFrames(() => ({ HEAPU32: memory, _web_state: () => 4000 }))(), 0);
+});
+
+test('moveLayers puts the touch controls, the loading spinner and the invite into the frame, in that order, and says which it moved', () => {
+	const elements = { touch: { id: 'touch' }, starting: { id: 'starting' }, invite: { id: 'invite' }, other: { id: 'other' } };
+	const frame = { children: [], append(element) { this.children.push(element); } };
+	const doc = { getElementById: (id) => elements[id] ?? null };
+	assert.deepEqual(moveLayers(frame, doc), ['touch', 'starting', 'invite']);
+	assert.deepEqual(frame.children.map((element) => element.id), ['touch', 'starting', 'invite']);
+});
+
+test('moveLayers tolerates a layer that the page does not have', () => {
+	const frame = { children: [], append(element) { this.children.push(element); } };
+	const doc = { getElementById: (id) => (id === 'starting' ? { id } : null) };
+	assert.deepEqual(moveLayers(frame, doc), ['starting']);
+	assert.equal(frame.children.length, 1);
 });

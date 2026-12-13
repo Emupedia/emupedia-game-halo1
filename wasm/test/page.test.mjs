@@ -62,3 +62,8 @@ test('#canvas, #touch, #starting, #invite and #toolbar are inside #game', () => 
 test('the notice that the project is unofficial is kept', () => {
 	assert.match(page.replace(/\s+/g, ' '), /not endorsed by or affiliated with/);
 });
+
+test('the page\'s own style sizes the canvas to the window, so that the game has a size with or without the shell', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /(?:^|\n)#canvas\s*\{[^}]*\bwidth:\s*100%[^}]*\bheight:\s*100%/);
+});
