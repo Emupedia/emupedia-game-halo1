@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '../../..');
-const CASES = 15;
+const CASES = 16;
 
 // the emcc to run: WEB_EMCC, or the first emcc on the PATH (on Windows a .bat, which only a shell runs)
 function findEmcc() {
@@ -41,7 +41,7 @@ test('the mailbox does what the page asks, with the engine as fakes', (t) => {
     const compile = run(emcc, [
       'port/web/tests/web_settings_test.c', 'port/web/src/web_settings.c',
       '-Iport/web/src', '-Iport/linux/src', '-std=gnu99', '-Wall', '-O1',
-      '-sENVIRONMENT=node', '-sEXIT_RUNTIME=1', '-o', output,
+      '-fsanitize=address', '-g', '-sALLOW_MEMORY_GROWTH=1', '-sENVIRONMENT=node', '-sEXIT_RUNTIME=1', '-o', output,
     ], { cwd: root, encoding: 'utf8', timeout: 180000 });
     assert.equal(compile.status, 0, String(compile.error || '') + compile.stdout + compile.stderr);
     assert.doesNotMatch(compile.stderr, /warning:/, compile.stderr);

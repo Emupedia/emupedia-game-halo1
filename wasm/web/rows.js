@@ -89,21 +89,29 @@ export function throttled(send, { interval = 125, schedule = (fn, ms) => setTime
  * `period` ms, at whether the game says a setting changed, reads the settings again when it does, and calls onChange() when a value moved (never in the middle of a slider being dragged); it answers a function that stops it.
  */
 export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now = () => performance.now(), onNotKept = () => {} } = {}) {
-	let seen = null;            // the game's count of changed settings, as the cache has them
+	let seen = null;            // the game's count of changed settings when the settings were last read
+	let ownBase = 0;            // how many of the rows' own writes had been answered by then
+	let ownAnswered = 0;        // how many of the rows' own writes have been answered: each moved the game's count by one
+	let outstanding = 0;        // how many are on their way
 	let lastWrite = -Infinity;
 	const writers = new Map();
 
-	// a write of a row's own moves the game's count too, which is not a change to read again
+	// a write of a row's own moves the game's count too, which is not a change to read again: they are counted, and a change beyond them is someone else's (the game's own Settings screens)
 	const write = (name, value) => {
-		const before = link.changes();
 		lastWrite = now();
+		outstanding++;
 		return link.set(name, value).then((answer) => {
-			if (seen === before) seen = link.changes();
+			outstanding--;
+			if (answer.status === 'done' || answer.status === 'notKept') ownAnswered++;
 			lastWrite = now();
 			if (answer.status === 'notKept') onNotKept();
 			return answer;
+		}, (error) => {
+			outstanding--;
+			throw error;
 		});
 	};
+	const foreign = () => link.changes() - seen - (ownAnswered - ownBase);
 	const slider = (name) => {
 		if (!writers.has(name)) writers.set(name, throttled((value) => write(name, value), { schedule, now }));
 		return writers.get(name);
@@ -160,10 +168,13 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 			}));
 			d.push(words(ui, 'Scale', HELP.scale, 'display.resolution_scaling', SCALES));
 			d.push({
-				kind: 'range', label: 'Field of view', ...FOV, live: true, help: HELP.fov, fmt: (value) => (value <= FOV.min ? 'Default' : `${Math.round(value)}°`),
+				kind: 'range', label: 'Field of view', ...FOV, live: true, help: HELP.fov, fmt: (value) => (value === FOV.min ? 'Default' : `${Number(Number(value).toFixed(1))}°`),
 				get: () => held('display.fov', () => {
 					const value = number(link.cached('display.fov'));
-					return value === null || value <= 0 ? FOV.dflt : clamp(Math.round(value / FOV.step) * FOV.step, FOV.min, FOV.max);
+					// (a field of view below the slider's first place, which a config.toml that was edited can have, is said in degrees with the slider at its first place; 75 itself is 75.01, as 75 is Default)
+					if (value === null || value <= 0) return FOV.dflt;
+					if (value < FOV.min + FOV.step) return value === FOV.min ? FOV.min + 0.01 : value;
+					return clamp(Math.round(value / FOV.step) * FOV.step, FOV.min, FOV.max);
 				}),
 				set: (value) => send('display.fov', value, value <= FOV.min ? '0' : String(Math.round(value))),
 			});
@@ -204,17 +215,19 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		};
 		const refresh = async () => {
 			refreshing = true;
-			const at = link.changes(), first = seen === null;
+			const at = link.changes(), first = seen === null, answeredAtStart = ownAnswered;
 			let complete = true;
 			for (const name of SETTINGS) {
 				const before = link.cached(name);
 				const answer = await link.get(name);
-				if (answer.status === 'noSuchSetting') continue;                     // (a build without it)
-				if (answer.status !== 'done') { complete = false; break; }
+				// (no answer at all: the game shows no frames, and it is asked again; any other answer is the game's last word, a build without the setting among them)
+				if (answer.status === 'timeout' || answer.status === 'unavailable') { complete = false; break; }
+				if (answer.status !== 'done') continue;
 				if (link.cached(name) !== before) dirty = true;
 			}
 			if (complete) {
 				seen = at;
+				ownBase = answeredAtStart;
 				// (a setting that someone set through the link has its value cached already: the rows are drawn again all the same)
 				if (!first) dirty = true;
 			}
@@ -223,7 +236,7 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		};
 		const tick = () => {
 			if (stopped) return;
-			if (link.available() && !refreshing && link.changes() !== seen) refresh();
+			if (link.available() && !refreshing && outstanding === 0 && (seen === null || foreign() !== 0)) refresh();
 			draw();
 			schedule(tick, period);
 		};

@@ -203,7 +203,8 @@ test('opening the panel with values outside a row\'s list writes nothing', () =>
 	for (const build of [m.sound, m.video, m.mouse, m.touch]) for (const r of build()) { r.get?.(); r.value; r.choices?.(); }
 	assert.deepEqual(m.link.written, []);
 	const d = m.video();
-	assert.ok(row(d, 'Field of view').get() >= 75, 'a field of view below the row\'s is shown at the nearest end');
+	const fov = row(d, 'Field of view');
+	assert.equal(fov.fmt(fov.get()), '60°', 'a field of view below the first place of the slider is said as it is, not as Default');
 	assert.ok(m.sound()[0].get() <= 100, 'a volume above the row\'s is shown at the end');
 	assert.equal(row(m.mouse(), 'Mouse sensitivity').get(), 4);
 });
@@ -299,4 +300,70 @@ test('a setting that someone else set through the link draws the rows again, tho
 	await m.clock.advance(400);
 	assert.equal(changed.length, 1);
 	stop();
+});
+
+test('two writes of the rows\' own that are on their way together are not a change of the game\'s', async () => {
+	const m = menus({ ...START });
+	const stop = m.rows.watch(() => {}, { period: 120 });
+	await m.clock.advance(300);
+	const reads = m.link.reads.length;
+	const gates = [], set = m.link.set;
+	m.link.set = (name, value) => new Promise((resolve) => { gates.push(() => resolve(set(name, value))); });
+	row(m.sound(), 'Music').set(30);
+	row(m.mouse(), 'Invert mouse').act();
+	await m.clock.advance(200);
+	assert.equal(gates.length, 2, 'both are out at once');
+	// (the game answers the first before the second is done: the count has moved by one, then by two)
+	for (const open of gates.splice(0)) { open(); await settle(); }
+	await m.clock.advance(900);
+	assert.equal(m.link.reads.length, reads, 'the rows read nothing again: the count moved by their own two writes');
+	stop();
+});
+
+test('a field of view that the game has and the slider has no place for is said in degrees, not as Default', () => {
+	for (const [cached, wanted] of [['60.0', '60°'], ['75.0', '75°'], ['79', '79°'], ['0.0', 'Default'], ['100.0', '100°'], ['150', '150°']]) {
+		const m = menus({ ...START, 'display.fov': cached });
+		const fov = row(m.video(), 'Field of view');
+		assert.equal(fov.fmt(fov.get()), wanted, `a field of view of ${cached}`);
+	}
+	const m = menus({ ...START, 'display.fov': '60.0' });
+	assert.deepEqual(m.link.written, []);
+});
+
+test('a setting that the game refuses to say is skipped, not asked for again and again', async () => {
+	const m = menus({ ...START }, { primed: false });
+	const get = m.link.get;
+	m.link.get = async (name) => (name === 'display.fov' ? (m.link.reads.push(name), { status: 'notAllowed', value: '' }) : get(name));
+	const stop = m.rows.watch(() => {}, { period: 120 });
+	await m.clock.advance(400);
+	const reads = m.link.reads.length;
+	await m.clock.advance(1200);
+	assert.equal(m.link.reads.length, reads, 'one read of each, then nothing while nothing changes');
+	stop();
+});
+
+test('a game that does not answer leaves the rows as they are, and they are read when it does', async () => {
+	const m = menus({ ...START }, { primed: false });
+	const get = m.link.get;
+	let silent = true;
+	m.link.get = async (name) => (silent ? { status: 'timeout', value: '' } : get(name));
+	const changed = [];
+	const stop = m.rows.watch(() => changed.push(1), { period: 120 });
+	await m.clock.advance(1000);
+	assert.deepEqual(changed, [], 'nothing was read, so nothing moved');
+	assert.deepEqual(m.link.written, []);
+	silent = false;
+	await m.clock.advance(400);
+	assert.equal(changed.length, 1, 'the game answers: the rows are drawn with what it has');
+	assert.equal(row(m.sound(), 'Music').get(), 50);
+	stop();
+});
+
+test('a rate that the game\'s own screens set stays a choice: the row offers the others', async () => {
+	const m = menus({ ...START, 'display.max_fps': '165' });
+	const frame = row(m.video(), 'Frame rate');
+	assert.equal(frame.value, 'Custom (165)');
+	frame.choices().find((c) => c.label === '60').set();
+	await settle();
+	assert.deepEqual(m.link.written, [['display.vsync', 'false'], ['display.max_fps', '60']]);
 });
