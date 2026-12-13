@@ -71,7 +71,10 @@ and the port stay between runs, because the storage belongs to the origin), and 
   would come up on the game's own Quit (`app.js` reloads the page), and `app.js`'s fatal sheet could not be seen over a fullscreen frame.
 - **Sound.** The shell's SDL kit was made for SDL 2's script processor; OpenCE's SDL 3 backend is one too, and the master volume and mute reach it (a gain node on the connection to the speakers). Whether
   the wider buffers of the kit stop the dropouts under load is for the ear.
-- **The shell's CSS.** `shell/style.css` has rules for `html`, `body` and `main` (it is made for a page that is only a game): the page links it first and puts them right in its own `style.css`.
+- **The shell's CSS.** The game bar and the settings panel look the same in every game, so nothing of the page's style may reach them. `shell/style.css` is linked first and sets rules for `html`, `body` and
+  `main`; the page's own `style.css` comes after it, and every rule of the launcher in it is under `#launcher` (the layers it puts over the game are classes of their own that set their own font), and `body`
+  gets no font, colour or size, which the shell's stage would inherit. `shell-check.mjs` has a case that builds the shell's stage on the launcher page and compares the computed style of every element of it, on
+  the bar and on the panel's screens, with the page's `style.css` and without it (it needs no game).
 - **Test handle.** `boot.js` sets `window.emupediaHalo = { shell, options, frames, game }` when the game starts; `shell-check.mjs` reads it.
 - **The shell commit.** The commit that `wasm/shell` records has the two options that this page needs (`frames` and `effects`). It is in the local checkout of emupedia-shell only until that repository is
   pushed, so a fresh clone of this one cannot fetch it before then.

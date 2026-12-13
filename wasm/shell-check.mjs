@@ -171,6 +171,55 @@ async function main() {
 				same(await chrome.evaluate(`document.querySelectorAll('#stage').length`), 0, 'stages before Play (the shell is built when the game starts)');
 				same(await chrome.evaluate(`[...document.querySelectorAll('#checks li')].filter((li) => li.className !== 'good').map((li) => li.textContent)`), [], 'checks that did not pass');
 			}],
+			['the page\'s style does not change the look of the shell', async () => {
+				// (no game: the shell's stage is built on the launcher page with the options that boot.js gives it, so the case costs next to nothing)
+				await firstVisit(site.url);
+				// the shell's own look is the same in every game, so nothing of the page's style sheet may reach it: every element of the stage (but the page's own layers, which sit in the frame) has the
+				// same computed style with the page's style.css and without it, on the bar and on the screens of the settings panel
+				const changed = await chrome.evaluate(`(async () => { ${PANEL}
+					const { createCanvasShell } = await import('./shell/canvas-shell.js');
+					const { haloShell } = await import('./shell-config.js');
+					const mount = document.getElementById('game');
+					mount.hidden = false;
+					createCanvasShell(haloShell({ canvas: document.getElementById('canvas'), mount, frames: () => 0, stamp: null })).show();
+					const sheet = [...document.styleSheets].find((s) => s.href && new URL(s.href).pathname === '/style.css');
+					if (!sheet) throw new Error('the page\\'s style sheet is not there');
+					const PROPS = ['font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-transform', 'text-decoration-line', 'line-height', 'color', 'background-color', 'border-top-width', 'border-top-color', 'border-top-style', 'border-radius', 'min-height', 'padding-left', 'padding-top', 'margin-top', 'box-shadow', 'text-shadow', 'display', 'width', 'height'];
+					const layers = ['touch', 'starting', 'invite'].map((id) => document.getElementById(id));
+					const nodes = () => [...document.querySelectorAll('#stage, #stage *')].filter((e) => !layers.some((layer) => layer && layer.contains(e)));
+					const snapshot = () => nodes().map((e) => ({ e, v: PROPS.map((p) => getComputedStyle(e).getPropertyValue(p)) }));
+					const label = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).join('.') : '');
+					const found = new Map();
+					const compare = (where) => {
+						sheet.disabled = false; const withPage = snapshot();
+						sheet.disabled = true; const without = new Map(snapshot().map(({ e, v }) => [e, v]));
+						sheet.disabled = false;
+						for (const { e, v } of withPage) {
+							const before = without.get(e);
+							if (!before) continue;
+							const props = PROPS.filter((p, i) => v[i] !== before[i]);
+							if (props.length && !found.has(label(e))) found.set(label(e), where + ': ' + props.slice(0, 3).map((p) => p + ' ' + before[PROPS.indexOf(p)].slice(0, 24) + ' -> ' + v[PROPS.indexOf(p)].slice(0, 24)).join('; '));
+						}
+					};
+					// (the panel is slow to draw on a busy machine: each step waits for what it needs, not for a time)
+					const until = async (condition, what) => { for (let i = 0; i < 80; i++) { if (condition()) return; await wait(100); } throw new Error('timed out waiting for ' + what); };
+					const rowFor = (label) => [...document.querySelectorAll('#bar-panel .prow')].find((e) => e.querySelector('.rl')?.textContent.trim() === label);
+					const title = () => document.querySelector('#bar-panel .prow.back .rl')?.textContent.trim();                // (a screen of the panel but the first has a way back, named after it)
+					const enter = async (label) => { await until(() => rowFor(label), 'the row ' + label); rowFor(label).click(); await until(() => title() === label, 'the screen ' + label); };
+					const leave = async () => { const was = title(); document.querySelector('#bar-panel .prow.back').click(); await until(() => title() !== was, 'the screen before ' + was); };
+					compare('the bar');
+					// (the rows of a panel that was closed are still in the page: it is open when it has a size)
+					const shown = () => document.getElementById('bar-panel').getBoundingClientRect().height > 20;
+					if (!shown()) document.getElementById('b-settings').click();
+					await until(() => shown() && rowFor('Video'), 'the panel');
+					compare('the panel');
+					for (const section of ['Video', 'Controls']) { await enter(section); compare(section); if (section === 'Controls') { await enter('Mouse controls'); compare('Mouse controls'); await leave(); } await leave(); }
+					return [...found].slice(0, 12).map(([k, v]) => k + ' (' + v + ')');
+				})()`);
+				same(changed, [], 'elements of the shell that the page\'s style sheet changes');
+				await load(site.url);                                                                    // (the page as it was, with no stage, for the cases after this one)
+				await chrome.waitFor(`window.crossOriginIsolated && !!document.getElementById('play')`, 60000, 'the page');
+			}],
 			['imports the maps', async () => {
 				const names = mapNames();
 				assert(names.includes('ui.map'), `${dataFolder} has no ui.map: put the Xbox maps there first`);
