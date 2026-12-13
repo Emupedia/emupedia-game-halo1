@@ -15,7 +15,6 @@
   --edge-dim: #1d4f86;
   --label: #2896ff;
   --soft: #c9daf0;
-  --glow: rgba(54, 175, 255, 0.45);
   --bad: #ff9b42;
   --bad-text: #ffd2a8;
   --bad-ground: #2a1404;
@@ -34,7 +33,7 @@ a:hover { color: #9fd6ff; }
 .masthead { background: linear-gradient(180deg, #0b3466 0%, #072852 45%, #041a35 100%); border-bottom: 1px solid var(--edge-bright); }
 .masthead-inner { max-width: 1180px; margin: 0 auto; padding: 28px 32px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .masthead img { flex: none; border-radius: 14px; box-shadow: 0 0 0 2px var(--edge); }
-.masthead h1 { margin: 0; font: 400 52px/1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); text-shadow: 0 0 22px var(--glow); }
+.masthead h1 { margin: 0; font: 400 52px/1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 .tagline { margin: 4px 0 0; color: var(--soft); }
 
 .stage { background: linear-gradient(180deg, #072852 0, #062247 320px, #031122 960px, var(--ground) 1500px); }
@@ -84,14 +83,14 @@ input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: 2px solid va
 
 .progress { flex-direction: column; align-items: stretch; }
 .progress-bar { height: 10px; border-radius: 5px; background: var(--navy-deep); box-shadow: inset 0 0 0 1px var(--edge-dim); overflow: hidden; }
-.progress-bar > div { height: 100%; width: 0; border-radius: 5px; background: var(--edge); box-shadow: 0 0 10px rgba(54, 175, 255, 0.6); transition: width 0.2s; }
+.progress-bar > div { height: 100%; width: 0; border-radius: 5px; background: var(--edge); transition: width 0.2s; }
 .progress .note { margin: 0; }
 
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: #fff; font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
-button:hover:not(:disabled), .button:hover { border-color: var(--edge-bright); box-shadow: 0 0 12px var(--glow); color: #fff; }
+button:hover:not(:disabled), .button:hover { border-color: var(--edge-bright); color: #fff; }
 button:focus-visible, .button:focus-within { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
 button:disabled, .button.disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
-button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px var(--glow); }
+button.primary { border-color: var(--edge-bright); font-weight: 900; }
 button.play { min-height: 52px; min-width: 220px; padding: 0 36px; font-size: 22px; letter-spacing: 0.08em; }
 button.danger { border-color: var(--bad); background: var(--bad-ground); color: var(--bad-text); }
 
@@ -117,13 +116,13 @@ button.danger { border-color: var(--bad); background: var(--bad-ground); color: 
 
 #game { position: fixed; inset: 0; background: #000; }
 #game .starting { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--label); text-transform: uppercase; letter-spacing: 0.08em; pointer-events: none; }
-.spinner { width: 40px; height: 40px; border: 3px solid var(--edge-dim); border-top-color: var(--edge-bright); border-radius: 50%; box-shadow: 0 0 14px var(--glow); animation: spin 0.9s linear infinite; }
+.spinner { width: 40px; height: 40px; border: 3px solid var(--edge-dim); border-top-color: var(--edge-bright); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toolbar { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); z-index: 30; display: flex; gap: 8px; opacity: 0.3; transition: opacity 0.2s; }
 .toolbar:hover, .toolbar:focus-within { opacity: 1; }
 .toolbar button, .toolbar .button { min-height: 36px; padding: 0 14px; font-size: 13px; background: rgba(0, 34, 68, 0.85); }
 
-.invite { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 30; max-width: calc(100% - 220px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.92); box-shadow: 0 0 24px rgba(54, 175, 255, 0.25); color: var(--label); font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+.invite { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 30; max-width: calc(100% - 220px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.92); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: var(--label); font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
 .invite span { flex: 1 1 100%; }
 .invite input { flex: 1 1 280px; min-width: 0; min-height: 40px; padding: 0 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .invite button { min-height: 40px; padding: 0 16px; font-size: 13px; }
@@ -140,14 +139,14 @@ button.danger { border-color: var(--bad); background: var(--bad-ground); color: 
 /* a question, or the game stopped: a box over the page and over the game */
 .sheet { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 4, 10, 0.78); z-index: 40; }
 #ask-text { white-space: pre-line; }
-.sheet-body { width: min(720px, 100%); max-height: 100%; overflow: auto; border: 2px solid var(--edge); border-radius: 16px; background: var(--navy-deep); box-shadow: 0 0 32px rgba(54, 175, 255, 0.25); }
+.sheet-body { width: min(720px, 100%); max-height: 100%; overflow: auto; border: 2px solid var(--edge); border-radius: 16px; background: var(--navy-deep); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
 .sheet h2 { margin: 0; padding: 24px 28px 18px; border-bottom: 1px solid var(--edge-bright); background: linear-gradient(180deg, #0b3466 0%, #072852 100%); font: 400 34px/1.05 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 .sheet-body > p { margin: 0; padding: 20px 28px 0; }
 .sheet pre { max-height: 40vh; overflow: auto; margin: 16px 28px 0; padding: 14px 16px; border: 2px solid var(--edge-dim); border-radius: 10px; background: #00070f; color: var(--soft); font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sheet .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; padding: 16px 28px; border-top: 1px solid var(--label); background: rgba(0, 0, 0, 0.7); }
 
 /* a new build: a bar at the top */
-.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 0 24px rgba(54, 175, 255, 0.25); text-transform: uppercase; letter-spacing: 0.05em; font-size: 15px; }
-.banner button { border-color: var(--edge-bright); box-shadow: 0 0 12px var(--glow); }
+.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); text-transform: uppercase; letter-spacing: 0.05em; font-size: 15px; }
+.banner button { border-color: var(--edge-bright); }
 
 [hidden] { display: none !important; }
