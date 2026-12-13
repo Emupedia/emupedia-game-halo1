@@ -26,6 +26,7 @@ range is the page's (the game pins what it reads).
 ui_widget.h, sdl_platform.h) */
 unsigned char game_time_initialized(void);
 unsigned char game_in_progress(void);
+unsigned char game_time_menu_scene(void);
 short game_connection(void);
 unsigned char cinematic_in_progress(void);
 unsigned char game_time_get_paused(void);
@@ -220,11 +221,13 @@ static void poll_request(int32_t request)
 
 /* ---------- the pause */
 
-/* a level is played on this machine: not a network game (however few have joined), a film or a cinematic */
+/* a level is played on this machine: not the main menu (a map that the game runs with a clock too), a network game
+(however few have joined), a film or a cinematic. The clock is asked after the game has one: game_in_progress
+dereferences its globals, and frames are shown before they are made. */
 static int played_alone(void)
 {
-	return game_time_initialized() && game_in_progress() && game_connection() == GAME_CONNECTION_LOCAL &&
-		!cinematic_in_progress();
+	return game_time_initialized() && game_in_progress() && !game_time_menu_scene() &&
+		game_connection() == GAME_CONNECTION_LOCAL && !cinematic_in_progress();
 }
 
 static void poll_pause(void)
