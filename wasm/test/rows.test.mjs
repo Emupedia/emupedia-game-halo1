@@ -271,3 +271,20 @@ test('an engine that gets a mailbox late is read when it does', async () => {
 	link.available = available;
 	stop();
 });
+
+test('a slider shows the value that is being written until the game has it, not the one it had', async () => {
+	const m = menus();
+	const gates = [];
+	const set = m.link.set;
+	m.link.set = (name, value) => new Promise((resolve) => { gates.push(() => resolve(set(name, value))); });
+	const music = row(m.sound(), 'Music'), fov = row(m.video(), 'Field of view');
+	assert.equal(music.get(), 50);
+	music.set(30);
+	fov.set(120);
+	assert.equal(music.get(), 30, 'the write is on its way: the slider stays where it was dragged');
+	assert.equal(fov.get(), 120);
+	for (const open of gates.splice(0)) open();
+	await settle();
+	assert.equal(music.get(), 30, 'and when the game has it');
+	assert.equal(fov.get(), 120);
+});
