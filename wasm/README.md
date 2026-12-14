@@ -37,7 +37,7 @@ which is a filter of the canvas as it is shown, does work.
 |---|---|
 | `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`), and the look at the game data (`data-guard.js`), and the game's icon (`favicon.ico` and `halo-icon.png`, the Halo: Combat Evolved icon of EmuOS, for the tab, the touch icon and the About block of the game bar) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
-| `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json` |
+| `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json`; `pack/not-found.mjs` makes `404.html` |
 | `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
 | `shell-check.mjs`, `speed-check.mjs` | Checks on the real engine, in Chrome |
 | `test/` | `node:test` tests that need nothing else |
@@ -87,6 +87,8 @@ node wasm/pack-web.mjs --site=build/web/site --out=docs               # empties 
 
 Pages cannot send the headers that the game's threads need; OpenCE's `sw.js` adds them, so the first visit loads the page twice. `docs/halo.wasm` is 22 MB: each build committed adds about its compressed size
 to the repository, so a build is committed when it is to be published, not on every change. OpenCE's own documents are in `opence-docs/`, not here.
+
+`docs/404.html` is what GitHub Pages sends for an address that does not exist, so that a wrong or old link opens the game instead of GitHub's error page (the HTTP status stays 404). `pack-web.mjs` writes it from `index.html`, with the lines of `wasm/pack/not-found.mjs` first in its head: Pages serves the file at the address that was asked for, whatever its depth (`/repository/a/b/c/`), and the page's relative addresses would start in the wrong folder, so the lines walk up from that address until a folder answers for `boot.js`, make it the `<base>` and put the site's own address in the address bar (the query and the hash stay). It is not one of the files that `version.json` names, which `sw.js` keeps: only Pages asks for it. The address in the bar matters here: `sw.js` answers every address of the site with the page it has kept, and the page reloads itself once after it has installed `sw.js`, so a reload that started at the wrong address would build the page there. `test/not-found.test.mjs` runs the lines against made-up addresses, and checks that `docs/404.html` is what the packer writes.
 
 ## Notes
 
