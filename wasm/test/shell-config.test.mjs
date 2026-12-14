@@ -1,6 +1,7 @@
 // What the page tells the shell about the game (wasm/web/shell-config.js).   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { aboutHtml, haloShell, moveLayers, webFrames } from '../web/shell-config.js';
 
 const STAMP = { version: 'abc', build: 534, flavor: 'release', commit: 'd75a850e1342ecfa7365fec55d383773cc3d4b30', network_version: 44 };
@@ -31,9 +32,16 @@ test('aboutHtml says the build, the first twelve characters of the commit and th
 	assert.match(aboutHtml({ ...STAMP, build: 0, flavor: 'debug' }), /local \(debug\)/);
 });
 
+test('aboutHtml shows the game\'s icon, a file of the page, as the other games\' About blocks do', () => {
+	const html = aboutHtml(STAMP);
+	assert.match(html, /^<section class="about-block" data-about="game">\n  <img class="about-logo" src="halo-icon\.png" width="88" height="88" alt="Halo: Combat Evolved">\n  <h3>/);
+	assert.ok(fs.existsSync(new URL('../web/halo-icon.png', import.meta.url)));
+});
+
 test('aboutHtml escapes what version.json says', () => {
 	const html = aboutHtml({ build: '<b>1</b>', flavor: '"', commit: '<img src=x onerror=alert(1)>', network_version: '<i>' });
-	assert.doesNotMatch(html, /<img|<b>|<i>|onerror=alert\(1\)>/);
+	assert.equal((html.match(/<img/g) ?? []).length, 1, 'the game\'s own icon is the only picture');
+	assert.doesNotMatch(html, /<b>|<i>|onerror=alert\(1\)>/);
 	assert.match(html, /&lt;img src=x o/);
 	assert.match(html, /&lt;b&gt;1&lt;\/b&gt;/);
 });

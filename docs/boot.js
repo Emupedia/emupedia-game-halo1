@@ -7,6 +7,8 @@
 //   - at HaloNet.attach the game's module is kept, for the frame count that the FPS counter shows, and for the game's own settings and pause (settings-link.js): an engine that has the setting
 //     mailbox (port/web/src/web_settings.h; OpenCE's own build has none) gets their rows in the game bar (rows.js), and a game played alone is paused while the page is hidden (auto-pause.js).
 //
+// It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last.
+//
 // Whatever goes wrong here leaves OpenCE's page as it is: a shell that cannot be loaded means this module is not run at all (it imports it), and one that cannot be built is logged and
 // the game starts as it does on OpenCE's own page, with its toolbar.
 
@@ -16,8 +18,9 @@ import { haloShell, moveLayers, webFrames } from './shell-config.js';
 import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
 import { autoPause } from './auto-pause.js';
+import { dataGuard } from './data-guard.js';
 
-let stamp = null;           // OpenCE's version.json, for About
+let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
 let built = false;
 
@@ -46,6 +49,25 @@ function buildShell(options) {
 	wrapGameOptions(options, () => endGame({ shell, stops }));
 	// (for the page's own checks, wasm/shell-check.mjs: the shell, the options the game was given, the frame count, the game's module and the link to its settings)
 	window.emupediaHalo = { shell, options, frames, game: () => game, link };
+}
+
+// the launcher's line about the game data is looked at against the files (data-guard.js): a copy that was cut short must not pass for the data
+try {
+	const status = document.getElementById('data-status');
+	if (status && typeof globalThis.refreshData === 'function') {
+		dataGuard({
+			status, refresh: () => globalThis.refreshData(),
+			observe: (node, fn) => {
+				const observer = new MutationObserver(fn);
+				observer.observe(node, { childList: true, characterData: true, subtree: true });
+				return () => observer.disconnect();
+			},
+		});
+	} else {
+		console.error('OpenCE\'s #data-status or refreshData() is not there: the game data is not looked at again');
+	}
+} catch (error) {
+	console.error('the game data could not be watched:', error);
 }
 
 const p2p = window.HaloP2P;
