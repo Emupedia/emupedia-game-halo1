@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packSite } from '../pack-web.mjs';
+import { notFoundPage } from '../pack/not-found.mjs';
 import { filesUnder } from '../pack/site.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -30,7 +31,7 @@ function fixture(t, { siteFiles = {}, webFiles = {}, network = 44, commit = 'c'.
 	write(site, files);
 	write(site, { '.nojekyll': '' });
 	fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version: 'old', build: 534, flavor: 'release', commit, network_version: network, files: Object.keys(files) }));
-	write(web, { 'index.html': '<main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
+	write(web, { 'index.html': '<meta charset="utf-8"><main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
 	write(shell, { 'canvas-shell.js': "import { a } from './a.js';\nexport const load = () => import('./b.js');\n", 'a.js': 'export const a = 1;', 'b.js': 'export const b = 2;', 'unused.js': 'x', 'style.css': 'shell css', 'keys/k.svg': '<svg/>' });
 	fs.writeFileSync(path.join(root, 'shell', 'LICENSE'), 'THE SHELL LICENCE\n');
 	return { root, site, web, shell, out, upstreamFile: path.join(root, 'upstream.json') };
@@ -101,12 +102,22 @@ test('licenses.txt keeps OpenCE\'s text and gains the shell\'s licence', async (
 	assert.match(text, /Kai Noack/);
 });
 
+test('404.html is the page with the lines that find the root of the site, and version.json does not name it: only Pages asks for it, and sw.js would keep it for nothing', async (t) => {
+	const f = fixture(t);
+	const { asked, stamp } = spy();
+	await pack(f, { stamp });
+	const notFound = fs.readFileSync(path.join(f.out, '404.html'), 'utf8');
+	assert.equal(notFound, notFoundPage(fs.readFileSync(path.join(f.out, 'index.html'), 'utf8'), 'boot.js'));
+	assert.match(notFound, /<script>[\s\S]*dir \+ 'boot\.js'[\s\S]*<\/script>/);
+	assert.ok(!asked[0].files.includes('404.html'));
+});
+
 test('the stamp is asked for every file of the output but version.json, with OpenCE\'s build, commit and flavor', async (t) => {
 	const f = fixture(t);
 	const { asked, stamp } = spy();
 	await pack(f, { stamp });
 	assert.equal(asked.length, 1);
-	assert.deepEqual(asked[0].files, filesUnder(f.out).filter((name) => name !== 'version.json'));
+	assert.deepEqual(asked[0].files, filesUnder(f.out).filter((name) => name !== 'version.json' && name !== '404.html'));
 	assert.ok(asked[0].files.includes('.nojekyll') && asked[0].files.includes('shell/a.js'));
 	assert.deepEqual([asked[0].flavor, asked[0].build, asked[0].commit], ['release', 534, 'c'.repeat(40)]);
 });
@@ -134,7 +145,7 @@ test('with the real stamp_version.py the version.json lists the output\'s files,
 	const f = fixture(t);
 	await packSite({ site: f.site, out: f.out, web: f.web, shell: f.shell, upstreamFile: f.upstreamFile, record: true });
 	const stamp = JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8'));
-	assert.deepEqual(stamp.files, filesUnder(f.out).filter((name) => name !== 'version.json' && !path.posix.basename(name).startsWith('.')));
+	assert.deepEqual(stamp.files, filesUnder(f.out).filter((name) => name !== 'version.json' && name !== '404.html' && !path.posix.basename(name).startsWith('.')));
 	assert.equal(stamp.build, 534);
 	assert.equal(stamp.commit, 'c'.repeat(40));
 	assert.equal(stamp.flavor, 'release');

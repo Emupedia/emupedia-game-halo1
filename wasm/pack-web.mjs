@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { missingIds } from './pack/ids.mjs';
+import { notFoundPage } from './pack/not-found.mjs';
 import { shellFiles } from './pack/shell-files.mjs';
 import { checkSite, filesUnder } from './pack/site.mjs';
 import { compareUpstream, sha256Of } from './pack/upstream.mjs';
@@ -24,6 +25,9 @@ const repository = path.resolve(wasm, '..');
 const REPLACED = ['index.html', 'style.css', 'manifest.webmanifest', 'version.json'];
 // the files each build of OpenCE has its own of, which the record of OpenCE's files leaves out
 const BUILD_OUTPUTS = ['halo.js', 'halo.wasm', 'halo.data', 'licenses.txt', 'version.json'];
+// 404.html is what GitHub Pages sends for an address that does not exist: the page, with the lines that find the site's root first in its head (pack/not-found.mjs).  Only Pages asks for it, so it is
+// not one of the build's files that version.json names and sw.js keeps.
+const NOT_FOUND = '404.html';
 
 const KEY_DRAWINGS = `The keyboard key drawings of How to play (shell/keys/) are from Kai Noack's Free Keyboard Graphics and Key Icons for Screencasts
 (https://github.com/q2apro/keyboard-keys-speedflips; speedflips, 2014, public domain), who cut them from Computer keyboard US.svg on Wikimedia Commons (Incnis Mrsi, after Oona Räisänen's
@@ -99,7 +103,8 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 	const shellLicence = fs.readFileSync(path.join(shell, '..', 'LICENSE'), 'utf8');
 	fs.writeFileSync(licenses, `${kept}${kept && !kept.endsWith('\n') ? '\n' : ''}\n---------- EmuShell (the game bar and the settings panel of this page)\n\n${shellLicence}\n${KEY_DRAWINGS}\n`);
 
-	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json'), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
+	fs.writeFileSync(path.join(out, NOT_FOUND), notFoundPage(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), 'boot.js'));
+	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json' && name !== NOT_FOUND), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
 	return { files: filesUnder(out) };
 }
 
