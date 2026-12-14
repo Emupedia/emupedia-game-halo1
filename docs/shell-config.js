@@ -13,6 +13,7 @@ export function aboutHtml(stamp) {
 	const build = stamp?.build ? `${stamp.build}${stamp.flavor ? ` (${stamp.flavor})` : ''}` : stamp?.flavor ? `local (${stamp.flavor})` : null;
 	const commit = stamp?.commit ? String(stamp.commit).slice(0, 12) : null;
 	return `<section class="about-block" data-about="game">
+  <img class="about-logo" src="halo-icon.png" width="88" height="88" alt="Halo: Combat Evolved">
   <h3>Halo: Combat Evolved</h3>
   <p>The first-person shooter by Bungie, from the Xbox. This page runs OpenCE, the decompilation of its Xbox build (01.01.14.2342) ported to the web, as OpenCE made it. It needs your own Xbox disc image of the game, which
   stays in this browser: nothing is uploaded.</p>

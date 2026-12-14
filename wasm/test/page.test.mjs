@@ -48,6 +48,17 @@ test('the page loads OpenCE\'s scripts in OpenCE\'s order, then boot.js as a mod
 	assert.deepEqual(ours.at(-1), { src: 'boot.js', module: true, async: false });
 });
 
+test('the favicon and the touch icon are Halo\'s own files of the page: an ICO with a 16 and a 32 pixel size, and a PNG', () => {
+	const href = (rel) => new RegExp(`<link rel="${rel}" href="([^"]+)"`).exec(page)?.[1];
+	const ico = fs.readFileSync(path.join(repository, 'wasm', 'web', href('icon')));
+	assert.deepEqual([...ico.subarray(0, 4)], [0, 0, 1, 0], 'an ICO has type 1');
+	const entries = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico[6 + 16 * index] || 256);
+	assert.ok(entries.includes(16) && entries.includes(32), entries.join(' '));
+	const png = fs.readFileSync(path.join(repository, 'wasm', 'web', href('apple-touch-icon')));
+	assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG');
+	assert.ok(png.readUInt32BE(16) >= 180 && png.readUInt32BE(20) >= 180, 'at least 180 pixels, the size iOS asks for');
+});
+
 test('the page loads nothing from another origin and has no analytics tag', () => {
 	for (const [, tag] of page.matchAll(/<(?:script|link)\b[^>]*>/g).map((match) => [match[0], match[0]])) assert.doesNotMatch(tag, /(?:src|href)="(?:https?:)?\/\//, tag);
 	assert.doesNotMatch(page, /nexus\.mrbruh\.com|umami|data-website-id/i);
