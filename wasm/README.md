@@ -35,7 +35,7 @@ which is a filter of the canvas as it is shown, does work.
 
 | Path | What it is |
 |---|---|
-| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`) |
+| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`), and the look at the game data (`data-guard.js`), and the game's icon (`favicon.ico` and `halo-icon.png`, the Halo: Combat Evolved icon of EmuOS, for the tab, the touch icon and the About block of the game bar) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
 | `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json` |
 | `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
@@ -94,6 +94,12 @@ to the repository, so a build is committed when it is to be published, not on ev
   after it. `boot.js` wraps those two calls: the shell is built at the first one (its stage goes into `#game` and the canvas into its frame, before the canvas goes to the game's thread), and the module of
   the second is the source of the frame counter. If OpenCE renames either, `boot.js` says so in the console and the page is OpenCE's own page. A shell that cannot be loaded means `boot.js` is not run at
   all, and OpenCE's toolbar stays.
+- **The game data is looked at again.** OpenCE's launcher takes the maps in the browser's storage as complete when `maps/.complete` is there, which the importer writes last, and does not look at the maps
+  again. A copy that is cut short after an earlier, complete one can leave that sign standing over maps that are short (the importer's removal of the old folder fails while a file of it is open, and its
+  error is not looked at), and the launcher then says ready and the game stays black. `data-guard.js` checks what the sign says when the launcher says ready: every file is there, the files are as long
+  together as the copy wrote, each map begins like an Xbox map, and `ui.map` is among them. When one is not so, the sign is removed, the launcher is asked again (`refreshData()` of `app.js`), and its line
+  says what was wrong. A file that cannot be read at that moment (the game has it open in another tab) is not taken for a damaged one. It does not check the inside of a map: a map that has its full length
+  and a good header but a wrong middle is not found. The fix that belongs in OpenCE's importer is to take the sign away before the copy and to stop when the old folder cannot be removed.
 - **Fullscreen.** The shell's fullscreen button takes its frame, where OpenCE's page takes `#game`, so the touch controls, the loading spinner and the invite link of a hosted game (which sit in `#game`
   beside the canvas) are moved into the frame (`moveLayers`), or they would not be seen in fullscreen.
 - **The game ends.** The options that `app.js` gives the game are wrapped so that the shell stops, and fullscreen is left, when the game quits or fails: otherwise the shell's Ask before closing question
