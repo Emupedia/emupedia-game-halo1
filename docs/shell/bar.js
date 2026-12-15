@@ -667,6 +667,11 @@ function describeVideo(d) {
   if (menu.video || subpixel) d.push({ kind: 'sep' });  // (a game with nothing to put after the rows above has no separator at the end)
   menu.video?.(d, ui);
   if (subpixel) d.push(toggleRow(subpixel, 'Sub-pixel scroll'));
+  const perf = sel('b-performance');                    // (canvas-video.js: a game whose picture can be copied has it; it turns off the effect, the Scaler and the Widescreen filler)
+  if (perf) {
+    if (d.at(-1)?.kind !== 'sep') d.push({ kind: 'sep' });
+    d.push(toggleRow(perf, 'Performance mode'));
+  }
   return d;
 }
 
@@ -858,7 +863,7 @@ function describeInterface(d) {
   const fps = sel('fpsshow');
   if (fps) d.push(selectRow(fps));
   const wide = sel('b-wide');                           // the button of the bar: its bubble has the explanation
-  if (wide) d.push({ kind: 'toggle', label: 'Widescreen filler', value: wide.getAttribute('aria-pressed') === 'true' ? 'On' : 'Off', help: wide.querySelector('.tip-help').textContent, act: () => { wide.click(); render(); } });
+  if (wide) d.push({ kind: 'toggle', label: 'Widescreen filler', value: wide.getAttribute('aria-pressed') === 'true' ? 'On' : 'Off', help: wide.querySelector('.tip-help').textContent, disabled: wide.disabled, act: () => { wide.click(); render(); } });
   d.push({
     kind: 'range', label: 'UI Scale', min: UI_MIN, max: UI_MAX, step: UI_STEP, keyStep: UI_KEY_STEP, snap: snapUi, get: () => uiPct, set: setUi, reset: resetUi,
     help: 'How large the game bar, its bubbles and these menus are, from 75% to 400%; the slider sticks to the quarters (100, 125, 150 ...) when it comes near one. Until you choose, it follows the window: 100% at 640×400, more in a larger one. A size you choose is kept in this browser, and in Export data; double-click the slider to follow the window again.',
@@ -1291,7 +1296,7 @@ const ICON_OF = {
   'Steer with': 'steer', 'Touch controls': 'joystick', 'Show controls': 'eye', 'Joystick sensitivity': 'gauge', 'Redefine keyboard keys': 'keyboard', 'Redefine mouse buttons': 'mouse', 'Mouse controls': 'mouse', 'Keyboard controls': 'keyboard', 'Gamepad controls': 'gamepad', 'Raw input': 'bolt', 'Left button': 'mouseL', 'Right button': 'mouseR', 'Middle button': 'mouseM',
   'Reset the keys': 'reset', 'Reset the buttons': 'reset', 'Leave this key empty': 'trash', 'Slopes': 'delta', 'Line width': 'lines', 'Highest colour': 'contrast', 'Restart the game': 'reset',
   'Saved Data': 'save', 'Export data': 'download', 'Import data…': 'upload', 'Forget data': 'trash',
-  'FPS counter': 'gauge', 'Widescreen filler': 'wide', 'Capture mouse on click': 'capture', 'UI Scale': 'expand', 'Bar position': 'dock', 'Minimal game bar': 'minibar', 'Minimal bar corner': 'corner', 'Keep game bar visible': 'pin', 'Ask before closing the page': 'shield', 'On-screen keyboard': 'keyboard',
+  'FPS counter': 'gauge', 'Performance mode': 'gauge', 'Widescreen filler': 'wide', 'Capture mouse on click': 'capture', 'UI Scale': 'expand', 'Bar position': 'dock', 'Minimal game bar': 'minibar', 'Minimal bar corner': 'corner', 'Keep game bar visible': 'pin', 'Ask before closing the page': 'shield', 'On-screen keyboard': 'keyboard',
   'About Emupedia': 'emupedia', 'How to play': 'book',
   ...menu.icons,
 };
