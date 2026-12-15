@@ -8,6 +8,7 @@ import { ASPECT_CHOICES, aspectOf, fitBox, nextAspect, ratioOf } from './aspect.
 import { createRateMeter } from './display-rate.js';
 import { CLEANEDGE_CONTROLS, SCALING_LIST } from './dom.js';
 import { divisorOf, pictureResolution, pictureSize } from './picture-size.js';
+import { createSlowWatch } from './slow-watch.js';
 
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -102,6 +103,17 @@ const RENDERER_TITLE = 'What draws the picture. The game chose it when it starte
 const FRAME_RATE_TITLE = 'How many pictures the game makes in a second at most. A game that waits for your screen makes as many as your screen shows; a lower number is easier on the processor and the graphics card, and what moves is less smooth.';
 const BRIGHTNESS_ENGINE_TITLE = 'How bright the game draws the picture, as in the Video options of its own menu. Double-click the slider to go back to the default.';
 const GAMMA_TITLE = 'The gamma of the game\'s picture, as in the Video options of its own menu: higher is a lighter picture in the dark parts. Double-click the slider to go back to the default.';
+// Performance mode: for a device that cannot afford the copies of the game's picture that the screen effects, the Scaler and the Widescreen filler make on every frame
+// (the help names only what the game has: a game with no Scale says nothing of one)
+const listOf = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]);
+function performanceTitle({ picture, aspect }) {
+  const off = listOf(['the screen effects', ...(picture ? ['the Scaler'] : []), ...(aspect ? ['the Widescreen filler'] : [])]);
+  const stays = [...(aspect ? ['Aspect ratio'] : []), ...(picture ? ['Scale'] : []), 'Brightness'];
+  return `Turns off what copies the game's picture on every frame: ${off}, for a device that is too slow for them. ${listOf(stays)} ${stays.length > 1 ? 'stay as they are' : 'stays as it is'}, and what you chose comes back when it is off.`;
+}
+const OFF_BY_PERFORMANCE = 'Off while Performance mode is on: it needs a copy of the game\'s picture on every frame.';
+const FILLER_OFF_BY_PERFORMANCE = 'Off while Performance mode is on: the filler is a second, blurred copy of the game\'s picture, made on every frame.';
+const SLOW_TOAST = 'This device is slow with the screen effect, the Scaler or the Widescreen filler on: Performance mode (Settings, Video) turns them off.';
 
 /**
  * The controls of the settings model, as HTML for options.stage.model: Scale and Scaler (only for a game that can take a size: `picture`), Screen effect and Brightness; and what a game
@@ -170,7 +182,10 @@ ${groups}
   </select>
 </label>
 ` : '';
-  return `${drawn}${rate}${shape}${size}${effect}${brightness}`;
+  // (a game with no screen effects has no copy of its picture to turn off: no row)
+  const mode = effects ? `<button id="b-performance" class="btn" aria-pressed="false" title="${escape(performanceTitle({ picture, aspect }))}">Performance mode</button>
+` : '';
+  return `${drawn}${rate}${shape}${size}${effect}${brightness}${mode}`;
 }
 
 /** What a saved or given brightness means: a number from 50 to 200, or 100 (the picture as the game draws it) for anything else. */
@@ -202,12 +217,17 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
   const { el, prefs } = core;
   const light = picture?.light ?? null, rate = picture?.frameRate ?? null;
 
+  // ---- Performance mode: while it is on nothing copies the game's picture on every frame (no screen effect, no scaler, no Widescreen filler); what was chosen is kept and comes back. It is off
+  // until the player turns it on (kept as performance); the offer of it below (performancehint) never turns it on. A game with no screen effects (effects: false) has no such copy and no row.
+  const modeButton = effects ? el.performance : null;
+  let lowPower = !!modeButton && prefs.get('performance', '0') === '1';
+
   // ---- Screen effect and Scaler: what the display draws over the game's canvas
   let display = null, effect = effects ? effectOf(prefs.get('effect', 'off')) : 'off', wanted = 0, stopped = false;
   let scaler = picture && el.scaling ? scalerOf(prefs.get('scaling', 'pixel')) : 'pixel';
   // a screen effect, or else FSR 1 (which sharpens at 1x too) or another scaler for a picture smaller than the window, or else nothing (the game's canvas as the browser shows it)
   const smaller = () => !!(picture && el.picturesize && divisorOf(el.picturesize.value) > 1);
-  const showing = () => (effect !== 'off' ? effect : scaler === 'fsr' || (scaler !== 'pixel' && smaller()) ? scaler : null);
+  const showing = () => (lowPower ? null : effect !== 'off' ? effect : scaler === 'fsr' || (scaler !== 'pixel' && smaller()) ? scaler : null);
   // cleanEdge's settings, kept as a 320x200 game keeps them (video.js)
   const number = Number(prefs.get('ce-width', '1')), colour = String(prefs.get('ce-color', '')).toLowerCase();
   const cleanEdge = { slopes: prefs.get('ce-slopes', '1') === '1', width: Number.isFinite(number) ? Math.min(2, Math.max(0, number)) : 1, color: /^#[0-9a-f]{6}$/.test(colour) ? colour : '#ffffff' };
@@ -228,7 +248,7 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
   };
   async function present() {
     const name = showing(), turn = ++wanted;
-    if (!name) { display?.hide(); return; }
+    if (!name) { display?.hide(); syncWatch(); return; }
     if (!display) {
       let module;
       try { module = await load(); } catch (error) { return fail(error?.message || 'the effects could not be loaded'); }
@@ -238,6 +258,7 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
       if (stopped) display.pause();                                         // (the game has ended already)
     }
     display.show(name);
+    syncWatch();
   }
   if (el.effect) {
     el.effect.value = effect;
@@ -335,9 +356,9 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
   let wide = prefs.get('wide', '0') === '1', filler = null;
   const ratio = () => ratioOf(shape);
   function applyFiller() {
-    const on = wide && ratio() > 0;
+    const on = wide && ratio() > 0 && !lowPower;                           // (Performance mode keeps the choice, and the filler is off while it is on)
     el.frame.classList.toggle('wide', on);
-    if (el.wide) core.toggle(el.wide, wide);
+    if (el.wide) core.toggle(el.wide, wide && !lowPower);
     if (on && !filler) {
       const video = el.frame.ownerDocument.createElement('video');
       video.className = 'filler';
@@ -367,9 +388,9 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
   }
   if (aspect && el.aspect && el.shape) {
     applyAspect();
-    el.aspect.addEventListener('click', () => { shape = nextAspect(shape); applyAspect(); ask(); el.canvas.focus(); });
-    el.shape.addEventListener('change', () => { shape = aspectOf(el.shape.value); applyAspect(); ask(); el.canvas.focus(); });
-    if (el.wide) el.wide.addEventListener('click', () => { wide = !wide; prefs.set('wide', wide ? '1' : '0'); applyFiller(); el.canvas.focus(); });
+    el.aspect.addEventListener('click', () => { shape = nextAspect(shape); applyAspect(); syncWatch(); ask(); el.canvas.focus(); });
+    el.shape.addEventListener('change', () => { shape = aspectOf(el.shape.value); applyAspect(); syncWatch(); ask(); el.canvas.focus(); });
+    if (el.wide) el.wide.addEventListener('click', () => { wide = !wide; prefs.set('wide', wide ? '1' : '0'); applyFiller(); syncWatch(); el.canvas.focus(); });
   }
 
   // ---- Scale
@@ -415,15 +436,70 @@ export function bindCanvasVideo(core, { picture = null, aspect = false, effects 
     // the engine takes the size of the screen itself when the page goes fullscreen (and the one of the window when it leaves): the shell says its own once more, after it
     el.frame.ownerDocument.addEventListener('fullscreenchange', later);
   }
+  // ---- Performance mode: its button, and the rows that it greys (the effect, the Scaler and the filler say why, and have their own help back when it is off)
+  const originals = new Map();
+  const reword = (node, read, write, reason) => {
+    if (!originals.has(node)) originals.set(node, read(node));
+    write(node, lowPower ? `${reason} ${originals.get(node)}` : originals.get(node));
+  };
+  function syncMode() {
+    core.toggle(modeButton, lowPower);
+    for (const select of [el.effect, el.scaling]) {
+      if (!select) continue;
+      const label = select.closest?.('label');
+      if (label) reword(label, (n) => n.title, (n, text) => { n.title = text; }, OFF_BY_PERFORMANCE);
+      select.disabled = lowPower;
+    }
+    if (el.wide) {
+      const help = el.wide.querySelector?.('.tip-help');
+      if (help) reword(help, (n) => n.textContent, (n, text) => { n.textContent = text; }, FILLER_OFF_BY_PERFORMANCE);
+      el.wide.disabled = lowPower;
+    }
+  }
+  if (modeButton) {
+    syncMode();
+    modeButton.addEventListener('click', () => {
+      lowPower = !lowPower;
+      prefs.set('performance', lowPower ? '1' : '0');
+      syncMode();
+      applyFiller();
+      present();                                                            // (nothing shows while it is on; what was chosen shows again when it is off)
+      syncWatch();
+      el.canvas.focus();
+    });
+  }
+
+  // ---- The offer: a page that has a screen effect, a scaler or the filler on and cannot keep up (seconds below 30 a second, or below 45 and less than half of its best: slow-watch.js)
+  // is told once that Performance mode turns them off. It is only told: it is never turned on for the player, and the offer is not made again in this browser (performancehint).
+  let hinted = prefs.get('performancehint', '') === '1', slow = null, slowFrame = 0;
+  function syncWatch() {
+    const win = el.frame.ownerDocument.defaultView;
+    const should = !!modeButton && up && !stopped && !lowPower && !hinted && (!!showing() || !!filler);
+    if (should && !slowFrame) {
+      slow = createSlowWatch();
+      const step = (t) => { slowFrame = win.requestAnimationFrame(step); if (slow.note(t)) offer(); };
+      slowFrame = win.requestAnimationFrame(step);
+    } else if (!should && slowFrame) {
+      win.cancelAnimationFrame(slowFrame);
+      slowFrame = 0;
+    }
+  }
+  function offer() {
+    hinted = true;
+    prefs.set('performancehint', '1');
+    syncWatch();
+    core.toast(SLOW_TOAST, 9000);
+  }
+
   if (showing()) present();                                                 // (what was chosen before: the Scale is set by now)
 
   return {
-    apply() { up = true; ask(); if (rate) rate.set(rateOf(prefs.get('framerate', rate.dflt))); watchLight(); measure(); },
+    apply() { up = true; ask(); if (rate) rate.set(rateOf(prefs.get('framerate', rate.dflt))); watchLight(); measure(); syncWatch(); },
     refresh() { showLight(); },
     get display() { return display; },
     /** The game has ended: the display stops copying (its effect stays on the last picture), and nothing is read from the game. */
-    stop() { stopped = true; display?.pause(); filler?.pause(); clearInterval(watching); watching = 0; stopMeasuring(); },
+    stop() { stopped = true; display?.pause(); filler?.pause(); clearInterval(watching); watching = 0; stopMeasuring(); syncWatch(); },
     /** The game runs (again). */
-    start() { stopped = false; display?.resume(); filler?.play().catch(() => {}); if (up) { watchLight(); measure(); } },
+    start() { stopped = false; display?.resume(); filler?.play().catch(() => {}); if (up) { watchLight(); measure(); } syncWatch(); },
   };
 }
