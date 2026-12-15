@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Turns a site that OpenCE built (ninja web, or the release's zip) into this page's site, in dist/emupedia-halo: OpenCE's files as they are, except its index.html, style.css and manifest, which
-// are the page's, and the page's own modules, and the files of the shell that the page needs (shell/), and a version.json for all of it.
+// are the page's, and the page's own modules, and the files of the shell that the page needs (shell/), and a version.json for all of it.  The one other change is in halo.js: the folders of the
+// machine that built it are taken out of the comment lines that name a temporary file (pack/build-folders.mjs).
 //
 //   node wasm/pack-web.mjs --site=<OpenCE's site folder> [--out=dist/emupedia-halo] [--accept-upstream] [--record-upstream]
 //
@@ -12,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { withoutBuildFolders } from './pack/build-folders.mjs';
 import { missingIds } from './pack/ids.mjs';
 import { notFoundPage } from './pack/not-found.mjs';
 import { shellFiles } from './pack/shell-files.mjs';
@@ -97,6 +99,13 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 	for (const name of filesUnder(site)) if (!REPLACED.includes(name)) copy(path.join(site, name), path.join(out, name));
 	for (const name of filesUnder(web)) copy(path.join(web, name), path.join(out, name));
 	for (const name of shellFiles(shell)) copy(path.join(shell, name), path.join(out, 'shell', name));
+
+	// read and written as bytes (latin1), so that only the lines that name a folder of the build machine change
+	const glue = path.join(out, 'halo.js');
+	if (fs.existsSync(glue)) {
+		const text = fs.readFileSync(glue, 'latin1'), clean = withoutBuildFolders(text);
+		if (clean !== text) fs.writeFileSync(glue, clean, 'latin1');
+	}
 
 	const licenses = path.join(out, 'licenses.txt');
 	const kept = fs.existsSync(licenses) ? fs.readFileSync(licenses, 'utf8') : '';

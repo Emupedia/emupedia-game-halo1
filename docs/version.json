@@ -1,5 +1,5 @@
 {
- "version": "95951a568f3327bc",
+ "version": "5e54f75d68aa10aa",
  "release": "",
  "build": 567,
  "flavor": "release",
@@ -189,6 +189,7 @@
   "shell/sdl/fullscreen.js",
   "shell/sdl/index.js",
   "shell/sdl/pointer.js",
+  "shell/slow-watch.js",
   "shell/store.js",
   "shell/style.css",
   "shell/volumes.js",

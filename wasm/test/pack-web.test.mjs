@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packSite } from '../pack-web.mjs';
+import { withoutBuildFolders } from '../pack/build-folders.mjs';
 import { notFoundPage } from '../pack/not-found.mjs';
 import { filesUnder } from '../pack/site.mjs';
 
@@ -85,6 +86,26 @@ test('the page\'s files replace OpenCE\'s index.html, style.css and manifest, an
 	assert.equal(read('boot.js'), 'boot');
 	for (const name of ['app.js', 'sw.js', 'halo.js', 'halo.wasm', 'fonts/a.ttf']) assert.deepEqual(fs.readFileSync(path.join(f.out, name)), fs.readFileSync(path.join(f.site, name)), name);
 	assert.ok(fs.existsSync(path.join(f.out, '.nojekyll')));
+});
+
+// the lines of an Emscripten glue, with CRLF line ends as the release's zip has: a temporary file of the build machine (Windows and POSIX), a relative name, and a string that only looks like a folder
+const GLUE = (temp1, temp2) => [
+	'var a = 1;', `// include: ${temp1}`, 'var s = "C:\\\\Users\\\\Someone\\\\x";', `// end include: ${temp1}`, '// include: shell.js', '// include: port\\web\\src\\web_pre.js', `// include: ${temp2}`, `// end include: ${temp2}`, 'caf\u00e9', '',
+].join('\r\n');
+const MACHINE = ['C:\\Users\\Someone\\AppData\\Local\\Temp\\tmp1.js', '/home/someone/build/tmp2.js'];
+
+test('withoutBuildFolders takes the folders of the build machine out of the absolute include lines and changes no other byte', () => {
+	assert.equal(withoutBuildFolders(GLUE(...MACHINE)), GLUE('tmp1.js', 'tmp2.js'));
+	assert.equal(withoutBuildFolders(GLUE('tmp1.js', 'tmp2.js')), GLUE('tmp1.js', 'tmp2.js'));
+});
+
+test('halo.js leaves the pack without the folders of the machine that built it, and with every other byte of it', async (t) => {
+	const f = fixture(t, { siteFiles: { 'halo.js': GLUE(...MACHINE) } });
+	await pack(f);
+	const packed = fs.readFileSync(path.join(f.out, 'halo.js'), 'utf8');
+	assert.equal(packed, GLUE('tmp1.js', 'tmp2.js'));
+	assert.ok(!packed.includes('AppData') && !packed.includes('/home/someone'));
+	assert.ok(fs.readFileSync(path.join(f.site, 'halo.js'), 'utf8').includes('AppData'), 'the site folder itself is not changed');
 });
 
 test('shell files that canvas-shell.js imports, statically or by import("./x.js"), are packed, and one it does not import is not', async (t) => {
