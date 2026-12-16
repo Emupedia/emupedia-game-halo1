@@ -87,7 +87,7 @@ Each line has its test in the task named.
 - [ ] **Step 1: Write the case** in `shell-check.mjs`, after the engine is up: `the game answers its mailbox`: from `window.emupediaHalo.game()` find `_web_mailbox`, write the text `get audio.music_volume` and then the counter, and poll the `reply` word up to 3 s; assert status 0 and a number in `reply_text`; `set display.mode borderless` answers 2; then `changes` equals what a second `get` sees. Raw words only (no `settings-link.js` yet): the protocol on its own.
 - [ ] **Step 2: Run the case on the release engine to see it fail:** pack OpenCE's release with the page (`node wasm/pack-web.mjs --site=dist/opence-534`) and run the check through the hidden-desktop wrapper (`wasm/README.md`; options in `HALO_CHECK_ARGS`; the cases share one running game, so the whole check runs, about 40 s). Expected: only the new case FAILS (`_web_mailbox` is not exported: the engine is OpenCE's).
 - [ ] **Step 3: Implement** the wiring and the accessor as the files above say.
-- [ ] **Step 4: Build the engine** at below-normal priority (the scratchpad's `build_web.sh` sets up emsdk 6.0.10 and the CI variables; if it is gone, `port/web/README.md`'s Building section is the recipe): start it from PowerShell with `Start-Process -PriorityClass BelowNormal`, in the background, and wait for its end. Expected: `build/web/site/halo.js` exists and contains `_web_mailbox`; `halo.wasm` about 22 MB. A link error about a type mismatch is the callee's types not matching a prototype in `web_settings.c`: fix the prototype.
+- [ ] **Step 4: Build the engine** at below-normal priority (a script that sets up emsdk 6.0.10 and the CI variables, if you have one; `port/web/README.md`'s Building section is the recipe): start it from PowerShell with `Start-Process -PriorityClass BelowNormal`, in the background, and wait for its end. Expected: `build/web/site/halo.js` exists and contains `_web_mailbox`; `halo.wasm` about 22 MB. A link error about a type mismatch is the callee's types not matching a prototype in `web_settings.c`: fix the prototype.
 - [ ] **Step 5: Pack that site and run the case:** `node wasm/pack-web.mjs --site=build/web/site`, then the whole check with the wrapper (last line: 0 windows on screen, focus in 0 samples). Expected: every case ok, the new one too. A tripwire in the pack about `halo.js` or `halo.wasm` is the engine being new: read it, and `--accept-upstream` only for those two.
 - [ ] **Step 6: Run the page's tests,** `node --test "wasm/test/*.test.mjs"`.
 - [ ] **Step 7: Commit** the C, build and README files as `Halo: the mailbox is in the web build, with the accessor for the game's pause menu`, then the check and `wasm/README.md` as `Halo: the check reads the engine's mailbox`.
@@ -141,7 +141,7 @@ Each line has its test in the task named.
 
 - [ ] **Step 1: Write the tests** with a fake target, element and link: `hidden_asks_for_the_pause`; `shown_with_the_page_pause_says_so` (toast once) and `shown_otherwise_is_quiet` (state 0, 2 or 3: no toast); `click_takes_up_a_page_pause_after_the_delay` (not before, not at once); `click_does_nothing_otherwise` (states 0, 2, 3: no ask, so the player's pause menu is left as it is: Review Focus 3); `stop_removes_both_listeners`.
 - [ ] **Step 2: Run to see them fail,** `node --test wasm/test/auto-pause.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement** `autoPause` as above, in Quake II's `auto-pause.js` style (read it, `emupedia-game-quake2.git/wasm/web/auto-pause.js`).
+- [ ] **Step 3: Implement** `autoPause` as above, in Quake II's `auto-pause.js` style (read it: the Quake II port's `wasm/web/auto-pause.js`).
 - [ ] **Step 4: Run to see them pass,** then `node --test "wasm/test/*.test.mjs"`.
 - [ ] **Step 5: Commit:** `Halo: a game played alone is paused while the page is hidden`.
 
@@ -178,5 +178,5 @@ Each line has its test in the task named.
 
 - `node --test "wasm/test/*.test.mjs"`, `node --test port/web/tests/web_settings.test.js`, and `node wasm/shell-check.mjs` (the whole check, wrapper) are green; nothing is left running; `git status` shows only the plan's files.
 - One review of the whole branch by a fresh reviewer (the Review Focus above, verbatim; the rulings of this plan and of the ledger).
-- Update the memory notes (`halo-emushell-step-1.md` → what step 2 changed, what is unpushed), and tell the owner what is for their hands: pointer lock, fullscreen, sound, Quit, touch, the pause on a real Chrome, Firefox.
+- Write down what step 2 changed and what is unpushed, and tell the owner what is for their hands: pointer lock, fullscreen, sound, Quit, touch, the pause on a real Chrome, Firefox.
 - Pushing, the default branch and hosting stay the owner's word (the shell's commit first).

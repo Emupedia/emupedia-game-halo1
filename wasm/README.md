@@ -37,7 +37,7 @@ which is a filter of the canvas as it is shown, does work.
 |---|---|
 | `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`), and the look at the game data (`data-guard.js`), and the game's icon (`favicon.ico` and `halo-icon.png`, the Halo: Combat Evolved icon of EmuOS, for the tab, the touch icon and the About block of the game bar) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
-| `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json`; `pack/not-found.mjs` makes `404.html` |
+| `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json`; `pack/not-found.mjs` makes `404.html`; `pack/build-folders.mjs` takes the folders of the machine that built OpenCE's site (`C:\Users\<name>\AppData\Local\Temp\...`) out of the two comment lines of `halo.js` that name a temporary file, the one change the pack makes to OpenCE's files |
 | `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
 | `shell-check.mjs`, `speed-check.mjs` | Checks on the real engine, in Chrome |
 | `test/` | `node:test` tests that need nothing else |
@@ -73,8 +73,10 @@ It runs Chrome with a window on a Windows desktop object of its own that is neve
 replaced and its input sent through the page only: nothing opens on the screen of the person running it or takes their focus, and the game is not drawn on the processor. `--software` runs the old way, headless
 on SwiftShader, which takes every core. `--fps` (30 by default, 0 for none) caps the frames the game draws, through its settings `HALO_NO_VSYNC` and `HALO_MAX_FPS`: a check needs a few frames, not 144 a second.
 The cases of step 2 ask the game for each of its settings after the panel's rows set them, count the frames at Frame rate 60 and 30, start the first campaign level through the page's own `?map=b30` and tell the page that it is hidden and shown (the events: a tab that Chrome has hidden stops its frames, and the page needs only to be told), press Escape for the game's own pause menu, host a game (`HALO_NETWORK_TEST`), and run OpenCE's own engine (`--release=<its site>`, `dist/opence-534` by default) in the page to see that it gets none of the rows. Options can also be given in `HALO_CHECK_ARGS`, for a wrapper that passes none.
-To have a run verified (its windows on the hidden desktop and none on the screen, and who had the focus), start it with a wrapper that does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker `--halo-other-desktop`,
-with `SHELL_CHECKS_SAME_DESKTOP=1` in the environment; its last line then says so.
+To have a run verified (its windows on the hidden desktop and none on the screen, and who had the focus), start it with a wrapper that does that (the browser has `--halo-other-desktop` on its command line, to find it by)
+and put `SHELL_CHECKS_SAME_DESKTOP=1` in the environment, so that Chrome starts on the wrapper's desktop; its last line then says so.
+
+Both checks start Chrome with `--disable-extensions`, `--disable-component-update` and `--disable-background-networking`. Without them, a Chrome that starts on a profile it has not seen installs the extensions registered for the Windows user into the Temp folder (20 to 50 MB a launch), and a Chrome that is killed in the middle leaves them there. `test/temp-leftovers.test.mjs` fails if a script of `wasm/` that starts Chrome does not pass all three.
 
 ## Publishing
 
@@ -113,8 +115,7 @@ to the repository, so a build is committed when it is to be published, not on ev
   gets no font, colour or size, which the shell's stage would inherit. `shell-check.mjs` has a case that builds the shell's stage on the launcher page and compares the computed style of every element of it, on
   the bar and on the panel's screens, with the page's `style.css` and without it (it needs no game).
 - **Test handle.** `boot.js` sets `window.emupediaHalo = { shell, options, frames, game }` when the game starts; `shell-check.mjs` reads it.
-- **The shell commit.** The commit that `wasm/shell` records has the two options that this page needs (`frames` and `effects`). It is in the local checkout of emupedia-shell only until that repository is
-  pushed, so a fresh clone of this one cannot fetch it before then.
+- **The shell commit.** The commit that `wasm/shell` records has the two options that this page needs (`frames` and `effects`). It is on `main` of that repository, so a fresh clone of this one can fetch it.
 
 ## Limits
 

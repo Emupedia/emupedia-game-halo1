@@ -6,8 +6,8 @@ Repositories: this one (`emupedia-game-halo1`, branch `main`, OpenCE's source at
 ## Why
 
 Every Emupedia port is meant to use EmuShell, the page around a recompiled game: the game bar, the settings panel, key remapping, volume, UI scale, export and import of saves and
-settings, one interface for every game. Quake II and Half-Life have it; this repository does not yet. The owner, in their words: "let's start implementing EmuShell like we did for
-the other games", and, asked whether to wrap OpenCE's own page in place or build another one: "Separate page".
+settings, one interface for every game. Quake II and Half-Life have it; this repository does not yet. The owner asked for EmuShell here as in the other games,
+and, asked whether to wrap OpenCE's own page in place or build another one, chose a separate page.
 
 The game here is OpenCE, the decompilation of the Xbox build of Halo: Combat Evolved, with its web build (`ninja web`, `port/web`). It is a different kind of game from the two that use
 EmuShell already, and the differences below decide most of this design.
@@ -159,10 +159,10 @@ Each step is shippable, has tests, and ends with a check on the real engine.
 - Checks in Chrome on the real engine, one script for what a step changed (`wasm/<name>-check.mjs`, as in Half-Life), run with `--data=<folder>`. The maps are the owner's own, in the
   ignored `assets/maps` of this repository. The checks start Chrome with the shell's `tools/lib/chrome.mjs` (its own profile, sound muted, the pointer lock faked
   before any input, on a desktop of its own on Windows) and serve the packed site with OpenCE's `tools/web_serve.py --as-github-pages`, so that `sw.js` does the isolation as it will on Pages.
-  The game runs on SwiftShader there; it is slow, which suits a smoke test and says nothing about speed. The speed comparison is made on the real graphics card of the owner's machine, with a visible window.
+  The game runs on SwiftShader there; it is slow, which suits a smoke test and says nothing about speed. The speed comparison is made on a real graphics card, with a visible window.
 - The shell's own checks (`tools/stage-check.mjs`, `tools/raptor-reference.mjs`) still pass after the `frames` option, so that Raptor, Tyrian, Half-Life and Quake II are unchanged.
 - The fork's own build is not needed for step 1: the page works with any OpenCE web build, and the baseline of `upstream.json` and the checks is build 534's release zip, which is this checkout's
-  `HEAD` (see above). A build of this checkout (the Windows build with the emsdk 6.0.10 of this machine takes about 4.5 minutes; it is not byte-identical to the release's, the Linux container's is) is
+  `HEAD` (see above). A build of this checkout (the Windows build with emsdk 6.0.10 takes about 4.5 minutes; it is not byte-identical to the release's, the Linux container's is) is
   for steps that change the engine. When OpenCE's next build is merged here, the pack step stops at the files whose hashes changed and the owner or I read them before `--accept-upstream`.
 
 ## Process
