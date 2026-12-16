@@ -116,7 +116,7 @@ pauses the clock is open), marked `port:` as AGENTS.md says; nothing else of `so
 
 ## Building
 
-The wasm now has to be built here (`ninja web`, Emscripten 6.0.10; about 4.5 minutes on this machine's cores): at below-normal priority and a few jobs at a time, because of the machine's other work, with a Windows build
+The wasm now has to be built here (`ninja web`, Emscripten 6.0.10; about 4.5 minutes): at below-normal priority and a few jobs at a time, so that other work on the machine goes on, with a Windows build
 (its `halo.wasm` is not byte-identical to a Linux one: a difference of one address, step 1's finding). The page's pack step takes the site `build/web/site` of this checkout in place of the release's zip. `upstream.json`
 records the launcher's files, which are the same.
 
