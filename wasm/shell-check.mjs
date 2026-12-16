@@ -12,7 +12,7 @@
 // stay: it would give the page the site of the last run.  The cases share one running game, so they run in order (--only runs the ones whose name has the text, and the ones before them
 // that they need are not run: use it for the cases from the first game one on after a full run).  --fps caps the frames that the game draws (its HALO_MAX_FPS, 0 for no cap): a check needs
 // a few frames, not as many as the screen can show.  To have the run verified (the windows of the browser on the desktop of its own and none on the screen, the focus), start it with a wrapper that
-// does that, such as a script that starts the command on a second Windows desktop and finds Chrome by its marker --halo-other-desktop, with SHELL_CHECKS_SAME_DESKTOP=1 in the environment.
+// does that (the browser has --halo-other-desktop on its command line, to find it by), and put SHELL_CHECKS_SAME_DESKTOP=1 in the environment, so that Chrome starts on the wrapper's desktop.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -131,8 +131,10 @@ async function main() {
 	const profile = path.join(repository, 'dist', 'shell-check-profile');
 	fs.mkdirSync(profile, { recursive: true });
 	await site.ready();
+	// (the first three switches keep Chrome from installing the Windows user's extensions into the Temp folder, where a Chrome that is killed leaves them: test/temp-leftovers.test.mjs)
 	const chrome = await launchChrome({ port: 9500 + Math.floor(Math.random() * 90), profile, headless: SOFTWARE ? 'new' : false,
-		args: [...(SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []), '--disable-features=CalculateNativeWinOcclusion', '--halo-other-desktop'] });
+		args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking',
+			...(SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []), '--disable-features=CalculateNativeWinOcclusion', '--halo-other-desktop'] });
 	const dialogs = [];
 	chrome.onEvent((event) => {
 		if (event.method !== 'Page.javascriptDialogOpening') return;
