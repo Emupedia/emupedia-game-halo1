@@ -33,7 +33,9 @@ async function measure(folder, label) {
 		{ stdio: 'ignore', env: { ...process.env, WEB_SERVE_QUIET: '1' } });
 	const url = `http://localhost:${PORT}/`;
 	for (let i = 0; i < 50; i++) { try { if ((await fetch(`${url}version.json`)).ok) break; } catch { /* not up yet */ } await sleep(200); }
-	const chrome = await launchChrome({ port: 9700 + Math.floor(Math.random() * 90), profile: path.join(repository, 'dist', 'shell-check-profile'), headless: false });
+	// (the three switches keep Chrome from installing the Windows user's extensions into the Temp folder, where a Chrome that is killed leaves them: test/temp-leftovers.test.mjs)
+	const chrome = await launchChrome({ port: 9700 + Math.floor(Math.random() * 90), profile: path.join(repository, 'dist', 'shell-check-profile'), headless: false,
+		args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking'] });
 	try {
 		await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
 		await chrome.navigate(`${url}version.json`);
