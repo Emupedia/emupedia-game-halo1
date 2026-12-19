@@ -60,8 +60,16 @@
             <div class="row"><span class="row-label">Maps</span>
               <button id="download-needed-start" type="button"></button></div>
           </div>
+          <!-- What Play downloads while the browser has no menus (map-download.js): the bar, the line and a Stop beside Play. -->
+          <div id="download-play-progress" class="rows" hidden>
+            <div class="row progress">
+              <div class="progress-bar"><div id="download-play-bar"></div></div>
+              <p id="download-play-text" class="note" role="status"></p>
+            </div>
+          </div>
           <div class="button-bar">
             <button id="play" class="primary play" disabled>Play</button>
+            <button id="download-play-stop" type="button" hidden>Stop</button>
           </div>
         </section>
 
