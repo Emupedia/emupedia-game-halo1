@@ -109,25 +109,35 @@ test('every rule of the page\'s style for the map download is under #launcher, s
 	for (const selector of rules) for (const part of selector.split(',')) assert.match(part.trim(), /^#launcher\b/, part);
 });
 
-test('the game has a strip for the progress of a map that it asked for: a status inside #game that is hidden until map-download-game.js has a line, and carried into the shell\'s frame', () => {
+test('the game has a panel for the progress of a map that it asked for: a group inside #game that is hidden until map-download-game.js has a line, with a progress bar, the line and a Cancel button, and carried into the shell\'s frame', () => {
 	assert.ok(idsInside(page, 'game').includes('map-progress'));
 	const tag = /<div\b[^>]*\bid="map-progress"[^>]*>/.exec(page)?.[0];
 	assert.ok(tag, '#map-progress');
-	assert.match(tag, /role="status"/);
+	assert.match(tag, /role="group"/);
 	assert.match(tag, /\shidden(?:\s|>|=)/);
+	const bar = /<div\b[^>]*\bid="map-progress-bar"[^>]*>/.exec(page)?.[0];
+	assert.ok(bar, '#map-progress-bar');
+	for (const attribute of ['role="progressbar"', 'aria-valuemin="0"', 'aria-valuemax="100"', 'aria-valuenow="0"']) assert.ok(bar.includes(attribute), attribute);
+	assert.match(page, /<button\b[^>]*\bid="map-progress-cancel"[^>]*type="button"[^>]*>\s*Cancel\s*<\/button>/);
+	for (const id of ['map-progress-bar', 'map-progress-fill', 'map-progress-text', 'map-progress-cancel']) assert.ok(idsInside(page, 'map-progress').includes(id), id);
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'map-download-game.js'), 'utf8');
+	for (const [, id] of module.matchAll(/\$\('(map-progress[a-z-]*)'\)/g)) assert.ok(idsOf(page).has(id), `#${id}`);
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 	assert.match(css, /#map-progress\s*\{[^}]*pointer-events:\s*none/);
+	assert.match(css, /#map-progress button\s*\{[^}]*pointer-events:\s*auto/);
 	const config = fs.readFileSync(path.join(repository, 'wasm', 'web', 'shell-config.js'), 'utf8');
 	assert.match(config, /const LAYERS = \[[^\]]*'map-progress'/);
 });
 
 test('boot.js gives the game\'s module the handler for the maps that the game asks for, with a lock of its own, and a failure there leaves the game as it is', () => {
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
-	assert.match(boot, /import \{ gameMapDownload \} from '\.\/map-download-game\.js';/);
-	assert.match(boot, /\.haloMapDownload = \(name, report\) => /);
+	assert.match(boot, /import \{ domPanel, gameMapDownload \} from '\.\/map-download-game\.js';/);
 	assert.match(boot, /HaloMapStorage\.lock\('opence-map-download'\)/);
-	assert.match(boot, /getElementById\('map-progress'\)/);
+	assert.match(boot, /panel: domPanel\(document\)/);
 	assert.match(boot, /the maps that the game asks for could not be downloaded/);
-	// (it is the module that HaloNet.attach is given, where the page keeps it for its other uses)
-	assert.match(boot, /game = module;[\s\S]*haloMapDownload/);
+	// A level named at start-up asks for its map from the game's first moments, which can be before createHalo has answered and HaloNet.attach has run (app.js attaches after it): the handler is on the
+	// options that become the module, which HaloP2P.attach is given before the game is made, and not only on the module that comes back.
+	const wrapper = /p2p\.attach = \(options\) => \{[\s\S]*?\n\t\};/.exec(boot)?.[0] ?? '';
+	assert.match(wrapper, /options\.haloMapDownload = \(name, report, ahead\) => mapsForGame\.request\(name, report, ahead\);[\s\S]*return attach\(options\);/);
+	assert.doesNotMatch(boot, /module\.haloMapDownload/);
 });
