@@ -61,8 +61,11 @@ async function setup({ present = [], query = null, manifest = rawManifest(), loc
 	let refreshes = 0, released = 0, worker = null;
 	let announce;
 	const workerReady = new Promise((resolve) => { announce = resolve; });
+	const clock = { time: 0 }, ticks = [];
 	const env = {
 		ui, manifestUrl: URL_OF_MANIFEST, query, getRoot: async () => root, log: (line) => logs.push(line), stopGraceMs, watch: (fn) => { watchers.push(fn); return () => {}; },
+		now: () => clock.time,
+		every: (fn) => { ticks.push(fn); return () => { ticks.splice(ticks.indexOf(fn), 1); }; },
 		loadManifest: async () => manifest,
 		lock: lock ?? (async () => { order.push('lock'); return async () => { released++; order.push('release'); }; }),
 		persist: async () => { order.push('persist'); },
@@ -70,7 +73,7 @@ async function setup({ present = [], query = null, manifest = rawManifest(), loc
 		refresh: async () => { refreshes++; order.push('refresh'); },
 	};
 	const handle = await mapDownload(env);
-	return { ui, order, logs, handle, root, manifest, workerReady, watchers, refreshes: () => refreshes, released: () => released, worker: () => worker };
+	return { ui, order, logs, handle, root, manifest, workerReady, watchers, clock, ticks, tick: () => [...ticks].forEach((fn) => fn()), refreshes: () => refreshes, released: () => released, worker: () => worker };
 }
 
 test('no manifest in the site: nothing of the page is touched, and the launcher is as it was', async () => {
@@ -108,7 +111,12 @@ test('ticking maps and pressing Download takes the lock, asks for persistence, s
 	assert.deepEqual(worker.messages, [{ type: 'download', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, names: ['ui.map', 'bloodgulch.map'] }]);
 	assert.deepEqual(s.ui.busy, [true]);
 	worker.emit({ type: 'progress', file: 'ui.map', done: 1024, total: 3000, index: 1, count: 2, doneAll: 1024, totalAll: 5500 });
-	assert.deepEqual(s.ui.progress.at(-1), ['Downloading ui.map (1 of 2): 0 of 0 MB', 1024 / 5500]);
+	assert.deepEqual(s.ui.progress.at(-1), ['Downloading ui.map (1 of 2)   34%   0 of 0 MB   calculating...', 1024 / 5500]);
+	// (the bar is of all the maps and the line of the map; a download that gets no bytes says so, whenever the page looks)
+	s.clock.time = 3000;
+	s.tick();
+	assert.deepEqual(s.ui.progress.at(-1), ['Downloading ui.map (1 of 2)   34%   0 of 0 MB   waiting for data...', 1024 / 5500]);
+	assert.equal(s.ticks.length, 1);
 	assert.equal(s.refreshes(), 0);
 	const maps = await s.root.getDirectoryHandle('maps');
 	for (const name of ['ui.map', 'bloodgulch.map']) {
@@ -123,6 +131,7 @@ test('ticking maps and pressing Download takes the lock, asks for persistence, s
 	assert.equal(s.refreshes(), 1);
 	assert.deepEqual(s.order, ['lock', 'persist', 'worker', 'release', 'refresh']);
 	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.equal(s.ticks.length, 0, 'the page stops looking when the download ends');
 	assert.match(s.ui.progress.at(-1)[0], /press Play/i);
 	assert.match(s.ui.status, /^ui\.map and 1 map \(\d+ MB\) are ready; 1 more can be downloaded\.$/);
 	assert.equal(s.ui.rows.find((row) => row.file === 'bloodgulch.map').state, 'ready');
