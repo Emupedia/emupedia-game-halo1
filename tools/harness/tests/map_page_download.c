@@ -44,7 +44,7 @@ void web_map_download_take(char const *name)
 {
 	(void)name;
 	takes++;
-	if (state == _web_map_download_done || state == _web_map_download_failed)
+	if (state == _web_map_download_done || state == _web_map_download_failed || state == _web_map_download_cancelled)
 		state = _web_map_download_none;
 }
 
@@ -158,6 +158,13 @@ int main(int argc, char **argv)
 		state = _web_map_download_declined;
 		CHECK(map_page_download_poll(stock) == _map_page_download_left, "a map that the page declined leaves the game, and the caller does not go on to precache");
 		CHECK(asks == 0 && shows == 1 && aborts == 1, "the page is not asked again, and the game says what it said before the page was asked, once (%d %d %d)", asks, shows, aborts);
+		CHECK(wcsstr(shown, L"You don't have the map bloodgulch.map. If you have it, copy it into maps."), "the game's old message");
+	}
+	else CASE("cancelled")
+	{
+		state = _web_map_download_cancelled;
+		CHECK(map_page_download_poll(stock) == _map_page_download_left, "a download that the player cancelled leaves the game too: a lobby cannot go on without its map");
+		CHECK(takes == 1 && shows == 1 && aborts == 1 && asks == 0, "the answer is taken, the game says what it said before there was a page, once, and the page is not asked again (%d %d %d %d)", takes, shows, aborts, asks);
 		CHECK(wcsstr(shown, L"You don't have the map bloodgulch.map. If you have it, copy it into maps."), "the game's old message");
 	}
 	else CASE("file_there")
