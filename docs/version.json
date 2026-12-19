@@ -1,9 +1,9 @@
 {
- "version": "bb7353129d265e7c",
+ "version": "6648927fa4ad565a",
  "release": "",
  "build": 567,
  "flavor": "release",
- "commit": "bb7e7ede0fd2a82af9bdfa989ee3592b2f03bb6a",
+ "commit": "01034b03f82d49abfda99adaa370d452347db2ec",
  "network_version": 45,
  "files": [
   "app.js",
@@ -39,6 +39,7 @@
   "map-storage-worker.js",
   "masters.json",
   "mcc-import-worker.js",
+  "menu-spy.js",
   "mods-worker.js",
   "net.js",
   "p2p.js",
