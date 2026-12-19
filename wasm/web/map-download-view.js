@@ -53,8 +53,25 @@ export function statusText(manifest, have) {
 
 /** What Play lacks, from the address's ?map=: { files, text } with the text of the button that gets it, or no files and no text when there is nothing to get. */
 export function needsText(manifest, have, query) {
-	const files = neededFor(manifest, query).filter((file) => !have.has(file));
+	const files = neededFor(manifest, query).filter((file) => manifest.maps.has(file) && !have.has(file));
 	return { files, text: files.length ? `Download ${files.join(' and ')} (${formatSize(sizeOfFiles(manifest, files))})` : '' };
+}
+
+/**
+ * What Play does when the browser has no menus (ui.map: the game has nothing to show its menus with, and the launcher would call the data "needed first"): { files, value, note } with the files
+ * that it fetches first (the menus, and the map of ?map= when there is one), the row's value and the note under it; null when the menus are there, or the manifest has none to fetch.  The other
+ * maps are not fetched here: the game asks for each as it needs it (map-download-game.js).
+ */
+export function playFirstText(manifest, have, query) {
+	const { files } = needsText(manifest, have, query);
+	if (!files.includes('ui.map')) return null;
+	const others = files.filter((file) => file !== 'ui.map');
+	const what = others.length ? `the menus and ${others.join(' and ')}` : 'the menus';
+	return {
+		files,
+		value: 'Downloads on Play',
+		note: `Press Play to download ${what} (${formatSize(sizeOfFiles(manifest, files))}) and start the game. The other maps are downloaded when the game needs them.`,
+	};
 }
 
 /** The progress line: "Downloading bloodgulch.map (2 of 2): 12 of 23 MB". */
@@ -144,20 +161,21 @@ export function progressLine({ now } = {}) {
 }
 
 /**
- * A sentence for a failed download (a DownloadError of map-download-core.js, or 'busy' for a tab that holds the storage): what happened, and what to do.  `inGame` is for a download that the
- * game asked for (map-download-game.js): the player reads it at the game's main menu, where there is no Download button, and tries again by picking the map again.
+ * A sentence for a failed download (a DownloadError of map-download-core.js, or 'busy' for a tab that holds the storage): what happened, and what to do.  `where` is for a download that was not
+ * started by the Download button: true for one that the game asked for (map-download-game.js: the player reads it at the game's main menu, and tries again by picking the map again), 'play' for the
+ * one that Play started (the player tries again by pressing Play).
  */
-export function messageFor(error, inGame = false) {
+export function messageFor(error, where = false) {
 	const said = String(error?.message ?? '').replace(/[.\s]+$/, '');
-	const again = inGame ? 'pick the map again' : 'press Download again';
+	const again = where === 'play' ? 'press Play again' : where ? 'pick the map again' : 'press Download again';
 	switch (error?.kind) {
 		case 'network': return `${said}. Check the connection and ${again}: it continues where it stopped.`;
 		case 'bytes': return `${said}. The server sent bytes that this page does not expect, so they were not kept. Try again later.`;
 		case 'room': return `${said}. Free some space (the saved data of sites you do not use, or maps you do not play) and ${again}.`;
 		case 'header': return `${said}. The file was removed. The server may hold a map of another build of the game.`;
 		case 'storage': return `${said}. Close other tabs of this page and ${again}.`;
-		case 'stopped': return inGame ? 'Stopped. Pick the map again to continue where it stopped.' : 'Stopped. Press Download to continue where it stopped.';
-		case 'busy': return inGame ? 'Another tab of this page is downloading maps. Wait for it to end, or close it, then pick the map again.' : 'Another tab of this page has the game or a copy of the maps open. Close it, then press Download again.';
+		case 'stopped': return where === 'play' ? 'Stopped. Press Play to continue where it stopped.' : where ? 'Stopped. Pick the map again to continue where it stopped.' : 'Stopped. Press Download to continue where it stopped.';
+		case 'busy': return where === true ? 'Another tab of this page is downloading maps. Wait for it to end, or close it, then pick the map again.' : `Another tab of this page has the game or a copy of the maps open. Close it, then ${again}.`;
 		default: return `The download failed: ${said}`;
 	}
 }

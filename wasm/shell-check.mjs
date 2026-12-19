@@ -304,10 +304,13 @@ async function main() {
 				await reset();
 				await firstVisit(origin, hosted);
 				await chrome.waitFor(`!document.getElementById('download-block').hidden`, 30000, 'the block of the map download');
-				// (no map is named in the address: the button is for ui.map)
-				await click('#download-needed-start');
+				// (the menus alone, as a player takes them who ticks ui.map in the list and presses Download: Play would fetch them and start the game, which is not wanted yet)
+				await click('#download-list input[value="ui.map"]');
+				await click('#download-start');
 				await waitForDownload();
 				await chrome.waitFor(`/ready\\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 30000, 'the launcher to say ready on ui.map');
+				// (the menus are there: Play is the launcher's again, and its row says so, not what Play did while they were missing)
+				await chrome.waitFor(`document.getElementById('summary-data').className === 'row good' && /ready\\.$/.test(document.getElementById('summary-data-value').textContent)`, 10000, 'the Game data row to say ready once the menus are there');
 				same(Object.keys(await listing()).sort(), ['.complete', 'ui.map'], 'the files in maps/ before the game');
 				if (partial) {
 					await chrome.evaluate(`(async () => { const bytes = new Uint8Array(await (await fetch(${JSON.stringify(`${data.url}bloodgulch.map`)})).arrayBuffer()).subarray(0, ${partial}); const maps = await (await navigator.storage.getDirectory()).getDirectoryHandle('maps'); const writable = await (await maps.getFileHandle('bloodgulch.map.partial', { create: true })).createWritable(); await writable.write(bytes); await writable.close(); })()`);
@@ -810,13 +813,17 @@ async function main() {
 					await firstVisit(origin, query);
 					await chrome.waitFor(`!document.getElementById('download-block').hidden`, 30000, 'the block of the map download');
 					same(await chrome.evaluate(`[...document.querySelectorAll('#download-list li:not(.group)')].map((li) => li.className)`), ['missing', 'missing'], 'the list');
-					const offered = await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('download-needed-start').textContent]`);
-					assert(offered[0] === false && /^Download ui\.map and bloodgulch\.map \(\d+ MB\)$/.test(offered[1]), `the row for what Play lacks: ${JSON.stringify(offered)}`);
-					same(await chrome.evaluate(`document.getElementById('play').disabled`), true, 'Play before the maps are there');
+					// (no menus in the browser: Play fetches them and the map of the address, so the launcher does not say "needed first", does not offer a row of its own for it, and does not keep Play shut)
+					const first = await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('summary-data-value').textContent, document.getElementById('summary-data').className, document.getElementById('play').disabled, document.getElementById('play-note').textContent]`);
+					same(first.slice(0, 4), [true, 'Downloads on Play', 'row', false], 'the launcher with no maps: the row for what Play lacks (hidden), the Game data row, its class, and Play (not shut)');
+					assert(/^Press Play to download the menus and bloodgulch\.map \(\d+ MB\) and start the game\./.test(first[4]), `the note under the rows: ${first[4]}`);
 					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), 'the launcher\'s own line is not written by the download');
 
 					await chrome.evaluate(`(() => { const text = document.getElementById('download-text'); window.__said = []; new MutationObserver(() => window.__said.push(text.textContent)).observe(text, { childList: true, characterData: true, subtree: true }); })()`);
-					await click('#download-needed-start');
+					// (the list: Blood Gulch ticked, and ui.map comes with it, as the button says; Play is not pressed, since it would start the game, which the end of this case does)
+					await click('#download-list input[value="bloodgulch.map"]');
+					assert(/^Download 2 maps, \d+ MB$/.test(await chrome.evaluate(`document.getElementById('download-start').textContent`)), 'the button for the ticked map');
+					await click('#download-start');
 					// (the launcher enables Play whenever it looks at the data: a click on it while the maps come is stopped, with the reason, and does not start the game)
 					const pressed = await chrome.evaluate(`(() => { const play = document.getElementById('play'); play.disabled = false; play.click(); return document.getElementById('download-text').textContent; })()`);
 					assert(/still coming/.test(pressed), `Play pressed while the maps come: ${JSON.stringify(pressed)}`);
@@ -849,9 +856,25 @@ async function main() {
 					const left = await storageOf(`const maps = await root.getDirectoryHandle('maps').catch(() => null); if (!maps) return null; const names = []; for await (const [name] of maps.entries()) names.push(name); return names;`);
 					assert(left === null || left.length === 0, `maps/ after Delete data: ${JSON.stringify(left)}`);
 					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), "the launcher's line after Delete data");
-					await click('#download-needed-start');
-					await waitForDownload();
-					await chrome.waitFor(`/ready\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 30000, 'the launcher to say ready after the maps came again');
+					// no maps again: Play is the way to get them, as at first, and the game starts by itself when they are whole (the shell's modules are in before it is pressed, as startGame waits for)
+					same(await chrome.evaluate(`[document.getElementById('summary-data-value').textContent, document.getElementById('play').disabled]`), ['Downloads on Play', false], 'the launcher after Delete data');
+					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
+					await chrome.evaluate(`(() => { const text = document.getElementById('download-play-text'); window.__playSaid = []; new MutationObserver(() => window.__playSaid.push([document.getElementById('download-play-progress').hidden, document.getElementById('download-play-stop').hidden, text.textContent])).observe(text, { childList: true, characterData: true, subtree: true }); })()`);
+					await click('#play');
+					await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 180000, 'the game to start by itself when the maps were whole').catch(async (error) => {
+						throw new Error(`${error.message}; the Play screen said: ${JSON.stringify(await chrome.evaluate(`window.__playSaid.slice(-3)`))}`);
+					});
+					const playSaid = await chrome.evaluate(`window.__playSaid`);
+					assert(playSaid.some(([hidden, stopHidden, line]) => !hidden && !stopHidden && /^Downloading ui\.map \(1 of 2\)/.test(line)), `the Play screen showed no progress of ui.map with a Stop (${playSaid.length} lines): ${JSON.stringify(playSaid.slice(0, 2))}`);
+					assert(playSaid.some(([, , line]) => /^Downloading bloodgulch\.map \(2 of 2\)/.test(line)), 'the Play screen showed no progress of bloodgulch.map');
+					assert(playSaid.some(([, , line]) => line === 'Starting the game...'), `the Play screen did not say that the game starts: ${JSON.stringify(playSaid.slice(-2))}`);
+					await chrome.waitFor(`window.emupediaHalo.frames() > 60 && document.getElementById('starting').hidden`, START_SECONDS * 1000, `the game to show 60 frames on the maps that Play downloaded (${START_SECONDS} s)`);
+					same(await chrome.evaluate(`document.getElementById('launcher').hidden`), true, 'the launcher once the game runs');
+					same(Object.keys(await listing()).sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ after Play downloaded them (no partial file is left)');
+					for (const name of ['ui.map', 'bloodgulch.map']) {
+						const digest = await storageOf(`const file = await (await (await root.getDirectoryHandle('maps')).getFileHandle(${JSON.stringify(name)})).getFile(); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((byte) => byte.toString(16).padStart(2, '0')).join('');`);
+						same(digest, crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, name))).digest('hex'), `the SHA-256 of ${name} that Play downloaded`);
+					}
 
 					// a second visit asks for nothing, and the level plays on what came
 					await load(origin + query);

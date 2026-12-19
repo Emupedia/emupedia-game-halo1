@@ -106,6 +106,19 @@ test('the Game data panel has the map download block and the Ready to play panel
 	assert.ok(idsInside(page, 'download-block').includes('download-list'));
 });
 
+test('the Ready to play panel shows the progress of what Play downloads, with a Stop beside Play, both hidden until Play starts a download, with every id that map-download.js looks up there', () => {
+	const inside = idsInside(page, 'play-panel');
+	for (const id of ['download-play-progress', 'download-play-bar', 'download-play-text', 'download-play-stop']) assert.ok(inside.includes(id), `#${id} is in the panel`);
+	assert.match(page, /id="download-play-progress"[^>]*\shidden/);
+	assert.match(page, /<button\b(?=[^>]*\bid="download-play-stop")(?=[^>]*\shidden)(?=[^>]*type="button")[^>]*>\s*Stop\s*<\/button>/);
+	assert.ok(idsInside(page, 'download-play-progress').includes('download-play-text'));
+	// (the launcher's own Play button is the one Play-first takes over: it keeps its id, and the Stop is not before it)
+	assert.ok(page.indexOf('id="play"') < page.indexOf('id="download-play-stop"'));
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'map-download.js'), 'utf8');
+	for (const id of ['summary-data', 'summary-data-value', 'summary-browser', 'play', 'play-note', 'launcher']) assert.ok(module.includes(`'${id}'`) || module.includes(`$('${id}')`), `${id} is used by the adapter`);
+	for (const id of ['summary-data', 'summary-data-value', 'summary-browser', 'play', 'play-note', 'launcher']) assert.ok(idsOf(page).has(id), `#${id} is in the page`);
+});
+
 test('boot.js starts the map download beside the data guard, with the launcher\'s own refreshData and storage lock, and a failure there leaves the launcher as it is', () => {
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
 	assert.match(boot, /import \{ domUi, mapDownload \} from '\.\/map-download\.js';/);
