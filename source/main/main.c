@@ -408,6 +408,7 @@ symbols in this file:
 #include "custom_edition_cache.h" /* port: custom_edition_level_name */
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
 #include "mcc_main.h" /* port: port/linux/game/mcc_main.h */
+#include "map_page_download.h" /* port: port/linux/game/map_page_download.c */
 #include "custom_edition_maps.h" /* port: main_script_map_name, a Custom Edition campaign's maps */
 #include "view_fov.h" /* port: display.fov, before the projection and culling */
 #include "draw_distance.h" /* port: port/linux/game/draw_distance.c */
@@ -1603,6 +1604,55 @@ static void main_new_map(
 static void main_change_map_name(
 	void)
 {
+	/* port: a level whose map this machine has not (the web build's player has
+	only the maps they downloaded): the page is asked for it and the change
+	waits, with the menu held (the page's panel has Cancel), until the map is
+	whole; a map that is not coming (the download failed, was declined or
+	cancelled) is told at the main menu, which is where the game goes back to.
+	All of it before the menu fades out for the level (and so only until the fade
+	has begun, not in every frame of it). The precache of a map that is not there
+	ends in the damaged disc error and a loop that never returns (a black
+	screen). */
+	static boolean menu_held;
+
+	if (!main_globals.map_change_load_timer)
+	{
+		short start = map_page_download_level_start(main_globals.soloplayer_map_name);
+
+		if (start == _map_page_download_level_start_wait)
+		{
+			if (main_globals.main_menu_scenario_loaded)
+			{
+				if (!menu_held)
+				{
+					menu_held = TRUE;
+					ui_widgets_inhibit_processing(TRUE);
+				}
+			}
+			else
+			{
+				/* a level that is played ended and the campaign's next one is begun from it (ui_set_next_level),
+				with no menu up to wait at: the game goes to the menu, and the level is begun again there (as one
+				named at start-up is, main_load_last_solo_map), with the saved game that it was to take or not */
+				map_page_download_keep_startup_level(main_globals.soloplayer_map_name, main_globals.allow_persistent_storage);
+				main_globals.defer_map_change = FALSE;
+				main_goto_main_menu();
+			}
+			return;
+		}
+		if (menu_held)
+		{
+			menu_held = FALSE;
+			ui_widgets_inhibit_processing(FALSE);
+		}
+		if (start == _map_page_download_level_start_back)
+		{
+			main_globals.defer_map_change = FALSE;
+			main_goto_main_menu();
+			return;
+		}
+	}
+
 	if (main_globals.main_menu_scenario_loaded == TRUE)
 	{
 		if (!main_globals.map_change_load_timer)
@@ -1654,6 +1704,8 @@ static void main_change_map_name(
 			game_precache_new_map(options.map_name, TRUE);
 			game_unload();
 			main_new_map(&options);
+			/* port: the map of the next level is fetched while this one is played (the web build) */
+			map_page_download_prefetch_next(options.map_name);
 
 			for (local_player_index = 0;
 				local_player_index < player_spawn_count;
@@ -1963,6 +2015,7 @@ void main_load_last_solo_map(
 {
 	char map_name[256];
 	boolean valid_map_name = FALSE;
+	boolean allow_persistent_storage; /* port: see below */
 
 	if (main_globals.load_last_solo_level && !bink_playback_active())
 	{
@@ -1986,6 +2039,14 @@ void main_load_last_solo_map(
 			main_set_map_name(scenario_paths[0]);
 		main_globals.defer_map_change = FALSE;
 		main_globals.load_last_solo_level = FALSE;
+		/* port: a level whose map is coming (named at start-up in main_setup_connection, or the campaign's next
+		level in main_change_map_name) is begun again now that the menu is up, and main_change_map_name waits for
+		the map; main_set_map_name allows a saved game, which the level may not have taken before */
+		if (map_page_download_take_startup_level(map_name, sizeof(map_name), &allow_persistent_storage))
+		{
+			main_set_map_name(map_name);
+			main_globals.allow_persistent_storage = allow_persistent_storage;
+		}
 	}
 
 	return;
@@ -2998,6 +3059,25 @@ static void main_setup_connection(
 	if (main_globals.playback_last_recording)
 		main_globals.want_to_be_at_main_menu = FALSE;
 
+	/* port: a map named at start-up that this machine has not: the menu, with
+	its message (main_change_map_name), not the damaged disc error; or, when the
+	page is downloading it, the menu, and the level is begun again when the menu is
+	up (main_load_last_solo_map), because the menu's own load of the last level
+	replaces its name */
+	if (!main_globals.want_to_be_at_main_menu && !main_globals.playback_last_recording)
+	{
+		switch (map_page_download_level_start(main_globals.soloplayer_map_name))
+		{
+		case _map_page_download_level_start_wait:
+			map_page_download_keep_startup_level(main_globals.soloplayer_map_name, main_globals.allow_persistent_storage);
+			main_globals.want_to_be_at_main_menu = TRUE;
+			break;
+		case _map_page_download_level_start_back:
+			main_globals.want_to_be_at_main_menu = TRUE;
+			break;
+		}
+	}
+
 	if (main_globals.want_to_be_at_main_menu)
 	{
 		main_menu_load();
@@ -3024,6 +3104,8 @@ static void main_setup_connection(
 		game_precache_new_map(options.map_name, TRUE);
 		game_dispose_from_old_map();
 		main_new_map(&options);
+		/* port: the map of the next level is fetched while this one is played (the web build) */
+		map_page_download_prefetch_next(options.map_name);
 	}
 
 	return;
