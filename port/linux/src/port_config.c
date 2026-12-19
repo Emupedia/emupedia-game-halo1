@@ -961,6 +961,11 @@ static const struct config_setting config_settings[] =
 		"online download or Host to download from the game's players. The\n"
 		"players also supply missing resource maps if the host shares them.\n"
 		"Off leaves a Custom Edition game if you lack its map." },
+	{ "network.map_prefetch", _config_boolean, "true", "HALO_NET_MAP_PREFETCH", _environment_value, _platform_web,
+		"The web build: while you play a campaign level, download the map of\n"
+		"the next one in the background, when this browser does not have it.\n"
+		"false: it is downloaded when you choose that level, and the menu\n"
+		"waits for it." },
 	{ "network.map_share_compress", _config_boolean, "true", "HALO_NET_MAP_SHARE_COMPRESS", _environment_value,
 		_platform_all,
 		"Compress shared CE and MCC map transfers with zlib when both peers\n"
