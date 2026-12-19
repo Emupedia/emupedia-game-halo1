@@ -228,6 +228,74 @@ async function main() {
 			playing.on = true;
 		};
 
+		const storageOf = (script) => chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); ${script} })()`);
+		// (what the case put in that origin's storage; the game's files are held open until its page is left, so the removal waits for that)
+		const waitForDownload = async () => {
+			for (const stop = Date.now() + 180000;;) {
+				const said = await chrome.evaluate(`document.getElementById('download-text').textContent`);
+				if (/press Play/i.test(said)) return;
+				assert(!said || /^Downloading|^The maps are still coming/.test(said), `the download ended with: ${said}`);
+				assert(Date.now() < stop, `the download did not end: ${said}`);
+				await sleep(100);
+			}
+		};
+		const reset = () => storageOf(`for (const name of ['maps', 'save', 'init.txt']) { for (let i = 0; i < 40; i++) { try { await root.removeEntry(name, { recursive: true }); break; } catch (error) { if (error.name === 'NotFoundError') break; await new Promise((resolve) => setTimeout(resolve, 250)); } } } localStorage.removeItem('opence-page-wrote-init');`);
+		// what maps/ holds: each file's name and length
+		const listing = () => storageOf(`const maps = await root.getDirectoryHandle('maps'); const found = {}; for await (const [name, handle] of maps.entries()) found[name] = handle.kind === 'file' ? (await handle.getFile()).size : -1; return found;`);
+
+		// A hosted test game on Blood Gulch, on the second origin of the server, when that origin's storage holds ui.map alone (which came the way a player gets it, by the launcher's button) and the
+		// manifest names `manifestMaps`.  `partial` is the length of the start of Blood Gulch to leave in maps/ as a partial file.  Answers what the case checks, and end(), which takes away what it put in the storage.
+		const hostedWithUiMapOnly = async (manifestMaps, { partial = 0, broken = [] } = {}) => {
+			const origin = `http://127.0.0.1:${PORT}/`;
+			const hosted = `${QUERY || '?'}${QUERY ? '&' : ''}set=HALO_NETWORK_TEST=host:bloodgulch`;
+			for (const name of ['ui.map', 'bloodgulch.map']) assert(fs.existsSync(path.join(dataFolder, name)), `${dataFolder} has no ${name}: put the Xbox maps there first`);
+			const logged = chrome.logs.length;
+			// (the case of an engine without the mailbox puts OpenCE's own engine into the served site and leaves it there: this branch's engine, which asks the page for a map, is what these cases are about)
+			for (const name of ['halo.js', 'halo.wasm', 'halo.data']) fs.copyFileSync(path.join(siteFolder, name), path.join(served, name));
+			await chrome.send('Network.clearBrowserCache');
+			const manifest = splitMaps({ from: dataFolder, names: manifestMaps, folder: path.join(served, 'data'), base: 'data/', partSize: 8 * 1024 * 1024, splitOver: 15e6 });
+			for (const name of broken) manifest.maps[name].base = 'nothing-here/';
+			fs.writeFileSync(path.join(served, 'maps.json'), formatManifest(manifest));
+			const end = async () => {
+				await load(`${origin}version.json`).catch(() => {});
+				await reset().catch(() => {});
+			};
+			try {
+				await load(`${origin}version.json`);
+				await reset();
+				await firstVisit(origin, hosted);
+				await chrome.waitFor(`!document.getElementById('download-block').hidden`, 30000, 'the block of the map download');
+				// (no map is named in the address: the button is for ui.map)
+				await click('#download-needed-start');
+				await waitForDownload();
+				await chrome.waitFor(`/ready\\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 30000, 'the launcher to say ready on ui.map');
+				same(Object.keys(await listing()).sort(), ['.complete', 'ui.map'], 'the files in maps/ before the game');
+				if (partial) {
+					await chrome.evaluate(`(async () => { const bytes = new Uint8Array(await (await fetch(${JSON.stringify(`${data.url}bloodgulch.map`)})).arrayBuffer()).subarray(0, ${partial}); const maps = await (await navigator.storage.getDirectory()).getDirectoryHandle('maps'); const writable = await (await maps.getFileHandle('bloodgulch.map.partial', { create: true })).createWritable(); await writable.write(bytes); await writable.close(); })()`);
+				}
+				await chrome.evaluate(`(() => { const strip = document.getElementById('map-progress'); window.__strip = []; new MutationObserver(() => window.__strip.push([strip.hidden, strip.textContent])).observe(strip, { childList: true, characterData: true, subtree: true, attributes: true }); })()`);
+				await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
+				await click('#play');
+				await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 120000, 'the shell to be built when the game starts');
+			} catch (error) {
+				await end();
+				throw error;
+			}
+			// (the test's log line for each player says that the level is being played)
+			const said = () => chrome.logs.slice(logged).filter((line) => /map download|couldn't find map|map missing|network test: (host|tick)|leaving|damaged|precaching of map/i.test(line)).slice(-8).join(' | ').slice(0, 900);
+			const started = () => chrome.logs.slice(logged).some((line) => /network test: tick \d+ player/.test(line));
+			return {
+				end, logged, started, said,
+				stored: listing,
+				digest: (name) => storageOf(`const file = await (await (await root.getDirectoryHandle('maps')).getFileHandle(${JSON.stringify(name)})).getFile(); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((byte) => byte.toString(16).padStart(2, '0')).join('');`),
+				errors: () => chrome.logs.slice(Math.max(logged, shownPage)).filter((line) => /^exception:/.test(line)),
+				levelStarts: async () => {
+					for (let i = 0; i < 480 && !started(); i++) await sleep(500);
+					assert(started(), `the test game did not start on the downloaded map in 240 s (no line of the network test for a player); the page logged: ${said()}`);
+				},
+			};
+		};
+
 		const cases = [
 			['isolates and finds every id', async () => {
 				await firstVisit(site.url, QUERY);
@@ -663,18 +731,6 @@ async function main() {
 				const query = `?map=bloodgulch${FPS > 0 ? `&set=HALO_NO_VSYNC=1&set=HALO_MAX_FPS=${FPS}` : ''}`;
 				for (const name of ['ui.map', 'bloodgulch.map']) assert(fs.existsSync(path.join(dataFolder, name)), `${dataFolder} has no ${name}: put the Xbox maps there first`);
 				const logged = chrome.logs.length;                                   // (the exceptions of the cases before this one are theirs)
-				const storageOf = (script) => chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); ${script} })()`);
-				// (what the case put in that origin's storage; the game's files are held open until its page is left, so the removal waits for that)
-				const waitForDownload = async () => {
-					for (const stop = Date.now() + 180000;;) {
-						const said = await chrome.evaluate(`document.getElementById('download-text').textContent`);
-						if (/press Play/i.test(said)) return;
-						assert(!said || /^Downloading|^The maps are still coming/.test(said), `the download ended with: ${said}`);
-						assert(Date.now() < stop, `the download did not end: ${said}`);
-						await sleep(100);
-					}
-				};
-				const reset = () => storageOf(`for (const name of ['maps', 'save', 'init.txt']) { for (let i = 0; i < 40; i++) { try { await root.removeEntry(name, { recursive: true }); break; } catch (error) { if (error.name === 'NotFoundError') break; await new Promise((resolve) => setTimeout(resolve, 250)); } } } localStorage.removeItem('opence-page-wrote-init');`);
 				try {
 					// the two maps (Blood Gulch in parts of 8 MiB, ui.map whole), under the served site: the requests go to the page's own origin and through sw.js, as they will on a site that serves the maps
 					const manifest = splitMaps({ from: dataFolder, names: ['ui.map', 'bloodgulch.map'], folder: path.join(served, 'data'), base: 'data/', partSize: 8 * 1024 * 1024, splitOver: 15e6 });
@@ -744,6 +800,76 @@ async function main() {
 					// (the page of that origin is left, and what the case put in its storage is taken away)
 					await load(`${origin}version.json`).catch(() => {});
 					await reset().catch(() => {});
+				}
+			}],
+			['downloads the map that a hosted game names, while the game runs', async () => {
+				// (the test game starts on Carousel, the game's first map, and changes to Blood Gulch: the engine asks the page for both)
+				const run = await hostedWithUiMapOnly(['ui.map', 'carousel.map', 'bloodgulch.map']);
+				try {
+					// the engine asked the page for the map that its test game is on, and the page showed it coming
+					await chrome.waitFor(`window.__strip.some(([hidden, text]) => !hidden && /^Downloading bloodgulch\\.map/.test(text))`, 120000, 'the strip to show the map that the game asked for').catch(async (error) => {
+						const shown = await chrome.evaluate(`[...new Set(window.__strip.map(([, text]) => text))].slice(0, 8)`).catch(() => null);
+						throw new Error(`${error.message}; the page logged: ${run.said()}; the strip showed: ${JSON.stringify(shown)}`);
+					});
+					await run.levelStarts();
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the strip after the download');
+					const stored = await run.stored();
+					same(Object.keys(stored).filter((name) => name !== 'carousel.map').sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ but the first map (no partial file is left)');
+					same(stored['bloodgulch.map'], fs.statSync(path.join(dataFolder, 'bloodgulch.map')).size, 'the length of bloodgulch.map');
+					same(await run.digest('bloodgulch.map'), crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, 'bloodgulch.map'))).digest('hex'), 'the SHA-256 of bloodgulch.map');
+					const sign = JSON.parse(await storageOf(`return await (await (await (await root.getDirectoryHandle('maps')).getFileHandle('.complete')).getFile()).text();`));
+					same(sign.files.filter((name) => name !== 'carousel.map').sort(), ['bloodgulch.map', 'ui.map'], 'the sign');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['finishes the partial file of an earlier try for a map that a hosted game names', async () => {
+				// (what a tab closed in the middle leaves: the first 8 MiB, which is two chunks and the first part)
+				const run = await hostedWithUiMapOnly(['ui.map', 'carousel.map', 'bloodgulch.map'], { partial: 8 * 1024 * 1024 });
+				try {
+					await run.levelStarts();
+					const stored = await run.stored();
+					same(Object.keys(stored).filter((name) => name !== 'carousel.map').sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ but the first map (the partial file is finished and gone)');
+					// (a download from the start would have its first progress line at one chunk, 4 MB: the first line here is at the partial file's length or after it)
+					const first = await chrome.evaluate(`(() => { const found = window.__strip.map(([, text]) => /^Downloading bloodgulch\\.map.*?: (\\d+) of/.exec(text)).find(Boolean); return found ? Number(found[1]) : null; })()`);
+					assert(first !== null && first >= 8, `the first progress line of the map, in MB: ${first} (the partial file of 8 MiB was not continued); the strip showed: ${JSON.stringify(await chrome.evaluate(`[...new Set(window.__strip.map(([, text]) => text))].slice(0, 12)`))}`);
+					same(await run.digest('bloodgulch.map'), crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, 'bloodgulch.map'))).digest('hex'), 'the SHA-256 of bloodgulch.map, finished from the partial file');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['leaves a hosted game on a map that the manifest does not have with the game\'s own message', async () => {
+				const run = await hostedWithUiMapOnly(['ui.map']);
+				try {
+					await sleep(15000);
+					same(await chrome.evaluate(`window.__strip.filter(([hidden]) => !hidden).length`), 0, 'the strip was shown for a map that the page does not download');
+					same(Object.keys(await run.stored()).sort(), ['.complete', 'ui.map'], 'the files in maps/');
+					assert(!run.started(), 'the test game started without its map');
+					// (the page declined the map: the game leaves with the message of a game that has no page, and does not go on to the precache, which ends in the damaged disc error and a loop that never returns)
+					const said = chrome.logs.slice(run.logged);
+					assert(said.some((line) => /map download: leaving the game, no map .*\(not downloaded\)/.test(line)), `the game did not say that it left: ${said.filter((line) => /map|network/i.test(line)).slice(-6).join(' | ').slice(0, 600)}`);
+					assert(!said.some((line) => /damaged|media/i.test(line)), 'the game went to the damaged disc error');
+					say(`the page logged of the game: ${said.filter((line) => /map download|map missing|network test/i.test(line)).slice(-3).join(' | ').slice(0, 300)}`);
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['tells the player why a map that the game asked for could not be downloaded, and leaves the game', async () => {
+				const run = await hostedWithUiMapOnly(['ui.map', 'carousel.map', 'bloodgulch.map'], { broken: ['carousel.map', 'bloodgulch.map'] });
+				try {
+					await sleep(20000);
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the strip after the failure');
+					assert(!run.started(), 'the test game started without its map');
+					const said = chrome.logs.slice(run.logged);
+					assert(said.some((line) => /map download: leaving the game, no map .*404/.test(line)), `the game did not say why it left: ${said.filter((line) => /map|network/i.test(line)).slice(-6).join(' | ').slice(0, 600)}`);
+					assert(!said.some((line) => /damaged|media/i.test(line)), 'the game went to the damaged disc error');
+					same(Object.keys(await run.stored()).filter((name) => name.endsWith('.map') && name !== 'ui.map'), [], 'a map that was not downloaded is not in maps/');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
 				}
 			}],
 		];

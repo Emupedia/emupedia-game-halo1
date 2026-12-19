@@ -61,17 +61,21 @@ export function progressText({ file, done, total, index, count }) {
 	return `Downloading ${file}${count > 1 ? ` (${index} of ${count})` : ''}: ${Math.round(done / 1e6)} of ${formatSize(total)}`;
 }
 
-/** A sentence for a failed download (a DownloadError of map-download-core.js, or 'busy' for a tab that holds the storage): what happened, and what to do. */
-export function messageFor(error) {
+/**
+ * A sentence for a failed download (a DownloadError of map-download-core.js, or 'busy' for a tab that holds the storage): what happened, and what to do.  `inGame` is for a download that the
+ * game asked for (map-download-game.js): the player reads it at the game's main menu, where there is no Download button, and tries again by picking the map again.
+ */
+export function messageFor(error, inGame = false) {
 	const said = String(error?.message ?? '').replace(/[.\s]+$/, '');
+	const again = inGame ? 'pick the map again' : 'press Download again';
 	switch (error?.kind) {
-		case 'network': return `${said}. Check the connection and press Download again: it continues where it stopped.`;
+		case 'network': return `${said}. Check the connection and ${again}: it continues where it stopped.`;
 		case 'bytes': return `${said}. The server sent bytes that this page does not expect, so they were not kept. Try again later.`;
-		case 'room': return `${said}. Free some space (the saved data of sites you do not use, or maps you do not play) and press Download again.`;
+		case 'room': return `${said}. Free some space (the saved data of sites you do not use, or maps you do not play) and ${again}.`;
 		case 'header': return `${said}. The file was removed. The server may hold a map of another build of the game.`;
-		case 'storage': return `${said}. Close other tabs of this page and press Download again.`;
-		case 'stopped': return 'Stopped. Press Download to continue where it stopped.';
-		case 'busy': return 'Another tab of this page has the game or a copy of the maps open. Close it, then press Download again.';
+		case 'storage': return `${said}. Close other tabs of this page and ${again}.`;
+		case 'stopped': return inGame ? 'Stopped. Pick the map again to continue where it stopped.' : 'Stopped. Press Download to continue where it stopped.';
+		case 'busy': return inGame ? 'Another tab of this page is downloading maps. Wait for it to end, or close it, then pick the map again.' : 'Another tab of this page has the game or a copy of the maps open. Close it, then press Download again.';
 		default: return `The download failed: ${said}`;
 	}
 }
