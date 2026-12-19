@@ -119,7 +119,7 @@ WEB_EXCLUDE = {
 
 # the web runtime's units that, like posix_*.c, are the C library's side of
 # the platform layer, with its own ABI
-WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c"}
+WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c", "web_map_download.c"}
 
 
 def find_emcc(sln: Any) -> Optional[str]:
@@ -263,6 +263,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
 
     library_js = PORT_DIR / "src" / "web_library.js"
     mcc_library_js = PORT_DIR / "src" / "web_mcc_library.js"
+    map_download_library_js = PORT_DIR / "src" / "web_map_download_library.js"
     pre_js = PORT_DIR / "src" / "web_pre.js"
     halo_js = site_dir / "halo.js"
     halo_wasm = site_dir / "halo.wasm"
@@ -313,6 +314,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         "--profiling-funcs",
         f"--js-library {library_js}",
         f"--js-library {mcc_library_js}",
+        f"--js-library {map_download_library_js}",
         f"--pre-js {pre_js}",
     ]
     n.rule(
@@ -326,7 +328,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         rspfile_content=" ".join(f'"{obj.as_posix()}"' for obj in objects),
     )
     n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule="web_link", inputs=objects,
-            implicit=[timer, library_js, mcc_library_js, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
+            implicit=[timer, library_js, mcc_library_js, map_download_library_js, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
 
     # ---------- the site: the page, its service worker and the importer
 

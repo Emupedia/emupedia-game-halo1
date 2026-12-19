@@ -108,3 +108,26 @@ test('every rule of the page\'s style for the map download is under #launcher, s
 	assert.ok(rules.length >= 5, rules.join(' | '));
 	for (const selector of rules) for (const part of selector.split(',')) assert.match(part.trim(), /^#launcher\b/, part);
 });
+
+test('the game has a strip for the progress of a map that it asked for: a status inside #game that is hidden until map-download-game.js has a line, and carried into the shell\'s frame', () => {
+	assert.ok(idsInside(page, 'game').includes('map-progress'));
+	const tag = /<div\b[^>]*\bid="map-progress"[^>]*>/.exec(page)?.[0];
+	assert.ok(tag, '#map-progress');
+	assert.match(tag, /role="status"/);
+	assert.match(tag, /\shidden(?:\s|>|=)/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.match(css, /#map-progress\s*\{[^}]*pointer-events:\s*none/);
+	const config = fs.readFileSync(path.join(repository, 'wasm', 'web', 'shell-config.js'), 'utf8');
+	assert.match(config, /const LAYERS = \[[^\]]*'map-progress'/);
+});
+
+test('boot.js gives the game\'s module the handler for the maps that the game asks for, with a lock of its own, and a failure there leaves the game as it is', () => {
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ gameMapDownload \} from '\.\/map-download-game\.js';/);
+	assert.match(boot, /\.haloMapDownload = \(name, report\) => /);
+	assert.match(boot, /HaloMapStorage\.lock\('opence-map-download'\)/);
+	assert.match(boot, /getElementById\('map-progress'\)/);
+	assert.match(boot, /the maps that the game asks for could not be downloaded/);
+	// (it is the module that HaloNet.attach is given, where the page keeps it for its other uses)
+	assert.match(boot, /game = module;[\s\S]*haloMapDownload/);
+});

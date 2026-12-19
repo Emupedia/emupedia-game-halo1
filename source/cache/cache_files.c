@@ -141,6 +141,7 @@ symbols in this file:
 #include "cache_file_formats.h" /* port: CUSTOM_EDITION_TAG_CACHE_BYTES */
 #include "map_share.h" /* port: port/linux/game/map_share.c */
 #include "mcc_share.h" /* port: port/linux/game/mcc_share.c */
+#include "map_page_download.h" /* port: port/linux/game/map_page_download.c */
 #ifdef HALO_ANDROID
 /* port: geometry the map holds and does not write, drawn on Android from
 GL buffers of its own (port/linux/src/d3d8_gl.c) */
@@ -1115,6 +1116,23 @@ unsigned long cache_files_map_version(
 	return custom_edition_level_name(map_name) ? custom_edition_map_version(map_name) : 0;
 }
 
+/* port: whether the file of a game's own map (maps\<name>.map) can be opened,
+which cache_files_map_present and the web page's download of a map this
+machine lacks (port/linux/game/map_page_download.c) both ask */
+boolean cache_files_map_file_present(
+	char const *map_name)
+{
+	char path[256];
+	HANDLE file;
+
+	snprintf(path, sizeof(path), "%s%s.map", cache_files_map_directory(), tag_name_strip_path(map_name));
+	file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return FALSE;
+	CloseHandle(file);
+	return TRUE;
+}
+
 /* port: whether this machine has the map a network game is on (a client
 joining it: network_client_manager.c); when not, tells the player which map
 is missing and where to copy it, in the error the main menu shows next,
@@ -1126,7 +1144,9 @@ the host's version (`version`, cache_files_map_version's on the host); any
 other map in the game's own. One this machine lacks (or whose resource maps
 it lacks) is asked of the host instead, if it may be (map sharing:
 port/linux/game/map_share.c): it is taken as present, and downloaded before
-it is precached. */
+it is precached. A game's own map that this machine lacks is, in the web
+build, asked of the page instead, which may be able to download it
+(port/linux/game/map_page_download.c): taken as present while it is. */
 boolean cache_files_map_present(
 	char const *map_name,
 	unsigned long version)
@@ -1158,17 +1178,18 @@ boolean cache_files_map_present(
 	}
 	else
 	{
-		char path[256];
-		HANDLE file;
-
 		if (cache_files_precache_map_loaded(map_name))
 			return TRUE;
-		snprintf(path, sizeof(path), "%s%s.map", cache_files_map_directory(), name);
-		file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
-		if (file != INVALID_HANDLE_VALUE)
-		{
-			CloseHandle(file);
+		if (cache_files_map_file_present(map_name))
 			return TRUE;
+		/* port: the web page may be able to download it, which is waited for;
+		when it cannot, the player has been told and the game is being left */
+		switch (map_page_download_poll(map_name))
+		{
+			case _map_page_download_waiting:
+				return TRUE;
+			case _map_page_download_left:
+				return FALSE;
 		}
 		/* (a host of another version of this port, which names a Custom
 		Edition map as the game's own maps are named) */
@@ -1221,6 +1242,11 @@ boolean cache_files_give_time_to_precache(
 	   never to the damaged-disc dialog */
 	if (custom_edition_level_name(map_name))
 		return custom_edition_cache_playable(map_name);
+	/* port: a game's own map that the web page is downloading is not there
+	yet either, and one that it cannot download has left the game, so it is
+	not precached (that ends in the damaged disc error) (port/linux/game/map_page_download.c) */
+	if (!cache_files_precache_map_loaded(map_name) && map_page_download_poll(map_name) != _map_page_download_no)
+		return FALSE;
 	if (cache_files_precache_map_loaded(map_name))
 	{
 		result = TRUE;

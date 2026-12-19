@@ -87,3 +87,18 @@ test('the order of the list does not depend on the order of the manifest', () =>
 	const reversed = parseManifest({ ...real, maps: Object.fromEntries(Object.entries(real.maps).reverse()) });
 	assert.deepEqual(listRows(reversed, have()).map((row) => row.file), listRows(manifest, have()).map((row) => row.file));
 });
+
+test('the sentences for a download that the game asked for say what to do from the game, where there is no Download button', () => {
+	const said = (kind, message) => messageFor({ kind, message }, true);
+	assert.match(said('network', 'a10.map.001: the server answered 404'), /a10\.map\.001: the server answered 404.*Check the connection and pick the map again/);
+	assert.match(said('room', 'The maps need 150 MB more and the browser has 30 MB free.'), /150 MB more.*30 MB free\. Free some space.*pick the map again/);
+	assert.match(said('storage', 'x.map: its file cannot be opened'), /Close other tabs.*pick the map again/);
+	assert.match(said('busy', 'x'), /^Another tab of this page is downloading maps\. Wait for it to end, or close it, then pick the map again\.$/);
+	assert.match(said('stopped', 'x.map: stopped after 1024 bytes'), /^Stopped\. Pick the map again/);
+	assert.match(said('bytes', 'x.map: chunk 3 is not the one the manifest has (3 tries)'), /chunk 3.*not kept/);
+	assert.match(said('header', 'x does not begin as a map that the game loads'), /removed/);
+	assert.match(said('whatever', 'it broke'), /^The download failed: it broke/);
+	for (const kind of ['network', 'bytes', 'room', 'header', 'storage', 'stopped', 'busy', 'whatever']) assert.doesNotMatch(said(kind, 'x'), /press Download|Download again|Download to/i, kind);
+	// (the launcher's own sentences are as they were)
+	assert.match(messageFor({ kind: 'network', message: 'x' }), /press Download again/);
+});

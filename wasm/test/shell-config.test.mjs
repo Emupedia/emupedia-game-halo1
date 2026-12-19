@@ -63,12 +63,12 @@ test('webFrames reads word 0 of the game\'s memory and answers 0 without a game 
 	assert.equal(webFrames(() => ({ HEAPU32: memory, _web_state: () => 4000 }))(), 0);
 });
 
-test('moveLayers puts the touch controls, the loading spinner and the invite into the frame, in that order, and says which it moved', () => {
-	const elements = { touch: { id: 'touch' }, starting: { id: 'starting' }, invite: { id: 'invite' }, other: { id: 'other' } };
+test('moveLayers puts the touch controls, the loading spinner, the invite and the strip for a map that is coming into the frame, in that order, and says which it moved', () => {
+	const elements = { touch: { id: 'touch' }, starting: { id: 'starting' }, invite: { id: 'invite' }, 'map-progress': { id: 'map-progress' }, other: { id: 'other' } };
 	const frame = { children: [], append(element) { this.children.push(element); } };
 	const doc = { getElementById: (id) => elements[id] ?? null };
-	assert.deepEqual(moveLayers(frame, doc), ['touch', 'starting', 'invite']);
-	assert.deepEqual(frame.children.map((element) => element.id), ['touch', 'starting', 'invite']);
+	assert.deepEqual(moveLayers(frame, doc), ['touch', 'starting', 'invite', 'map-progress']);
+	assert.deepEqual(frame.children.map((element) => element.id), ['touch', 'starting', 'invite', 'map-progress']);
 });
 
 test('moveLayers tolerates a layer that the page does not have', () => {

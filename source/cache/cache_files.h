@@ -81,6 +81,9 @@ unsigned long cache_files_map_version(
 boolean cache_files_map_present(
 	char const *map_name,
 	unsigned long version);
+/* port: whether maps\<name>.map can be opened (cache_files.c) */
+boolean cache_files_map_file_present(
+	char const *map_name);
 
 unsigned long cache_files_get_checksum(
 	void);
