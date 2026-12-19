@@ -8,7 +8,7 @@
 // mapDownload(env) is written against `env.ui`, a small adapter, so that all of it is tested without a page (wasm/test/map-download.test.mjs); domUi(document) is the real one.
 
 import { haveMaps } from './map-download-core.js';
-import { chosenText, filesToFetch, listRows, messageFor, needsText, progressLine, statusText } from './map-download-view.js';
+import { chosenText, deleteFailedText, deleteQuestion, deletedText, filesToFetch, listRows, messageFor, needsText, progressLine, statusText } from './map-download-view.js';
 import { parseManifest } from './map-manifest.js';
 
 const everyOf = (fn, ms) => {
@@ -110,6 +110,50 @@ export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoo
 		}
 	};
 
+	// Delete, for a map that is there: asked first, under the lock that a download and an import hold, and done by the worker, which can write the sign that names the maps (a page cannot): the file and
+	// the sign's name for it go.  A game or a tab that has the file open makes it fail, and the file stays.  Then the launcher is asked to look at the storage again, as after a download.
+	const remove = async (file) => {
+		if (busy || !manifest.maps.has(file) || !ui.confirm(deleteQuestion(manifest, file))) return;
+		busy = true;
+		ui.setBusy(true);
+		let release = null, removed = false;
+		try {
+			try {
+				release = await lock();
+			} catch (error) {
+				throw Object.assign(new Error(error?.message ?? 'the storage cannot be locked'), { kind: /busy/i.test(error?.message ?? '') ? 'busy' : 'error' });
+			}
+			await new Promise((resolve, reject) => {
+				worker = startWorker();
+				worker.onmessage = ({ data }) => {
+					if (data.type === 'deleted') resolve(data);
+					else if (data.type === 'error') reject(Object.assign(new Error(data.message), { kind: data.kind }));
+				};
+				worker.onerror = (event) => reject(new Error(event?.message || 'the worker failed'));
+				worker.postMessage({ type: 'delete', manifest: raw, manifestUrl, name: file });
+			});
+			removed = true;
+			ui.setProgress(deletedText(manifest, file), null);
+		} catch (error) {
+			ui.setProgress(deleteFailedText(error, file), null);
+		} finally {
+			worker?.terminate();
+			worker = null;
+			await release?.();
+			await look();
+			busy = false;
+			ui.setBusy(false);
+			if (removed) {
+				try {
+					await refresh();
+				} catch (error) {
+					log(`the launcher could not look at the maps again: ${error?.message ?? error}`);
+				}
+			}
+			paint();
+		}
+	};
+
 	await look();
 	ui.reveal();
 	ui.onChoose(paint);
@@ -135,6 +179,7 @@ export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoo
 		}, stopGraceMs);
 	};
 	ui.onStop(stop);
+	ui.onDelete(remove);
 	paint();
 	return { stop };
 }
@@ -165,6 +210,7 @@ export function domUi(document) {
 	$('download-start').addEventListener('click', () => handlers.download?.());
 	$('download-needed-start').addEventListener('click', () => handlers.needed?.());
 	$('download-stop').addEventListener('click', () => handlers.stop?.());
+	const ask = (text) => document.defaultView.confirm(text);
 
 	return {
 		reveal() { $('download-block').hidden = false; },
@@ -192,6 +238,12 @@ export function domUi(document) {
 				}
 				label.append(span('map-name', row.label), span('map-size', row.size), span('map-state', row.state === 'ready' ? 'Ready' : ''));
 				item.append(label);
+				if (row.state === 'ready') {
+					const button = Object.assign(document.createElement('button'), { type: 'button', className: 'danger delete', textContent: 'Delete' });
+					button.setAttribute('aria-label', `Delete ${row.file}`);
+					button.addEventListener('click', () => handlers.remove?.(row.file));
+					item.append(button);
+				}
 				list.append(item);
 			}
 		},
@@ -200,6 +252,8 @@ export function domUi(document) {
 		onDownload(fn) { handlers.download = fn; },
 		onNeeded(fn) { handlers.needed = fn; },
 		onStop(fn) { handlers.stop = fn; },
+		onDelete(fn) { handlers.remove = fn; },
+		confirm: ask,
 		setChosen(text, enabled) {
 			$('download-start').textContent = text;
 			$('download-start').disabled = !enabled;
@@ -215,7 +269,7 @@ export function domUi(document) {
 			$('download-stop').hidden = !on;
 			if (on) document.addEventListener('click', playWaits, true);
 			else document.removeEventListener('click', playWaits, true);
-			for (const box of $('download-list').querySelectorAll('input')) box.disabled = on;
+			for (const control of $('download-list').querySelectorAll('input, button')) control.disabled = on;
 			if (on) {
 				held = [...BUSY_CONTROLS.map($), ...BUSY_LABELS.map($)].filter((element) => element && !element.disabled && !element.classList.contains('disabled'));
 				for (const element of held) {
