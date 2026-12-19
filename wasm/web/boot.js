@@ -23,6 +23,7 @@ import { autoPause } from './auto-pause.js';
 import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
 import { domPanel, gameMapDownload } from './map-download-game.js';
+import { menuSpy } from './menu-spy.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -72,6 +73,13 @@ try {
 	}
 } catch (error) {
 	console.error('the game data could not be watched:', error);
+}
+
+// the launcher's menu says which screen is on the page as it is scrolled (menu-spy.js); a failure here leaves the menu as it is
+try {
+	menuSpy(document);
+} catch (error) {
+	console.error('the menu could not follow the scroll:', error);
 }
 
 // the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no

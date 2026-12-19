@@ -70,6 +70,17 @@ test('#canvas, #touch, #starting, #invite and #toolbar are inside #game', () => 
 	assert.ok(idsOf(opence).has('game'));
 });
 
+test('boot.js starts the menu that follows the scroll, which has a screen for each of its links, and a failure there leaves the menu as it is', () => {
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ menuSpy \} from '\.\/menu-spy\.js';/);
+	assert.match(boot, /try \{\s*menuSpy\(document\);\s*\} catch/);
+	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
+	const targets = [...menu.matchAll(/<a href="#([\w-]+)"/g)].map((match) => match[1]);
+	assert.ok(targets.length >= 5, targets.join(' '));
+	for (const id of targets) assert.ok(idsOf(page).has(id), `#${id}`);
+	assert.match(menu, /class="menu-current"/);
+});
+
 test('the notice that the project is unofficial is kept: in the launcher\'s About, and in full in the game bar\'s About block (the launcher has no footer of its own)', () => {
 	assert.match(page.replace(/\s+/g, ' '), /not affiliated with Microsoft or Bungie/);
 	assert.doesNotMatch(page, /<footer\b/);
