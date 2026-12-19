@@ -7,7 +7,8 @@
 //   - at HaloNet.attach the game's module is kept, for the frame count that the FPS counter shows, and for the game's own settings and pause (settings-link.js): an engine that has the setting
 //     mailbox (port/web/src/web_settings.h; OpenCE's own build has none) gets their rows in the game bar (rows.js), and a game played alone is paused while the page is hidden (auto-pause.js).
 //
-// It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last.
+// It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last, and
+// the list of the maps that the site offers for download (map-download.js), for a player with no disc image.
 //
 // Whatever goes wrong here leaves OpenCE's page as it is: a shell that cannot be loaded means this module is not run at all (it imports it), and one that cannot be built is logged and
 // the game starts as it does on OpenCE's own page, with its toolbar.
@@ -19,6 +20,7 @@ import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
 import { autoPause } from './auto-pause.js';
 import { dataGuard } from './data-guard.js';
+import { domUi, mapDownload } from './map-download.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -68,6 +70,41 @@ try {
 	}
 } catch (error) {
 	console.error('the game data could not be watched:', error);
+}
+
+// the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no
+// block, and a failure here leaves the launcher as it is.
+try {
+	if (document.getElementById('download-block') && typeof globalThis.refreshData === 'function' && window.HaloMapStorage?.lock) {
+		mapDownload({
+			ui: domUi(document),
+			manifestUrl: new URL('maps.json', document.baseURI).href,
+			query: new URLSearchParams(location.search).get('map'),
+			loadManifest: async () => {
+				const response = await fetch('maps.json', { cache: 'no-cache' });
+				return response.ok ? response.json() : null;
+			},
+			getRoot: () => navigator.storage.getDirectory(),
+			lock: () => window.HaloMapStorage.lock(window.HaloMapStorage.GUARD),
+			persist: async () => {
+				try {
+					await navigator.storage?.persist?.();
+				} catch {
+					// (the browser keeps the maps or does not: the download goes on)
+				}
+			},
+			startWorker: () => new Worker('map-download-worker.js', { type: 'module' }),
+			refresh: () => globalThis.refreshData(),
+			// (the launcher's line about the data changes when Delete data takes the maps or an import brings them: the list reads the maps again)
+			watch: (fn) => {
+				const observer = new MutationObserver(fn);
+				observer.observe(document.getElementById('data-status'), { childList: true, characterData: true, subtree: true });
+				return () => observer.disconnect();
+			},
+		}).catch((error) => console.error('the map download could not be started:', error));
+	}
+} catch (error) {
+	console.error('the map download could not be started:', error);
 }
 
 const p2p = window.HaloP2P;

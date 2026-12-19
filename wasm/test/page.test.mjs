@@ -78,3 +78,33 @@ test('the page\'s own style sizes the canvas to the window, so that the game has
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	assert.match(css, /(?:^|\n)#canvas\s*\{[^}]*\bwidth:\s*100%[^}]*\bheight:\s*100%/);
 });
+
+test('the Game data panel has the map download block and the Ready to play panel the row for what Play lacks, both hidden until map-download.js finds a manifest, with every id that module looks up', () => {
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'map-download.js'), 'utf8');
+	const looked = [...module.matchAll(/\$\('(download-[a-z-]+)'\)/g)].map((match) => match[1]);
+	assert.ok(looked.length >= 10, looked.join(' '));
+	for (const id of looked) assert.ok(idsOf(page).has(id), `#${id}`);
+	assert.match(page, /id="download-block"[^>]*\shidden/);
+	assert.match(page, /id="download-needed"[^>]*\shidden/);
+	assert.match(page, /id="download-progress"[^>]*\shidden/);
+	assert.ok(idsInside(page, 'data-panel').includes('download-block'));
+	assert.ok(idsInside(page, 'play-panel').includes('download-needed'));
+	assert.ok(idsInside(page, 'download-block').includes('download-list'));
+});
+
+test('boot.js starts the map download beside the data guard, with the launcher\'s own refreshData and storage lock, and a failure there leaves the launcher as it is', () => {
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ domUi, mapDownload \} from '\.\/map-download\.js';/);
+	assert.match(boot, /new Worker\('map-download-worker\.js', \{ type: 'module' \}\)/);
+	assert.match(boot, /HaloMapStorage\.lock\(window\.HaloMapStorage\.GUARD\)/);
+	assert.match(boot, /fetch\('maps\.json'/);
+	assert.match(boot, /the map download could not be started/);
+	for (const part of ['watch: (fn) => {', 'new MutationObserver(fn)', "getElementById('data-status')"]) assert.ok(boot.includes(part), part);
+});
+
+test('every rule of the page\'s style for the map download is under #launcher, so that nothing of it reaches the game bar', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((match) => match[1].trim()).filter((selector) => /download|\.map-(?:name|size|state)|\.group/.test(selector));
+	assert.ok(rules.length >= 5, rules.join(' | '));
+	for (const selector of rules) for (const part of selector.split(',')) assert.match(part.trim(), /^#launcher\b/, part);
+});

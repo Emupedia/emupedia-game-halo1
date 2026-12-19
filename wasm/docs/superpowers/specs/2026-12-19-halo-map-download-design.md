@@ -1,6 +1,6 @@
 # Halo in EmuShell: maps downloaded when they are first played: design
 
-Date: 2026-12-19. Status: for the owner's approval; nothing of it is built.
+Date: 2026-12-19, revised the same day for maps stored in parts. Status: for the owner's approval. Built so far: stage 1, the launcher's list and download (`wasm/web/map-download*.js`: tested without a browser, and by the browser check `--only=downloads`, which downloads two maps through the service worker and plays Blood Gulch on them). Stage 2, the request from the game's lobby, is not built. The manifest that the page downloads by is not in this repository (git ignores `wasm/web/maps.json`); the tests use a made-up one.
 Follows `2026-12-13-halo-step-2-setting-mailbox-design.md`. Repository: this one. Stage 1 changes only the page (`wasm/web/`); stage 2 also changes the engine's web build and one function of `source/` (listed below).
 
 ## Why
@@ -45,7 +45,7 @@ Non-goals (this design)
 - Fetching ranges inside a map, or the cache files (they stay local and are made as now).
 - Campaign prefetch (fetching level N+1 while N plays): a follow-up; it is a download the player did not press, so it needs the owner's decision on its own.
 - Custom Edition and MCC maps, mods: their own sharing is unchanged.
-- Where the maps are served from. The page reads a source the owner gives it.
+- Where the maps are served from, and how the manifest is made: the page reads whatever the manifest names.
 
 Anti-goals
 - Any change for a player who brings a disc image: that path, its sign and its checks stay as they are.
@@ -66,27 +66,34 @@ Chosen: 2, built in two stages, because stage 1 is useful alone and stage 2 only
 
 ### The manifest (`maps.json`, a file of the site)
 
-`{ "build": [..], "base": "<address>", "chunk": 4194304, "maps": { "<name>.map": { "bytes": n, "sha256": ["<hex per chunk>"] } } }`, made from the Xbox maps of a disc the owner has checked.
-It is part of the site (`pack-web.mjs` carries it, so `version.json` names it like the page's other files), so the host cannot change what is valid: it only serves bytes by name. `base` is an absolute address or a relative one (the checks serve maps from the page's own origin).
+`{ "build": [..], "chunk": 4194304, "maps": { "<name>.map": { "bytes": n, "base": "<address>", "parts": [n, ...], "sha256": ["<hex per chunk>"] } } }`, made from the Xbox maps of a disc the owner has checked.
+`parts` is there only for a map stored in parts: the length of each, 32 MiB except the last. 32 MiB is a whole number of chunks, so a chunk never straddles two parts.
+It is part of the site (`pack-web.mjs` carries it, so `version.json` names it like the page's other files), so the host cannot change what is valid: it only serves bytes by name. Each map names its own `base`, the address that its files are under: absolute, or relative for the checks, which serve maps from the page's own origin.
 No `maps.json` in the site: the page does not offer the download and nothing changes. The manifest also holds `loading.tga`'s bytes if the owner serves it (the importer cuts it from the disc's `default.xbe`; without it the loading light sweeps over black).
+
+### Maps stored in parts
+
+A map may come in parts that are joined, named `<name>.map.000`, `.001`, ...; the manifest's `parts` says so, and a map that is not in parts is whole. `wasm/test/split-maps.mjs` writes maps in that layout, with their manifest, for the browser check.
+The tests use a made-up manifest (`wasm/test/fixture-manifest.mjs`: the real lengths of the maps, made-up hashes, an address of `example.test`).
 
 ### The downloader (`wasm/web/map-download.js` and a worker, as the importer is one)
 
-- Fetches a map with ranges (`Range: bytes=<part length>-`), `cache: 'no-store'`, writes `maps/<name>.map.part` through a synchronous access handle, and checks each chunk against the manifest; a bad chunk is fetched again (three tries), then the download stops with a message.
-  An interrupted download resumes from the part file's length (whole chunks only).
-- When the part is as long as the manifest says: header check (`isMapHeader` of `data-guard.js`, and the build list of the importer, `MAP_BUILDS` of `xiso-worker.js`), rename to `<name>.map` (OPFS `move()`; where the browser has none, a copy and a remove), then **the sign last**: `maps/.complete` is rewritten with all the whole files and their total bytes.
-  So `data-guard.js` needs no change: it never sees a part file (the sign does not name it), and `ui.map` is always the first file. A part file left behind is removed by the next download of that map.
-- Asks `navigator.storage.persist()` before the first map and checks `estimate()` against the size before each; says so in the line when there is no room.
-- After the sign, calls `refreshData()` (as `data-guard.js` does), so `canPlay()` and the data line follow.
+- Fetches a map (its parts one after the other, when it is stored in parts) with ranges (`Range: bytes=<bytes so far>-`), `cache: 'no-store'`, writes `maps/<name>.map.partial` through a synchronous access handle, and checks each chunk against the manifest; a bad chunk is fetched again (three tries), then the download stops with a message. A request that gives no data for 30 s is ended as a network error (the time starts again at every piece that comes), and a Stop that the worker has not answered in 5 s ends the worker; what was verified stays in the partial file.
+  An interrupted download resumes from the partial file's length (whole chunks only), in the part that holds that byte.
+- When the partial file is as long as the manifest says: header check (`isMapHeader` of `data-guard.js`, and the build list of the importer, `MAP_BUILDS` of `xiso-worker.js`), rename to `<name>.map` (OPFS `move()`; where the browser has none, a copy and a remove; a copy that does not end, a full disk say, leaves no half file, and the partial file, which is whole and checked, stays for the next try), then **the sign last**: `maps/.complete` is rewritten with all the whole files and their total bytes.
+  So `data-guard.js` needs no change: it never sees a partial file (the sign does not name it), and `ui.map` is always the first file. A partial file left behind is removed by the next download of that map. A map of the other build that the importer takes (a disc copy of the beta, `01.01.14.2342`) counts as there and is never replaced: it is the player's, and the two builds must not be mixed.
+  The sign is written over the old one and then cut, so that a write that does not fit leaves the old sign; when no map is there, no sign is written (a sign that names nothing would pass for data), and a map that was cut short and could not be repaired is taken out of the sign. A Stop is seen before each map and after the checked part of a partial file, as well as after each chunk. `Content-Range` of an answer is checked when the browser can read it (the same origin, or a host that exposes it); the chunk hashes decide when it cannot.
+- Asks `navigator.storage.persist()` before the first map and checks `estimate()` once, before the first byte, against what is still to be fetched (and 64 MiB over); says so in the line when there is no room.
+- When the download ends, once and not after each map (the launcher would enable Play halfway), calls `refreshData()` (as `data-guard.js` does), so `canPlay()` and the launcher's line follow.
 - Locks: stage 1 takes `opence-game-data` exclusively, as an import does (no game open). Stage 2 has a game open, which holds it shared, so the downloader takes a lock of its own (`opence-map-download`, exclusive among downloads) and `opence-game-data` shared; an import that wants the exclusive lock then finds it busy.
 
 ### Stage 1: the launcher (page only)
 
 - The Game data block gets a second source beside "Choose your disc image" and "Choose a maps folder": **Download maps**, with a list of the 24 maps (name, size, "ready" or "not downloaded") and a button for the ticked ones. It is shown only when `maps.json` is in the site.
-- Play with a missing `ui.map`, or a missing map named by `?map=`, downloads first (progress bar and Cancel in the Game data block's own row), then starts. The check is a capture-phase listener on Play, so `app.js` is not edited.
-  A server joined from the Servers panel (`joinServer` calls `play()` itself when `canPlay()`) starts as soon as `ui.map` is there; its map is stage 2's.
-- The data line reads "ui.map and 2 maps (57 MB) ready; 22 more can be downloaded" when only some are there, and "N files of maps (...), ready." as now when all are.
-- Delete data removes the maps and the cache files as it does (`app.js`), the part files with them.
+- What Play lacks (`ui.map`, and the map that `?map=` names) has a button of its own in the Ready to play panel ("Download ui.map and bloodgulch.map (37 MB)"). Play stays the launcher's: it is disabled while there is no data, and taking over its click is fragile (`joinServer` calls `play()` itself).
+  While a download runs, a click on Play is stopped with the reason (the launcher enables Play whenever it looks at the data, and the click would only fail with its "Map storage is busy"), and the list follows the launcher's line about the data (Delete data takes the maps, an import brings them) without waiting for a download. After a download the page says "press Play" and does not start the game: a download lasts longer than a click's user activation, which the game's sound and pointer lock want. A server joined from the Servers panel starts as soon as `ui.map` is there; its map is stage 2's.
+- The page's own line (`#download-status`) says "ui.map and 2 maps (57 MB) are ready; 22 more can be downloaded". The launcher's line (`#data-status`, which `data-guard.js` reads) is left to the launcher: it says "N files of maps (...), ready." once the launcher has looked again.
+- Delete data removes the maps and the cache files as it does (`app.js`), the partial files with them.
 
 ### Stage 2: in the game
 
@@ -103,7 +110,7 @@ No `maps.json` in the site: the page does not offer the download and nothing cha
 
 ## Testing
 
-- `node:test`, no game: the manifest's reader on a made-up manifest; the downloader, on made-up maps (a 0x800-byte Xbox header as `isMapHeader` reads it: `daeh` at 0, 5 as a 32-bit number at 4, `toof` at 0x7FC), against a fake storage root and a fake `fetch`: a whole map; resuming from a part; a flipped byte in a chunk is fetched again and then refused; a short map; a bad header; the sign is written last and names only whole maps; a part file is not in the sign; the lock names; no room; `data-guard.js` on the result.
+- `node:test`, no game: `split-maps.mjs` on made-up maps (a header with a build's name) with a small part size: a map that is long enough is split and the rest are whole, `parts` and the chunk hashes agree with the bytes; the downloader against a fake storage root and a fake `fetch`: a whole map; a map in parts; resuming from a partial file, also across the boundary of two stored parts; a flipped byte in a chunk is fetched again and then refused; a short map; a bad header; the sign is written last and names only whole maps; a partial file is not in the sign; the lock names; no room; `data-guard.js` on the result.
 - `tools/harness`: `cache_files_map_present` with a fake fetch (present, being fetched, failed, not a web build).
 - The browser check (`wasm/shell-check.mjs`, the hidden desktop, the real GPU, nothing left in Temp): the check's own server serves `maps.json` and the maps from `assets/maps` (slowly); a profile with no data presses Play with `?map=bloodgulch`, `ui.map` and the map come, the level draws frames;
   a lobby pick of another map fetches it and the level starts; a download cut in the middle resumes; with no `maps.json` the launcher is as now.
@@ -111,8 +118,9 @@ No `maps.json` in the site: the page does not offer the download and nothing cha
 
 ## Risks
 
-- **First, before stage 2 is built:** a file the page adds to `maps/` while the game runs must be found by the game's own open (the game's file system mounts the private storage and may keep what it listed). If it is not found, stage 2 needs the request to come back through the game (it creates the file) or a restart of the level. A spike of one afternoon settles it.
-- **The host.** It needs CORS (the page is cross-origin isolated) and ranges. A map may come in parts, which also give resume points. Where the maps are served from is the owner's.
+- **Settled by a probe (2026-12-19), before stage 2 is built:** a small program built with the web build's flags (WasmFS on the browser's private storage, mounted as `/data`, run on a thread as the game is), in Chrome, with a page that adds files while it runs. (1) A file that the program looked for before it existed (not found) is found 34 ms after the page adds it: WasmFS does not remember a name that was not there. (2) A file that the page writes as `<name>.partial` and then renames (`move()`) to its final name is never seen part written: it appears whole, and the partial name is gone. (3) A file that the page writes under its final name is seen at once, with size 0, and a presence test passes on it: so a map is never written in place while the game runs, and the browser that has no `move()` (stage 1's copy) must not be used for it unless the engine waits for the page to say that the file is whole (the engine's "being fetched" state does: it opens nothing until then). (4) A file that the program had opened, and that the page then deleted and wrote again, longer and different, is seen new (its size and its bytes). Not tested: Firefox and Safari; Emscripten 6.0.10 (the probe used 6.0.12); a worker with synchronous access handles as the writer (the probe's page used `createWritable`); and listing a folder, because `opendir` fails in the probe's build (errno 29), as it would in the game's: the engine then falls back to the exact name, so the lookup of a map does not list the folder.
+- **The host.** It needs ranges, and CORS when the maps are not on the page's origin (the page is cross-origin isolated): it must answer a Range request with 206 and send `Access-Control-Allow-Origin`.
+  When the maps are on the page's own origin, `sw.js` answers every same-origin request (it passes it on with its isolation headers and keeps only what `version.json` names), so the downloader's ranged requests go through it: the browser check serves the maps from the page's own origin, and they come through it.
 - **Storage.** The compressed map stays next to its cache file (the engine tests that it can be opened, and probes its header); a player of all 24 maps ends with the 1.86 GB plus the cache files. Browsers' quotas differ and are not measured here.
 - **Two copies of the manifest.** The checksums come from one disc's maps; a map of another build or language is refused by the header check, and the page says which build it expected.
 - The game's inflate of a campaign map right after a 187 MB download may stall the first frames; not measured.
@@ -125,11 +133,12 @@ No `maps.json` in the site: the page does not offer the download and nothing cha
 4. The sign is rewritten after every whole map, so `data-guard.js` and `refreshData()` are used as they are.
 5. Chunks of 4 MiB with a SHA-256 each: the unit of resume and of a retry.
 6. No prefetch, and no download without a press or a lobby pick.
-7. The stage 1 hook is a listener on Play, not an edit of OpenCE's `app.js`.
+7. What Play lacks has a button of its own: Play is not intercepted (the launcher disables it without data, and `joinServer` calls `play()` itself), and nothing starts the game after a download.
+8. A map may come in parts, and the downloader treats the parts as one byte range; a download in progress is `<name>.map.partial`, as the importer's join names its own.
 
 ## Left to the builder
 
 - The names of the progress words and the request's, and how many downloads at once (one is the default).
 - The look of the list, the wording, the order of the Game data block.
-- How the part file is renamed where `move()` is missing, and how many bytes a worker holds at once.
+- How the partial file is renamed where `move()` is missing, and how many bytes a worker holds at once.
 - The test of the file system's view of a file added late (the first risk), and what the lobby shows while a map arrives.

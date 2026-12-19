@@ -55,6 +55,11 @@
           </div>
           <p class="help">The game starts in this tab. Its own menus, saved games and settings stay in this browser.</p>
           <p id="play-note" class="help note"></p>
+          <!-- What this address needs and the browser lacks (map-download.js): a button that downloads it. Play stays the launcher's. -->
+          <div id="download-needed" class="rows" hidden>
+            <div class="row"><span class="row-label">Maps</span>
+              <button id="download-needed-start" type="button"></button></div>
+          </div>
           <div class="button-bar">
             <button id="play" class="primary play" disabled>Play</button>
           </div>
@@ -79,6 +84,22 @@
             <label class="button" id="folder-label">Choose a maps folder…
               <input type="file" id="folder-input" webkitdirectory multiple hidden>
             </label>
+          </div>
+          <!-- The maps that the site offers for download (maps.json): shown by map-download.js when the site has the file. Its ids are the page's own, not OpenCE's. -->
+          <div id="download-block" hidden>
+            <h3>Download maps</h3>
+            <p class="help">No disc image? The maps can also be downloaded, one map at a time. Each is checked as it arrives and kept in this
+              browser's storage, as the maps copied from a disc are.</p>
+            <p id="download-status" class="help note" role="status"></p>
+            <ul id="download-list" class="downloads"></ul>
+            <div id="download-progress" class="row progress" hidden>
+              <div class="progress-bar"><div id="download-bar"></div></div>
+              <p id="download-text" class="note" role="status"></p>
+            </div>
+            <div class="button-bar">
+              <button id="download-start" type="button" disabled>Nothing to download</button>
+              <button id="download-stop" type="button" hidden>Stop</button>
+            </div>
           </div>
         </section>
 

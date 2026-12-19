@@ -1,0 +1,280 @@
+// The launcher's map list and download buttons (wasm/web/map-download.js), on a fake page, a fake worker, a fake lock and a fake storage.   node --test "wasm/test/*.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { mapDownload } from '../web/map-download.js';
+import { fakeRoot } from './fake-opfs.mjs';
+
+const CHUNK = 1024, URL_OF_MANIFEST = 'https://site.test/game/maps.json';
+const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+const sizes = { 'ui.map': 3000, 'bloodgulch.map': 2500, 'a10.map': 5000 };
+
+/** maps.json as it is read from the page: three small maps. */
+function rawManifest() {
+	const maps = {};
+	for (const [name, bytes] of Object.entries(sizes)) {
+		const sha256 = [];
+		for (let at = 0; at < bytes; at += CHUNK) sha256.push(hash(Buffer.alloc(Math.min(CHUNK, bytes - at), at)));
+		maps[name] = { bytes, base: 'https://maps.test/site/', sha256 };
+	}
+	return { build: ['01.10.12.2276'], chunk: CHUNK, maps };
+}
+
+/** The page's side of the list, as the adapter map-download.js is given: it records what it was told, and the handlers it was given are called by the tests. */
+function fakeUi() {
+	const ui = {
+		calls: [], busy: [], progress: [], handlers: {}, ticked: [], needed: undefined, status: undefined, chosenText: undefined, chosenEnabled: undefined, rows: undefined,
+		reveal() { ui.calls.push('reveal'); },
+		show(rows) { ui.rows = rows; },
+		chosen: () => ui.ticked,
+		onChoose(fn) { ui.handlers.choose = fn; },
+		onDownload(fn) { ui.handlers.download = fn; },
+		onNeeded(fn) { ui.handlers.needed = fn; },
+		onStop(fn) { ui.handlers.stop = fn; },
+		setChosen(text, enabled) { ui.chosenText = text; ui.chosenEnabled = enabled; },
+		setStatus(text) { ui.status = text; },
+		setProgress(text, fraction) { ui.progress.push([text, fraction]); },
+		setBusy(on) { ui.busy.push(on); },
+		setNeeded(text) { ui.needed = text; },
+		tick(...files) { ui.ticked = files; ui.handlers.choose(); },
+	};
+	return ui;
+}
+
+function fakeWorker() {
+	const worker = { messages: [], terminated: false, onmessage: null, onerror: null, postMessage(message) { worker.messages.push(message); }, terminate() { worker.terminated = true; }, emit(data) { worker.onmessage({ data }); } };
+	return worker;
+}
+
+/** A launcher with `present` maps in the storage already (whole, as the manifest says), and the order in which lock, persist and the worker were asked for. */
+async function setup({ present = [], query = null, manifest = rawManifest(), lock, stopGraceMs } = {}) {
+	const watchers = [];
+	const root = fakeRoot();
+	const maps = await root.getDirectoryHandle('maps', { create: true });
+	for (const name of present) {
+		const access = await (await maps.getFileHandle(name, { create: true })).createSyncAccessHandle();
+		access.write(Buffer.alloc(sizes[name], 1), { at: 0 });
+		access.close();
+	}
+	const ui = fakeUi();
+	const order = [], logs = [];
+	let refreshes = 0, released = 0, worker = null;
+	let announce;
+	const workerReady = new Promise((resolve) => { announce = resolve; });
+	const env = {
+		ui, manifestUrl: URL_OF_MANIFEST, query, getRoot: async () => root, log: (line) => logs.push(line), stopGraceMs, watch: (fn) => { watchers.push(fn); return () => {}; },
+		loadManifest: async () => manifest,
+		lock: lock ?? (async () => { order.push('lock'); return async () => { released++; order.push('release'); }; }),
+		persist: async () => { order.push('persist'); },
+		startWorker: () => { order.push('worker'); worker = fakeWorker(); announce(worker); return worker; },
+		refresh: async () => { refreshes++; order.push('refresh'); },
+	};
+	const handle = await mapDownload(env);
+	return { ui, order, logs, handle, root, manifest, workerReady, watchers, refreshes: () => refreshes, released: () => released, worker: () => worker };
+}
+
+test('no manifest in the site: nothing of the page is touched, and the launcher is as it was', async () => {
+	const ui = fakeUi();
+	assert.equal(await mapDownload({ ui, manifestUrl: URL_OF_MANIFEST, query: null, loadManifest: async () => null, getRoot: async () => fakeRoot(), lock: async () => async () => {}, startWorker: () => { throw new Error('no worker'); }, refresh: async () => { throw new Error('no refresh'); } }), null);
+	assert.deepEqual(ui.calls, []);
+	assert.equal(ui.rows, undefined);
+	const logs = [];
+	assert.equal(await mapDownload({ ui, manifestUrl: URL_OF_MANIFEST, query: null, loadManifest: async () => { throw new Error('offline'); }, getRoot: async () => fakeRoot(), log: (line) => logs.push(line) }), null);
+	assert.match(logs.join('\n'), /offline/);
+	assert.equal(await mapDownload({ ui, manifestUrl: URL_OF_MANIFEST, query: null, loadManifest: async () => ({ build: [], chunk: 0, maps: {} }), getRoot: async () => fakeRoot(), log: (line) => logs.push(line) }), null);
+	assert.match(logs.join('\n'), /maps\.json: the chunk/);
+	assert.deepEqual(ui.calls, []);
+});
+
+test('the list shows what is there, and the block is revealed', async () => {
+	const s = await setup({ present: ['ui.map'] });
+	assert.deepEqual(s.ui.calls, ['reveal']);
+	assert.deepEqual(s.ui.rows.map((row) => [row.file, row.state]), [['ui.map', 'ready'], ['bloodgulch.map', 'missing'], ['a10.map', 'missing']]);
+	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'ready');
+	assert.equal(s.ui.rows.find((row) => row.file === 'a10.map').state, 'missing');
+	assert.match(s.ui.status, /^ui\.map \(\d+ MB\) is ready; 2 more can be downloaded\.$/);
+	assert.equal(s.ui.chosenText, 'Nothing to download');
+	assert.equal(s.ui.chosenEnabled, false);
+});
+
+test('ticking maps and pressing Download takes the lock, asks for persistence, starts the worker with ui.map first, shows progress, and refreshes the launcher once, at the end', async () => {
+	const s = await setup();
+	s.ui.tick('bloodgulch.map');
+	assert.match(s.ui.chosenText, /^Download 2 maps, \d+ MB$/);
+	assert.equal(s.ui.chosenEnabled, true);
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	assert.deepEqual(s.order, ['lock', 'persist', 'worker']);
+	assert.deepEqual(worker.messages, [{ type: 'download', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, names: ['ui.map', 'bloodgulch.map'] }]);
+	assert.deepEqual(s.ui.busy, [true]);
+	worker.emit({ type: 'progress', file: 'ui.map', done: 1024, total: 3000, index: 1, count: 2, doneAll: 1024, totalAll: 5500 });
+	assert.deepEqual(s.ui.progress.at(-1), ['Downloading ui.map (1 of 2): 0 of 0 MB', 1024 / 5500]);
+	assert.equal(s.refreshes(), 0);
+	const maps = await s.root.getDirectoryHandle('maps');
+	for (const name of ['ui.map', 'bloodgulch.map']) {
+		const access = await (await maps.getFileHandle(name, { create: true })).createSyncAccessHandle();
+		access.write(Buffer.alloc(sizes[name], 1), { at: 0 });
+		access.close();
+	}
+	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: ['ui.map', 'bloodgulch.map'], bytes: 5500 });
+	await done;
+	assert.equal(worker.terminated, true);
+	assert.equal(s.released(), 1);
+	assert.equal(s.refreshes(), 1);
+	assert.deepEqual(s.order, ['lock', 'persist', 'worker', 'release', 'refresh']);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.match(s.ui.progress.at(-1)[0], /press Play/i);
+	assert.match(s.ui.status, /^ui\.map and 1 map \(\d+ MB\) are ready; 1 more can be downloaded\.$/);
+	assert.equal(s.ui.rows.find((row) => row.file === 'bloodgulch.map').state, 'ready');
+});
+
+test('a worker that reports an error ends the download with the sentence for it, the lock released and the launcher refreshed', async () => {
+	const s = await setup();
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	worker.emit({ type: 'error', kind: 'network', message: 'ui.map: the server answered 404' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /^ui\.map: the server answered 404\. Check the connection and press Download again/);
+	assert.equal(s.ui.progress.at(-1)[1], null);
+	assert.equal(s.released(), 1);
+	assert.equal(s.refreshes(), 1);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.equal(worker.terminated, true);
+	assert.equal(s.ui.chosenEnabled, true);
+});
+
+test('a worker that fails to run is an error too', async () => {
+	const s = await setup();
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	worker.onerror({ message: 'could not load the worker' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /^The download failed: could not load the worker/);
+	assert.equal(s.released(), 1);
+});
+
+test('the lock is busy in another tab: the sentence for it, no worker, nothing refreshed, and the controls are as they were', async () => {
+	const s = await setup({ lock: async () => { throw new Error('Map storage is busy in another tab.'); } });
+	s.ui.tick('a10.map');
+	await s.ui.handlers.download();
+	assert.equal(s.worker(), null);
+	assert.match(s.ui.progress.at(-1)[0], /^Another tab of this page has the game or a copy of the maps open/);
+	assert.equal(s.refreshes(), 0);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.equal(s.ui.chosenEnabled, true);
+});
+
+test('a second press while a download runs does nothing', async () => {
+	const s = await setup();
+	s.ui.tick('a10.map');
+	const first = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	await s.ui.handlers.download();
+	assert.equal(s.order.filter((step) => step === 'lock').length, 1);
+	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
+	await first;
+});
+
+test('Stop tells the worker to stop after its chunk', async () => {
+	const s = await setup();
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	s.ui.handlers.stop();
+	assert.deepEqual(worker.messages.at(-1), { type: 'stop' });
+	worker.emit({ type: 'error', kind: 'stopped', message: 'a10.map: stopped after 1024 bytes' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /^Stopped\./);
+});
+
+test('what Play lacks, for the map in the address, is offered, and gets the same download', async () => {
+	const s = await setup({ query: 'bloodgulch' });
+	assert.match(s.ui.needed, /^Download ui\.map and bloodgulch\.map \(\d+ MB\)$/);
+	const done = s.ui.handlers.needed();
+	const worker = await s.workerReady;
+	assert.deepEqual(worker.messages[0].names, ['ui.map', 'bloodgulch.map']);
+	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: [], bytes: 0 });
+	await done;
+	const both = await setup({ query: 'bloodgulch', present: ['ui.map', 'bloodgulch.map'] });
+	assert.equal(both.ui.needed, null);
+	const unknown = await setup({ query: 'nosuchmap', present: ['ui.map'] });
+	assert.equal(unknown.ui.needed, null);
+});
+
+test('nothing starts the game: the page only says to press Play', async () => {
+	const s = await setup({ query: 'bloodgulch' });
+	const done = s.ui.handlers.needed();
+	const worker = await s.workerReady;
+	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: [], bytes: 0 });
+	await done;
+	assert.deepEqual(Object.keys(s.ui).filter((name) => /play|start/i.test(name)), []);
+	assert.match(s.ui.progress.at(-1)[0], /press Play/i);
+});
+
+// ---- the review's findings for the page
+
+test('Stop ends a download whose worker does not answer: after a grace time the worker is ended, and the page says it stopped, releases the lock and refreshes', async () => {
+	const s = await setup({ stopGraceMs: 20 });
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	s.ui.handlers.stop();
+	assert.deepEqual(worker.messages.at(-1), { type: 'stop' });
+	await done;
+	assert.equal(worker.terminated, true);
+	assert.match(s.ui.progress.at(-1)[0], /^Stopped\./);
+	assert.equal(s.released(), 1);
+	assert.equal(s.refreshes(), 1);
+	assert.deepEqual(s.ui.busy, [true, false]);
+});
+
+test('a Stop that the worker answers in time ends nothing early, and a Stop with nothing running does nothing', async () => {
+	const s = await setup({ stopGraceMs: 20 });
+	s.ui.handlers.stop();
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	s.ui.handlers.stop();
+	worker.emit({ type: 'error', kind: 'stopped', message: 'a10.map: stopped after 1024 bytes' });
+	await done;
+	await new Promise((resolve) => setTimeout(resolve, 60));
+	assert.equal(s.refreshes(), 1);
+	assert.equal(s.released(), 1);
+});
+
+test('a lock that fails for a reason other than a busy storage says that reason, and does not tell the player to close a tab', async () => {
+	const s = await setup({ lock: async () => { throw new Error('This browser cannot safely coordinate map storage between tabs.'); } });
+	s.ui.tick('a10.map');
+	await s.ui.handlers.download();
+	assert.match(s.ui.progress.at(-1)[0], /^The download failed: This browser cannot safely coordinate map storage between tabs/);
+	assert.equal(s.worker(), null);
+	const busy = await setup({ lock: async () => { throw new Error('Map storage is busy in another tab. Quit that game or finish its download first.'); } });
+	busy.ui.tick('a10.map');
+	await busy.ui.handlers.download();
+	assert.match(busy.ui.progress.at(-1)[0], /^Another tab of this page has the game or a copy of the maps open/);
+});
+
+test('the list follows the launcher: when its line changes (Delete data took the maps, or an import brought them) the maps are looked at again, and nothing is done while a download runs', async () => {
+	const s = await setup({ present: ['ui.map'] });
+	assert.equal(s.watchers.length, 1);
+	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'ready');
+	await (await s.root.getDirectoryHandle('maps')).removeEntry('ui.map');
+	await s.watchers[0]();
+	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'missing');
+	assert.match(s.ui.status, /^No maps are downloaded yet/);
+	const maps = await s.root.getDirectoryHandle('maps');
+	const access = await (await maps.getFileHandle('ui.map', { create: true })).createSyncAccessHandle();
+	access.write(Buffer.alloc(3000, 1), { at: 0 });
+	access.close();
+	s.ui.tick('a10.map');
+	const done = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	const shown = s.ui.rows;
+	await s.watchers[0]();
+	assert.equal(s.ui.rows, shown);
+	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
+	await done;
+	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'ready');
+});
