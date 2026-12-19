@@ -101,6 +101,26 @@ export function detailsText(reading, { file, index = 1, count = 1, ahead = false
 	return parts.join('   ');
 }
 
+/** What is asked before a map is deleted. */
+export function deleteQuestion(manifest, file) {
+	return `Delete ${file} (${formatSize(manifest.maps.get(file)?.bytes ?? 0)})? It can be downloaded again.`;
+}
+
+/** What is said when it has been deleted. */
+export function deletedText(manifest, file) {
+	return `Deleted ${file} (${formatSize(manifest.maps.get(file)?.bytes ?? 0)}). It can be downloaded again.`;
+}
+
+/** A sentence for a delete that failed (a DownloadError of map-download-core.js's deleteMap, or 'busy' for a tab that holds the storage): what happened, and what to do. */
+export function deleteFailedText(error, file) {
+	const said = String(error?.message ?? '').replace(/[.\s]+$/, '');
+	switch (error?.kind) {
+		case 'busy': return 'Another tab of this page has the game or a copy of the maps open. Close it, then try deleting again.';
+		case 'storage': return `${said}. Close other tabs of this page and try again.`;
+		default: return `${file} could not be deleted: ${said}`;
+	}
+}
+
 /**
  * The line of one download, from the worker's progress messages ({ file, done, total, index, count, doneAll, totalAll }): feed() takes each one, and the numbers (the meter) begin again when the
  * message is for another map.  text(ahead) is detailsText of what is known, '' before the first message; fraction(overall) is how much of the map (or of all the maps) has come, null before it.

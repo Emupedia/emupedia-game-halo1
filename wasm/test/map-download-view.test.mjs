@@ -1,7 +1,7 @@
 // The words of the launcher's map list and download (wasm/web/map-download-view.js): what it says, and for which maps.   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenText, detailsText, filesToFetch, formatDuration, formatSize, formatSpeed, listRows, messageFor, needsText, progressLine, progressText, statusText } from '../web/map-download-view.js';
+import { chosenText, deleteFailedText, deleteQuestion, deletedText, detailsText, filesToFetch, formatDuration, formatSize, formatSpeed, listRows, messageFor, needsText, progressLine, progressText, statusText } from '../web/map-download-view.js';
 import { parseManifest } from '../web/map-manifest.js';
 
 import { fixtureManifest } from './fixture-manifest.mjs';
@@ -156,4 +156,15 @@ test('the sentences for a download that the game asked for say what to do from t
 	for (const kind of ['network', 'bytes', 'room', 'header', 'storage', 'stopped', 'busy', 'whatever']) assert.doesNotMatch(said(kind, 'x'), /press Download|Download again|Download to/i, kind);
 	// (the launcher's own sentences are as they were)
 	assert.match(messageFor({ kind: 'network', message: 'x' }), /press Download again/);
+});
+
+test('the question before a map is deleted names it and its size and says it can come again, and the words after say what became of it', () => {
+	assert.equal(deleteQuestion(manifest, 'bloodgulch.map'), `Delete bloodgulch.map (${formatSize(bytesOf('bloodgulch.map'))})? It can be downloaded again.`);
+	assert.equal(deletedText(manifest, 'bloodgulch.map'), `Deleted bloodgulch.map (${formatSize(bytesOf('bloodgulch.map'))}). It can be downloaded again.`);
+});
+
+test('a delete that fails says why and what to do', () => {
+	assert.match(deleteFailedText({ kind: 'busy', message: 'x' }, 'a10.map'), /^Another tab of this page has the game or a copy of the maps open\. Close it, then try deleting again\.$/);
+	assert.match(deleteFailedText({ kind: 'storage', message: 'a10.map: it cannot be removed (it is open); the game or another tab may have it open.' }, 'a10.map'), /^a10\.map: it cannot be removed.*open\. Close other tabs of this page and try again\.$/);
+	assert.match(deleteFailedText(new Error('plain'), 'a10.map'), /^a10\.map could not be deleted: plain$/);
 });

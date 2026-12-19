@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { DownloadError, ROOM_MARGIN, downloadMap, downloadMaps, haveMaps, readSign, sha256Hex, writeSign } from '../web/map-download-core.js';
+import { DownloadError, ROOM_MARGIN, deleteMap, downloadMap, downloadMaps, haveMaps, readSign, sha256Hex, writeSign } from '../web/map-download-core.js';
 import { checkData } from '../web/data-guard.js';
 import { addressOf, filesOf } from '../web/map-manifest.js';
 import { fakeRoot, fileBytes } from './fake-opfs.mjs';
@@ -514,4 +514,72 @@ test('a Stop is seen after the checked part of a partial file, before anything i
 	await assert.rejects(s.run({ shouldStop: () => true }), (error) => error.kind === 'stopped');
 	assert.equal(s.server.requests.length, 0);
 	assert.equal(fileBytes(s.directory, 'x.map.partial').length, 2048);
+});
+
+// ---- deleting a map: the file, the partial file of an earlier try, and the sign
+
+test('deleting a map removes its file and the partial file of an earlier try, and the sign no longer names it', async () => {
+	const s = await setupMany(threeMaps());
+	await s.run(['ui.map', 'a.map']);
+	await withFiles(s.root, { 'a.map.partial': Buffer.alloc(100, 1) });
+	const maps = await s.root.getDirectoryHandle('maps');
+	const result = await deleteMap({ root: s.root, manifest: s.manifest, name: 'a.map' });
+	assert.deepEqual(result.removed.sort(), ['a.map', 'a.map.partial']);
+	assert.equal(fileBytes(maps, 'a.map'), undefined);
+	assert.equal(fileBytes(maps, 'a.map.partial'), undefined);
+	assert.deepEqual(fileBytes(maps, 'ui.map'), new Uint8Array(s.contents['ui.map']), 'the other map is as it was');
+	assert.deepEqual((await signOf(s.root)).files, ['ui.map']);
+	assert.deepEqual([...await haveMaps({ root: s.root, manifest: s.manifest })], ['ui.map']);
+});
+
+test('deleting a map of a disc copy keeps the other files that its sign names, and the last file of the sign takes the sign away', async () => {
+	const s = await setupMany(threeMaps());
+	await withFiles(s.root, { 'ui.map': s.contents['ui.map'], 'loading.tga': Buffer.alloc(50, 2), '.complete': signText(['ui.map', 'loading.tga'], 3050) });
+	await deleteMap({ root: s.root, manifest: s.manifest, name: 'ui.map' });
+	const maps = await s.root.getDirectoryHandle('maps');
+	assert.deepEqual((await signOf(s.root)).files, ['loading.tga']);
+	assert.equal(fileBytes(maps, 'loading.tga').length, 50);
+	await s.run(['b.map']);
+	await deleteMap({ root: s.root, manifest: s.manifest, name: 'b.map' });
+	await maps.removeEntry('loading.tga');
+	await deleteMap({ root: s.root, manifest: s.manifest, name: 'ui.map' });
+	assert.equal(await signOf(s.root), null, 'no map is there: no sign says so');
+});
+
+test('deleting a map that is not there, or when the storage has no maps folder, is no error', async () => {
+	const s = await setupMany(threeMaps());
+	await s.run(['ui.map']);
+	assert.deepEqual((await deleteMap({ root: s.root, manifest: s.manifest, name: 'a.map' })).removed, []);
+	assert.deepEqual((await signOf(s.root)).files, ['ui.map']);
+	assert.deepEqual((await deleteMap({ root: fakeRoot(), manifest: s.manifest, name: 'a.map' })).removed, []);
+});
+
+test('a map that is not in the manifest is not deleted, and a file that the game has open is a storage error that leaves it', async () => {
+	const s = await setupMany(threeMaps());
+	await s.run(['ui.map', 'a.map']);
+	await assert.rejects(deleteMap({ root: s.root, manifest: s.manifest, name: 'loading.tga' }), /not one of the maps/);
+	const maps = await s.root.getDirectoryHandle('maps');
+	const held = await (await maps.getFileHandle('a.map')).createSyncAccessHandle();
+	try {
+		await assert.rejects(deleteMap({ root: s.root, manifest: s.manifest, name: 'a.map' }), (error) => error instanceof DownloadError && error.kind === 'storage' && /a\.map/.test(error.message));
+	} finally {
+		held.close();
+	}
+	assert.ok(fileBytes(maps, 'a.map'));
+	assert.deepEqual((await signOf(s.root)).files.sort(), ['a.map', 'ui.map']);
+});
+
+test('a sign that cannot be written is told, after the file is removed, and not kept quiet', async () => {
+	const s = await setupMany(threeMaps());
+	await s.run(['ui.map', 'a.map']);
+	const maps = await s.root.getDirectoryHandle('maps');
+	const held = await (await maps.getFileHandle('.complete')).createSyncAccessHandle();
+	try {
+		await assert.rejects(deleteMap({ root: s.root, manifest: s.manifest, name: 'a.map' }), (error) => error instanceof DownloadError && error.kind === 'storage' && /list of the maps/.test(error.message));
+	} finally {
+		held.close();
+	}
+	assert.equal(fileBytes(maps, 'a.map'), undefined, 'the file went');
+	await deleteMap({ root: s.root, manifest: s.manifest, name: 'a.map' });
+	assert.deepEqual((await signOf(s.root)).files, ['ui.map'], 'and the next try makes the sign true');
 });

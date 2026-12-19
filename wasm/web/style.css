@@ -165,6 +165,7 @@ html, body { background: var(--ground); }
 #launcher .map-name { flex: 1; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 #launcher .map-size { color: var(--soft); font-size: 14px; }
 #launcher .map-state { min-width: 56px; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+#launcher .downloads button { min-height: 28px; padding: 0 12px; margin-left: 12px; font-size: 12px; letter-spacing: 0.06em; }
 
 /* ---------- the game: the shell's stage fills the window (shell/style.css), and the page's layers are around it.  From the bottom: the stage and its game bar (z-index 20 inside it), the touch
    controls (10: under the bar, which stays in reach), the loading spinner, the invite of a hosted game, OpenCE's toolbar (while the shell is not there), the update banner and the sheets. */
