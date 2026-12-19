@@ -11,12 +11,18 @@ import { addressOf, filesOf } from './map-manifest.js';
 const HEADER = 0x800;       // a map begins with this many bytes of header
 const TRIES = 3;            // a chunk that is not the manifest's is fetched this many times in all
 
-/** Why a download stopped.  kind: 'network' (the server or the connection), 'bytes' (what came is not what the manifest says), 'room' (the storage is full), 'header' (not a map the game loads), 'storage' (the storage refused), 'stopped' (asked to). */
+/**
+ * Why a download stopped.  kind: 'network' (the server or the connection), 'bytes' (what came is not what the manifest says), 'room' (the storage is full), 'small' (it would be, even with the other
+ * maps removed: downloadMaps' makeRoom), 'header' (not a map the game loads), 'storage' (the storage refused), 'stopped' (asked to).  A refusal for room has `quota` and `usage`, what the browser said of
+ * the site's storage (navigator.storage.estimate()), when it said it.
+ */
 export class DownloadError extends Error {
-	constructor(kind, message) {
+	constructor(kind, message, { quota, usage } = {}) {
 		super(message);
 		this.name = 'DownloadError';
 		this.kind = kind;
+		if (Number.isFinite(quota)) this.quota = quota;
+		if (Number.isFinite(usage)) this.usage = usage;
 	}
 }
 
@@ -231,7 +237,8 @@ export async function downloadMap({ directory, entry, manifestUrl, chunk, builds
 /** Room that is left over when the maps are in: the browser's own use of the storage grows while they come. */
 export const ROOM_MARGIN = 64 * 1024 * 1024;
 
-const megabytes = (bytes) => `${Math.max(0, Math.ceil(bytes / 1e6))} MB`;
+/** A size for a sentence: whole megabytes (up, so that what is needed is never understated), and gigabytes from a billion bytes, as the launcher writes its own. */
+const megabytes = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.max(0, Math.ceil(bytes / 1e6))} MB`);
 
 /**
  * Whether the map `entry` is in `maps`: 'whole' (the length the manifest gives), 'other' (a map of a build that the manifest does not have: the importer takes a disc of either build, and a disc copy
@@ -356,12 +363,34 @@ export async function deleteMap({ root, manifest, name }) {
 }
 
 /**
+ * The maps of the manifest that may be removed to make room: whole ones that are not in `keep` and that nothing has open (the game has the map of its level open, another tab may have one), the one
+ * written longest ago first.  A map of another build is the player's own copy, and is never one of them.  Each is { name, bytes }.
+ */
+async function removableMaps({ maps, manifest, keep }) {
+	const found = [];
+	for (const [name, entry] of manifest.maps) {
+		if (keep.has(name) || await stateOf(maps, entry, manifest.build) !== 'whole') continue;
+		try {
+			const handle = await maps.getFileHandle(name);
+			// (a file that is open cannot be opened again, and cannot be removed: it stays)
+			(await handle.createSyncAccessHandle()).close();
+			found.push({ name, bytes: entry.bytes, modified: (await handle.getFile()).lastModified ?? 0 });
+		} catch {
+			continue;
+		}
+	}
+	return found.sort((a, b) => a.modified - b.modified || (a.name < b.name ? -1 : 1));
+}
+
+/**
  * Downloads the maps in `names` that are not whole yet, ui.map first and the others in their order, and keeps maps/.complete true after each one, so that the launcher never takes a map for the
  * game's data before it is whole.  `estimate()` is navigator.storage.estimate(): when it says the browser has less room than the maps need (and ROOM_MARGIN over), nothing is written and a 'room'
  * DownloadError says how much.  A map that fails leaves the ones before it whole and named; a 'room' error also removes the partial file, which would only hold the space.
- * onProgress({ file, done, total, index, count, doneAll, totalAll }): `index` counts from 1 among the maps that are fetched.  Answers { fetched, files, bytes }.
+ * `makeRoom` is for a map that the game asks for, when the player cannot press Delete: the maps that were written longest ago are removed (removableMaps; never ui.map) until there is room, but only when
+ * that makes enough: when it would not, nothing is removed and a 'small' DownloadError says the storage is too small.  onRemoved(names) is told as soon as they are gone.
+ * onProgress({ file, done, total, index, count, doneAll, totalAll }): `index` counts from 1 among the maps that are fetched.  Answers { fetched, files, bytes, removed }.
  */
-export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, sha256, clock, estimate = () => globalThis.navigator?.storage?.estimate?.(), onProgress = () => {}, shouldStop }) {
+export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, sha256, clock, estimate = () => globalThis.navigator?.storage?.estimate?.(), onProgress = () => {}, shouldStop, makeRoom = false, onRemoved = () => {} }) {
 	for (const name of names) if (!manifest.maps.has(name)) throw new Error(`${name} is not one of the maps in maps.json`);
 	const ordered = [...new Set(names)].sort((a, b) => (b === 'ui.map') - (a === 'ui.map'));
 	const maps = await root.getDirectoryHandle('maps', { create: true });
@@ -373,10 +402,39 @@ export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, 
 		totalAll += manifest.maps.get(name).bytes;
 		held += Math.min(await sizeOf(maps, `${name}.partial`), manifest.maps.get(name).bytes);
 	}
+	const removed = [];
 	if (todo.length) {
 		const { usage = 0, quota = Infinity } = (await estimate()) ?? {};
 		const free = quota - usage;
-		if (free < totalAll - held + ROOM_MARGIN) throw new DownloadError('room', `The maps need ${megabytes(totalAll - held)} more and the browser has ${megabytes(free)} free.`);
+		const needed = totalAll - held + ROOM_MARGIN;
+		// (the margin is in the sentence: with 211 MB free, "needs 177 MB more" alone would be a refusal that does not add up)
+		// (and what the browser allows the site in all, which is what decides: the quota is the same for the maps, the game's own files and the saved games)
+		const allowed = Number.isFinite(quota) ? ` (it allows this site ${megabytes(quota)} in all, and ${megabytes(usage)} are in use)` : '';
+		const refusal = `The maps need ${megabytes(totalAll - held)} more and ${megabytes(ROOM_MARGIN)} must stay free for the game, but the browser has ${megabytes(free)} free${allowed}`;
+		const figures = { quota, usage };
+		if (free < needed && !makeRoom) throw new DownloadError('room', `${refusal}.`, figures);
+		if (free < needed) {
+			const candidates = await removableMaps({ maps, manifest, keep: new Set(['ui.map', ...ordered]) });
+			const hold = candidates.reduce((sum, candidate) => sum + candidate.bytes, 0);
+			// (the player's maps are not removed for a download that would still not have room)
+			if (free + hold < needed) throw new DownloadError('small', `${refusal}, and the other maps that could be removed hold ${megabytes(hold)}.`, figures);
+			let room = free;
+			for (const { name, bytes } of candidates) {
+				if (room >= needed) break;
+				try {
+					await maps.removeEntry(name);
+				} catch {
+					continue;                   // (opened since it was looked at: the next one)
+				}
+				room += bytes;
+				removed.push(name);
+			}
+			if (removed.length) {
+				await settleSign(maps, manifest, true).catch(() => {});
+				onRemoved([...removed]);
+			}
+			if (room < needed) throw new DownloadError('small', `${refusal}, and the other maps that could be removed hold ${megabytes(hold)}.`, figures);
+		}
 	}
 
 	const fetched = [];
@@ -403,5 +461,5 @@ export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, 
 		await settleSign(maps, manifest, true);
 	}
 	const { files, bytes } = await settleSign(maps, manifest, false);
-	return { fetched, files, bytes };
+	return { fetched, files, bytes, removed };
 }
