@@ -154,7 +154,7 @@ html, body { background: var(--ground); }
 /* the maps that can be downloaded (map-download.js): a list with a check box for each map that is not there yet */
 #launcher #download-block h3 { margin: 0; padding: 24px 28px 0; font: 750 20px/1.2 var(--label-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 #launcher #download-progress { margin: 12px 28px 0; }
-#launcher #download-needed { margin-top: 12px; }
+#launcher #download-needed, #launcher #download-play-progress { margin-top: 12px; }
 #launcher .downloads { list-style: none; margin: 16px 28px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
 #launcher .downloads li { display: flex; align-items: center; min-height: 36px; padding: 4px 14px; border: 2px solid transparent; border-radius: 10px; background: var(--row); }
 #launcher .downloads li.group { min-height: 0; padding: 10px 0 2px; background: none; color: var(--soft); font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }

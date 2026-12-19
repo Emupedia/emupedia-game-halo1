@@ -23,15 +23,18 @@ function rawManifest() {
 /** The page's side of the list, as the adapter map-download.js is given: it records what it was told, and the handlers it was given are called by the tests. */
 function fakeUi() {
 	const ui = {
-		calls: [], busy: [], progress: [], questions: [], confirmAnswer: true, handlers: {}, ticked: [], needed: undefined, status: undefined, chosenText: undefined, chosenEnabled: undefined, rows: undefined,
+		calls: [], busy: [], progress: [], questions: [], confirmAnswer: true, handlers: {}, ticked: [], needed: undefined, status: undefined, chosenText: undefined, chosenEnabled: undefined, rows: undefined, playFirst: undefined, started: 0,
 		reveal() { ui.calls.push('reveal'); },
 		show(rows) { ui.rows = rows; },
 		chosen: () => ui.ticked,
 		onChoose(fn) { ui.handlers.choose = fn; },
 		onDownload(fn) { ui.handlers.download = fn; },
 		onNeeded(fn) { ui.handlers.needed = fn; },
+		onPlay(fn) { ui.handlers.play = fn; },
 		onStop(fn) { ui.handlers.stop = fn; },
 		onDelete(fn) { ui.handlers.remove = fn; },
+		setPlayFirst(info) { ui.playFirst = info; },
+		startGame() { ui.started++; },
 		confirm(text) { ui.questions.push(text); return ui.confirmAnswer; },
 		setChosen(text, enabled) { ui.chosenText = text; ui.chosenEnabled = enabled; },
 		setStatus(text) { ui.status = text; },
@@ -60,6 +63,8 @@ async function setup({ present = [], query = null, manifest = rawManifest(), loc
 	}
 	const ui = fakeUi();
 	const order = [], logs = [];
+	const started = ui.startGame;
+	ui.startGame = () => { started(); order.push('start'); };
 	let refreshes = 0, released = 0, worker = null;
 	let announce;
 	const workerReady = new Promise((resolve) => { announce = resolve; });
@@ -200,13 +205,13 @@ test('Stop tells the worker to stop after its chunk', async () => {
 	assert.match(s.ui.progress.at(-1)[0], /^Stopped\./);
 });
 
-test('what Play lacks, for the map in the address, is offered, and gets the same download', async () => {
-	const s = await setup({ query: 'bloodgulch' });
-	assert.match(s.ui.needed, /^Download ui\.map and bloodgulch\.map \(\d+ MB\)$/);
+test('what Play lacks, for the map in the address, is offered once the menus are there, and gets the same download', async () => {
+	const s = await setup({ query: 'bloodgulch', present: ['ui.map'] });
+	assert.match(s.ui.needed, /^Download bloodgulch\.map \(\d+ MB\)$/);
 	const done = s.ui.handlers.needed();
 	const worker = await s.workerReady;
-	assert.deepEqual(worker.messages[0].names, ['ui.map', 'bloodgulch.map']);
-	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: [], bytes: 0 });
+	assert.deepEqual(worker.messages[0].names, ['bloodgulch.map']);
+	worker.emit({ type: 'done', fetched: ['bloodgulch.map'], files: [], bytes: 0 });
 	await done;
 	const both = await setup({ query: 'bloodgulch', present: ['ui.map', 'bloodgulch.map'] });
 	assert.equal(both.ui.needed, null);
@@ -214,14 +219,131 @@ test('what Play lacks, for the map in the address, is offered, and gets the same
 	assert.equal(unknown.ui.needed, null);
 });
 
-test('nothing starts the game: the page only says to press Play', async () => {
-	const s = await setup({ query: 'bloodgulch' });
+test('the download buttons never start the game: the page only says to press Play', async () => {
+	const s = await setup({ query: 'bloodgulch', present: ['ui.map'] });
 	const done = s.ui.handlers.needed();
 	const worker = await s.workerReady;
-	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: [], bytes: 0 });
+	worker.emit({ type: 'done', fetched: ['bloodgulch.map'], files: [], bytes: 0 });
 	await done;
-	assert.deepEqual(Object.keys(s.ui).filter((name) => /play|start/i.test(name)), []);
+	assert.equal(s.ui.started, 0);
 	assert.match(s.ui.progress.at(-1)[0], /press Play/i);
+	const chosen = await setup();
+	chosen.ui.tick('a10.map');
+	const again = chosen.ui.handlers.download();
+	(await chosen.workerReady).emit({ type: 'done', fetched: ['ui.map', 'a10.map'], files: [], bytes: 0 });
+	await again;
+	assert.equal(chosen.ui.started, 0);
+});
+
+// ---- Play with no menus: the game works without the player asking for data
+
+test('with no menus in the browser, Play is the way to get them: the page says what it will fetch, and the separate row for what Play lacks is not shown', async () => {
+	const s = await setup();
+	assert.equal(s.ui.playFirst.value, 'Downloads on Play');
+	assert.match(s.ui.playFirst.note, /^Press Play to download the menus \(\d+ MB\) and start the game\. The other maps are downloaded when the game needs them\.$/);
+	assert.equal(s.ui.needed, null);
+	const asked = await setup({ query: 'bloodgulch' });
+	assert.match(asked.ui.playFirst.note, /^Press Play to download the menus and bloodgulch\.map \(\d+ MB\) and start the game\./);
+	assert.equal(asked.ui.needed, null);
+	const menus = await setup({ present: ['ui.map'], query: 'bloodgulch' });
+	assert.equal(menus.ui.playFirst, null);
+	assert.match(menus.ui.needed, /^Download bloodgulch\.map/);
+	const none = await setup({ present: ['ui.map'] });
+	assert.equal(none.ui.playFirst, null);
+});
+
+test('pressing Play with no menus downloads what Play needs, menus first, under the lock, and starts the game once the launcher has looked at the maps again', async () => {
+	const s = await setup({ query: 'bloodgulch' });
+	const done = s.ui.handlers.play();
+	const worker = await s.workerReady;
+	assert.deepEqual(s.order, ['lock', 'persist', 'worker']);
+	assert.deepEqual(worker.messages, [{ type: 'download', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, names: ['ui.map', 'bloodgulch.map'] }]);
+	assert.deepEqual(s.ui.busy, [true]);
+	worker.emit({ type: 'progress', file: 'ui.map', done: 1024, total: 3000, index: 1, count: 2, doneAll: 1024, totalAll: 5500 });
+	assert.match(s.ui.progress.at(-1)[0], /^Downloading ui\.map \(1 of 2\)/);
+	assert.equal(s.ui.started, 0);
+	const maps = await s.root.getDirectoryHandle('maps');
+	for (const name of ['ui.map', 'bloodgulch.map']) {
+		const access = await (await maps.getFileHandle(name, { create: true })).createSyncAccessHandle();
+		access.write(Buffer.alloc(sizes[name], 1), { at: 0 });
+		access.close();
+	}
+	worker.emit({ type: 'done', fetched: ['ui.map', 'bloodgulch.map'], files: ['ui.map', 'bloodgulch.map'], bytes: 5500 });
+	await done;
+	assert.deepEqual(s.order, ['lock', 'persist', 'worker', 'release', 'refresh', 'start']);
+	assert.equal(s.ui.started, 1);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.deepEqual(s.ui.progress.at(-1), ['Starting the game...', null]);
+	assert.equal(s.ui.playFirst, null, 'the menus are there: Play is the launcher\'s own again');
+});
+
+test('a Play whose maps came by another way in the meantime still starts the game', async () => {
+	const s = await setup();
+	const done = s.ui.handlers.play();
+	const worker = await s.workerReady;
+	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
+	await done;
+	assert.equal(s.ui.started, 1);
+});
+
+test('a download that Play started and that fails or is stopped starts nothing, says to press Play again, and leaves Play the way to try again', async () => {
+	const s = await setup();
+	const done = s.ui.handlers.play();
+	const worker = await s.workerReady;
+	worker.emit({ type: 'error', kind: 'network', message: 'ui.map: the server answered 404' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /^ui\.map: the server answered 404\. Check the connection and press Play again/);
+	assert.equal(s.ui.started, 0);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.equal(s.released(), 1);
+	assert.ok(s.ui.playFirst, 'the menus are still missing');
+	const stopped = await setup();
+	const second = stopped.ui.handlers.play();
+	const other = await stopped.workerReady;
+	stopped.ui.handlers.stop();
+	other.emit({ type: 'error', kind: 'stopped', message: 'ui.map: stopped after 1024 bytes' });
+	await second;
+	assert.equal(stopped.ui.progress.at(-1)[0], 'Stopped. Press Play to continue where it stopped.');
+	assert.equal(stopped.ui.started, 0);
+	const busy = await setup({ lock: async () => { throw new Error('Map storage is busy in another tab.'); } });
+	await busy.ui.handlers.play();
+	assert.equal(busy.ui.progress.at(-1)[0], 'Another tab of this page has the game or a copy of the maps open. Close it, then press Play again.');
+	assert.equal(busy.ui.started, 0);
+});
+
+test('Play pressed while a download runs, or when the menus are there, or when the manifest has none, fetches nothing and starts nothing', async () => {
+	const s = await setup();
+	s.ui.tick('a10.map');
+	const first = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	await s.ui.handlers.play();
+	assert.equal(s.order.filter((step) => step === 'lock').length, 1);
+	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
+	await first;
+	const there = await setup({ present: ['ui.map'] });
+	await there.ui.handlers.play();
+	assert.equal(there.worker(), null);
+	assert.equal(there.ui.started, 0);
+	const real = rawManifest();
+	delete real.maps['ui.map'];
+	const without = await setup({ manifest: real });
+	assert.equal(without.ui.playFirst, null);
+	await without.ui.handlers.play();
+	assert.equal(without.worker(), null);
+});
+
+test('when the menus go (Delete took them) Play is the way to get them again, and when they come (an import) it is the launcher\'s own again', async () => {
+	const s = await setup({ present: ['ui.map', 'a10.map'] });
+	assert.equal(s.ui.playFirst, null);
+	await (await s.root.getDirectoryHandle('maps')).removeEntry('ui.map');
+	await s.watchers[0]();
+	assert.equal(s.ui.playFirst.value, 'Downloads on Play');
+	const maps = await s.root.getDirectoryHandle('maps');
+	const access = await (await maps.getFileHandle('ui.map', { create: true })).createSyncAccessHandle();
+	access.write(Buffer.alloc(sizes['ui.map'], 1), { at: 0 });
+	access.close();
+	await s.watchers[0]();
+	assert.equal(s.ui.playFirst, null);
 });
 
 // ---- the review's findings for the page

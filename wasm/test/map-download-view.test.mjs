@@ -1,7 +1,7 @@
 // The words of the launcher's map list and download (wasm/web/map-download-view.js): what it says, and for which maps.   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenText, deleteFailedText, deleteQuestion, deletedText, detailsText, filesToFetch, formatDuration, formatSize, formatSpeed, listRows, messageFor, needsText, progressLine, progressText, statusText } from '../web/map-download-view.js';
+import { chosenText, deleteFailedText, deleteQuestion, deletedText, detailsText, filesToFetch, formatDuration, formatSize, formatSpeed, listRows, messageFor, needsText, playFirstText, progressLine, progressText, statusText } from '../web/map-download-view.js';
 import { parseManifest } from '../web/map-manifest.js';
 
 import { fixtureManifest } from './fixture-manifest.mjs';
@@ -61,6 +61,20 @@ test('what Play lacks is ui.map and the map of the address, said with their size
 	assert.deepEqual(needsText(manifest, have('ui.map', 'bloodgulch.map'), 'bloodgulch'), { files: [], text: '' });
 	assert.deepEqual(needsText(manifest, have(), null), { files: ['ui.map'], text: `Download ui.map (${formatSize(bytesOf('ui.map'))})` });
 	assert.deepEqual(needsText(manifest, have(), 'nosuchmap').files, ['ui.map']);
+});
+
+test('Play with no menus in the browser says what it will fetch first, and says nothing when the menus are there or the manifest has none', () => {
+	const sized = (...files) => formatSize(bytesOf(...files));
+	const rest = 'The other maps are downloaded when the game needs them.';
+	assert.deepEqual(playFirstText(manifest, have(), null), { files: ['ui.map'], value: 'Downloads on Play', note: `Press Play to download the menus (${sized('ui.map')}) and start the game. ${rest}` });
+	assert.deepEqual(playFirstText(manifest, have(), 'bloodgulch'), { files: ['ui.map', 'bloodgulch.map'], value: 'Downloads on Play', note: `Press Play to download the menus and bloodgulch.map (${sized('ui.map', 'bloodgulch.map')}) and start the game. ${rest}` });
+	// (maps without the menus, as after the menus were deleted: the game has nothing to show its menus with)
+	assert.deepEqual(playFirstText(manifest, have('bloodgulch.map'), 'bloodgulch').files, ['ui.map']);
+	assert.equal(playFirstText(manifest, have('ui.map'), 'bloodgulch'), null);
+	assert.equal(playFirstText(manifest, have('ui.map'), null), null);
+	const real = fixtureManifest();
+	delete real.maps['ui.map'];
+	assert.equal(playFirstText(parseManifest(real), have(), null), null);
 });
 
 test('the progress line names the map, which of how many, and how much of it has come', () => {
@@ -156,6 +170,19 @@ test('the sentences for a download that the game asked for say what to do from t
 	for (const kind of ['network', 'bytes', 'room', 'header', 'storage', 'stopped', 'busy', 'whatever']) assert.doesNotMatch(said(kind, 'x'), /press Download|Download again|Download to/i, kind);
 	// (the launcher's own sentences are as they were)
 	assert.match(messageFor({ kind: 'network', message: 'x' }), /press Download again/);
+});
+
+test('the sentences for a download that Play started say to press Play again, where there is no Download button to press', () => {
+	const said = (kind, message) => messageFor({ kind, message }, 'play');
+	assert.match(said('network', 'ui.map.001: the server answered 404'), /ui\.map\.001: the server answered 404\. Check the connection and press Play again: it continues where it stopped\./);
+	assert.match(said('room', 'The maps need 150 MB more and the browser has 30 MB free.'), /150 MB more.*30 MB free\. Free some space.*press Play again/);
+	assert.match(said('storage', 'x.map: its file cannot be opened'), /Close other tabs.*press Play again/);
+	assert.equal(said('busy', 'x'), 'Another tab of this page has the game or a copy of the maps open. Close it, then press Play again.');
+	assert.equal(said('stopped', 'x.map: stopped after 1024 bytes'), 'Stopped. Press Play to continue where it stopped.');
+	assert.match(said('bytes', 'x.map: chunk 3 is not the one the manifest has (3 tries)'), /chunk 3.*not kept/);
+	assert.match(said('header', 'x does not begin as a map that the game loads'), /removed/);
+	assert.match(said('whatever', 'it broke'), /^The download failed: it broke/);
+	for (const kind of ['network', 'bytes', 'room', 'header', 'storage', 'stopped', 'busy', 'whatever']) assert.doesNotMatch(said(kind, 'x'), /press Download|Download again|Download to|pick the map/i, kind);
 });
 
 test('the question before a map is deleted names it and its size and says it can come again, and the words after say what became of it', () => {
