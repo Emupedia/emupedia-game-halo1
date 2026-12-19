@@ -191,6 +191,10 @@ html, body { background: var(--ground); }
 #map-progress button { min-height: 36px; padding: 0 14px; font-size: 13px; pointer-events: auto; }
 .invite input { flex: 1 1 280px; min-width: 0; min-height: 40px; padding: 0 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .invite button { min-height: 40px; padding: 0 16px; font-size: 13px; }
+/* The capitals of the label font sit 0.11 em above the middle of the line, so a label that is centred in its button looks high: 0.22 em of padding on top moves it down by 0.11 em, and the buttons keep
+   their height (it is their min-height). Last, so that it comes after every rule that gives the buttons their padding. */
+#launcher button, #launcher .button, #launcher .mods button, #launcher .servers button, #launcher .downloads button, #launcher button.play { padding-top: 0.22em; }
+.sheet button, .banner button, .invite button, .toolbar button, .toolbar .button, #map-progress button { padding-top: 0.22em; }
 
 /* the on-screen touch controls (touch.js): circles over the game */
 .touch { position: absolute; inset: 0; z-index: 10; touch-action: none; user-select: none; -webkit-user-select: none; }
