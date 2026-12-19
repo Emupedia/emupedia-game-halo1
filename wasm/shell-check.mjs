@@ -72,6 +72,30 @@ function serveData(folder, port) {
 	return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${port}/`, stop: () => { server.closeAllConnections(); server.close(); } })));
 }
 
+// The files of a folder at `bytesPerSecond`, with ranges (a download that goes on from a partial file asks for one) and the headers that a page of another origin asks of what it fetches: a slow
+// link, so that a case can see the bar, the speed and the time left move, and press Cancel in the middle.
+function serveSlow(folder, port, bytesPerSecond) {
+	const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'no-store' };
+	const server = http.createServer((request, response) => {
+		const name = path.basename(decodeURIComponent(request.url.split('?')[0]));
+		const file = path.join(folder, name);
+		if (!/^[\w.-]+$/.test(name) || !fs.existsSync(file)) { response.writeHead(404, headers); return response.end(); }
+		const size = fs.statSync(file).size;
+		const range = /^bytes=(\d+)-$/.exec(request.headers.range ?? '');
+		const start = range ? Number(range[1]) : 0;
+		response.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': size - start, ...(range ? { 'Content-Range': `bytes ${start}-${size - 1}/${size}` } : {}) });
+		const stream = fs.createReadStream(file, { start, highWaterMark: 256 * 1024 });
+		stream.on('data', (piece) => {
+			response.write(piece);
+			stream.pause();
+			setTimeout(() => stream.resume(), (1000 * piece.length) / bytesPerSecond);
+		});
+		stream.on('end', () => response.end());
+		response.on('close', () => stream.destroy());
+	});
+	return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${port}/`, stop: () => { server.closeAllConnections(); server.close(); } })));
+}
+
 // ---- what is written into every page before its own scripts run: the lookups of ids that found nothing (OpenCE's scripts must find every one), the calls that ask the browser for the
 // pointer lock, and the gain nodes that the page makes (the shell's master volume is one of them)
 
@@ -245,9 +269,12 @@ async function main() {
 
 		// A hosted test game on Blood Gulch, on the second origin of the server, when that origin's storage holds ui.map alone (which came the way a player gets it, by the launcher's button) and the
 		// manifest names `manifestMaps`.  `partial` is the length of the start of Blood Gulch to leave in maps/ as a partial file.  Answers what the case checks, and end(), which takes away what it put in the storage.
-		const hostedWithUiMapOnly = async (manifestMaps, { partial = 0, broken = [] } = {}) => {
+		// With a `query` (the address's ?map=), the launcher is offered ui.map alone and the manifest has the others once the game starts (the launcher's button would fetch the map of the address too);
+		// `slow` is the speed, in bytes a second, that the maps other than ui.map come at, from a server of its own.
+		const hostedWithUiMapOnly = async (manifestMaps, { partial = 0, broken = [], query = null, slow = 0 } = {}) => {
 			const origin = `http://127.0.0.1:${PORT}/`;
-			const hosted = `${QUERY || '?'}${QUERY ? '&' : ''}set=HALO_NETWORK_TEST=host:bloodgulch`;
+			// (the address: a hosted test game on Blood Gulch, or the `query` given, with the frame rate's settings)
+			const hosted = query ? `${query}${QUERY ? `&${QUERY.slice(1)}` : ''}` : `${QUERY || '?'}${QUERY ? '&' : ''}set=HALO_NETWORK_TEST=host:bloodgulch`;
 			for (const name of ['ui.map', 'bloodgulch.map']) assert(fs.existsSync(path.join(dataFolder, name)), `${dataFolder} has no ${name}: put the Xbox maps there first`);
 			const logged = chrome.logs.length;
 			// (the case of an engine without the mailbox puts OpenCE's own engine into the served site and leaves it there: this branch's engine, which asks the page for a map, is what these cases are about)
@@ -255,10 +282,22 @@ async function main() {
 			await chrome.send('Network.clearBrowserCache');
 			const manifest = splitMaps({ from: dataFolder, names: manifestMaps, folder: path.join(served, 'data'), base: 'data/', partSize: 8 * 1024 * 1024, splitOver: 15e6 });
 			for (const name of broken) manifest.maps[name].base = 'nothing-here/';
-			fs.writeFileSync(path.join(served, 'maps.json'), formatManifest(manifest));
+			const slowServer = slow ? await serveSlow(path.join(served, 'data'), PORT + 2, slow) : null;
+			// (what the game finds when it asks: the launcher's list is read from it too, at the page's start)
+			const offered = query ? { ...manifest, maps: { 'ui.map': manifest.maps['ui.map'] } } : manifest;
+			fs.writeFileSync(path.join(served, 'maps.json'), formatManifest(offered));
 			const end = async () => {
+				slowServer?.stop();
 				await load(`${origin}version.json`).catch(() => {});
 				await reset().catch(() => {});
+			};
+			// the strip of the page's own, as it is shown: what it said and how far its bar was, each time it changed
+			const watchPanel = () => chrome.evaluate(`(() => { const strip = document.getElementById('map-progress'), text = document.getElementById('map-progress-text'), bar = document.getElementById('map-progress-bar'); window.__strip = []; new MutationObserver(() => window.__strip.push([strip.hidden, text.textContent, Number(bar.getAttribute('aria-valuenow'))])).observe(strip, { childList: true, characterData: true, subtree: true, attributes: true }); })()`);
+			// Play, once the launcher is ready and the shell's modules are in
+			const play = async () => {
+				await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
+				await click('#play');
+				await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 120000, 'the shell to be built when the game starts');
 			};
 			try {
 				await load(`${origin}version.json`);
@@ -273,10 +312,16 @@ async function main() {
 				if (partial) {
 					await chrome.evaluate(`(async () => { const bytes = new Uint8Array(await (await fetch(${JSON.stringify(`${data.url}bloodgulch.map`)})).arrayBuffer()).subarray(0, ${partial}); const maps = await (await navigator.storage.getDirectory()).getDirectoryHandle('maps'); const writable = await (await maps.getFileHandle('bloodgulch.map.partial', { create: true })).createWritable(); await writable.write(bytes); await writable.close(); })()`);
 				}
-				await chrome.evaluate(`(() => { const strip = document.getElementById('map-progress'); window.__strip = []; new MutationObserver(() => window.__strip.push([strip.hidden, strip.textContent])).observe(strip, { childList: true, characterData: true, subtree: true, attributes: true }); })()`);
-				await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
-				await click('#play');
-				await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 120000, 'the shell to be built when the game starts');
+				if (query) {
+					// (the launcher has taken ui.map: the game asks for the others, and finds them in this manifest, from the slow server when there is one)
+					const full = { ...manifest, maps: Object.fromEntries(Object.entries(manifest.maps).filter(([name]) => manifestMaps.includes(name))) };
+					if (slowServer) for (const [name, entry] of Object.entries(full.maps)) if (name !== 'ui.map') entry.base = slowServer.url;
+					fs.writeFileSync(path.join(served, 'maps.json'), formatManifest(full));
+					// (maps.json is one of the site's files, and sw.js answers from the copy that it kept when it installed the site, which was the one of the launcher's step: the game is to find this one)
+					await chrome.evaluate(`(async () => { for (const key of await caches.keys()) await (await caches.open(key)).delete('maps.json', { ignoreSearch: true }); })()`);
+				}
+				await watchPanel();
+				await play();
 			} catch (error) {
 				await end();
 				throw error;
@@ -285,7 +330,20 @@ async function main() {
 			const said = () => chrome.logs.slice(logged).filter((line) => /map download|couldn't find map|map missing|network test: (host|tick)|leaving|damaged|precaching of map/i.test(line)).slice(-8).join(' | ').slice(0, 900);
 			const started = () => chrome.logs.slice(logged).some((line) => /network test: tick \d+ player/.test(line));
 			return {
-				end, logged, started, said,
+				end, logged, started, said, origin,
+				// the strip's lines as they were shown, and a line of the log that matches `pattern`, from the point `from` of the log on
+				lines: () => chrome.evaluate(`window.__strip.filter(([hidden]) => !hidden).map(([, text, value]) => [text, value])`),
+				logged_since: (pattern, from = logged) => chrome.logs.slice(from).filter((line) => pattern.test(line)),
+				// (the game says which map it has begun to precache: the level's)
+				loaded: (name, from = logged) => chrome.logs.slice(from).some((line) => new RegExp(`starting precaching of map '[^']*${name}'`).test(line)),
+				cancel: () => mouseClick('#map-progress-cancel'),
+				// the page is loaded again at the same address and Play pressed, as a player who comes back does: what is in the storage stays
+				again: async () => {
+					await load(`${origin}${hosted}`);
+					await chrome.waitFor(`window.crossOriginIsolated && /ready\\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the launcher to be ready again');
+					await watchPanel();
+					await play();
+				},
 				stored: listing,
 				digest: (name) => storageOf(`const file = await (await (await root.getDirectoryHandle('maps')).getFileHandle(${JSON.stringify(name)})).getFile(); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((byte) => byte.toString(16).padStart(2, '0')).join('');`),
 				errors: () => chrome.logs.slice(Math.max(logged, shownPage)).filter((line) => /^exception:/.test(line)),
@@ -609,7 +667,17 @@ async function main() {
 				await startGame();
 				const clock = () => chrome.evaluate(`window.emupediaHalo.link.pauseState()`);
 				const until = (state, seconds, what) => chrome.waitFor(`window.emupediaHalo.link.pauseState() === ${state}`, seconds * 1000, what);
-				await until(0, 240, 'the level to be played (the clock: 0 running)');
+				// the clock says 0 before the game has asked, and again once the level is loaded and its opening cinematic is over (which is not a game played alone: 3); the page's pause is asked for when the level
+				// has been loaded, according to the game's own log, and the clock has said 0 for 5 s running
+				const loaded = () => chrome.logs.slice(shownPage).some((line) => /vehicle riding:/.test(line));
+				for (let i = 0; i < 480 && !loaded(); i++) await sleep(500);
+				assert(loaded(), 'the level to be loaded (the log of the game says what its map does about vehicle riding)');
+				let steady = 0;
+				for (let i = 0; i < 480 && steady < 10; i++) {
+					steady = (await clock()) === 0 ? steady + 1 : 0;
+					await sleep(500);
+				}
+				assert(steady >= 10, `the level to be played, with the clock at 0 for 5 s (it is ${await clock()})`);
 				// (the browser stops the frames of a page that is hidden; here the page is told it is hidden and shown, as its own events say it, and the game keeps showing frames)
 				const visible = (shown) => chrome.evaluate(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${!shown} }); document.dispatchEvent(new Event('visibilitychange')); })()`);
 				const toast = () => chrome.evaluate(`document.getElementById('toast').textContent`);
@@ -831,8 +899,8 @@ async function main() {
 					await run.levelStarts();
 					const stored = await run.stored();
 					same(Object.keys(stored).filter((name) => name !== 'carousel.map').sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ but the first map (the partial file is finished and gone)');
-					// (a download from the start would have its first progress line at one chunk, 4 MB: the first line here is at the partial file's length or after it)
-					const first = await chrome.evaluate(`(() => { const found = window.__strip.map(([, text]) => /^Downloading bloodgulch\\.map.*?: (\\d+) of/.exec(text)).find(Boolean); return found ? Number(found[1]) : null; })()`);
+					// (a download from the start would have a line with a few MB in it before the partial file's 8: the first line with any is at the partial file's length or after it; the line before it is the panel's first, which has none)
+					const first = await chrome.evaluate(`(() => { const found = window.__strip.map(([, text]) => /^Downloading bloodgulch\\.map\\s+\\d+%\\s+(\\d+) of/.exec(text)).filter(Boolean).map((match) => Number(match[1])).find((megabytes) => megabytes > 0); return found ?? null; })()`);
 					assert(first !== null && first >= 8, `the first progress line of the map, in MB: ${first} (the partial file of 8 MiB was not continued); the strip showed: ${JSON.stringify(await chrome.evaluate(`[...new Set(window.__strip.map(([, text]) => text))].slice(0, 12)`))}`);
 					same(await run.digest('bloodgulch.map'), crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, 'bloodgulch.map'))).digest('hex'), 'the SHA-256 of bloodgulch.map, finished from the partial file');
 					same(run.errors(), [], 'page errors of this case');
@@ -867,6 +935,107 @@ async function main() {
 					assert(said.some((line) => /map download: leaving the game, no map .*404/.test(line)), `the game did not say why it left: ${said.filter((line) => /map|network/i.test(line)).slice(-6).join(' | ').slice(0, 600)}`);
 					assert(!said.some((line) => /damaged|media/i.test(line)), 'the game went to the damaged disc error');
 					same(Object.keys(await run.stored()).filter((name) => name.endsWith('.map') && name !== 'ui.map'), [], 'a map that was not downloaded is not in maps/');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['a level whose map is not in the storage waits at the menu with a progress bar, and starts when the map is whole', async () => {
+				// (?map= is read at start-up, so this case reaches main_setup_connection's look and the menu's own begin-again; the maps come at 3 MB a second, so that the bar can be seen moving)
+				const run = await hostedWithUiMapOnly(['ui.map', 'bloodgulch.map'], { query: '?map=bloodgulch', slow: 3e6 });
+				try {
+					await chrome.waitFor(`window.__strip.some(([hidden, text]) => !hidden && /^Downloading bloodgulch\\.map {3}\\d+% {3}\\d+ of \\d+ MB/.test(text))`, 120000, 'the panel to show the map that the level needs').catch(async (error) => {
+						const manifestNow = await chrome.evaluate(`fetch('maps.json', { cache: 'no-cache' }).then((r) => r.json()).then((json) => Object.keys(json.maps).join(','))`).catch((e) => String(e));
+												throw new Error(`${error.message}; the maps in maps.json now: ${manifestNow}; the page logged: ${run.logged_since(/level map|map download|couldn't find map|damaged|maps cannot|could not be|exception|error:/i).slice(-8).join(' | ').slice(0, 900)}`);
+					});
+					assert(run.logged_since(/level map: waiting for the page to download .*bloodgulch/).length === 1, 'the game did not say once that it waits for the page');
+					// the menu is waiting, not stopped: frames go on while the map comes
+					const before = await chrome.evaluate(`window.emupediaHalo.frames()`);
+					await chrome.waitFor(`window.__strip.some(([hidden, text]) => !hidden && / {3}\\d+(\\.\\d)? (MB|KB)\\/s {3}(\\d+ s|\\d+ min( \\d+ s)?) left$/.test(text))`, 60000, 'the panel to show the speed and the time left');
+					assert((await chrome.evaluate(`window.emupediaHalo.frames()`)) > before, 'the game does not show frames while the map comes');
+					await chrome.waitFor(`window.__strip.some(([hidden, , value]) => !hidden && value > 0 && value < 100)`, 30000, 'the bar to be seen between nothing and whole');
+					for (let i = 0; i < 240 && !run.loaded('bloodgulch'); i++) await sleep(500);
+					assert(run.loaded('bloodgulch'), `the level did not start when the map was whole; the page logged: ${run.logged_since(/level map|map download|couldn't find map|damaged|precaching/i).slice(-6).join(' | ').slice(0, 700)}`);
+					const lines = await run.lines();
+					const values = lines.map(([, value]) => value);
+					assert(values.every((value, at) => at === 0 || value >= values[at - 1]), `the bar went back: ${JSON.stringify(values)}`);
+					assert(lines.every(([text]) => /^Downloading bloodgulch\.map {3}\d+% {3}\d+ of \d+ MB/.test(text)), `a line of the panel that is not the map's: ${JSON.stringify(lines.filter(([text]) => !/^Downloading bloodgulch/.test(text)).slice(0, 3))}`);
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the panel after the download');
+					assert(!run.logged_since(/couldn't find map|damaged|media/i).length, 'the game went to the damaged disc error');
+					const stored = await run.stored();
+					same(Object.keys(stored).sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ (no partial file is left)');
+					same(await run.digest('bloodgulch.map'), crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, 'bloodgulch.map'))).digest('hex'), 'the SHA-256 of bloodgulch.map');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['Cancel on the panel returns to the menu with no message, and the level goes on from the same file when it is asked for again', async () => {
+				const run = await hostedWithUiMapOnly(['ui.map', 'bloodgulch.map'], { query: '?map=bloodgulch', slow: 3e6 });
+				try {
+					await chrome.waitFor(`window.__strip.some(([hidden, , value]) => !hidden && value >= 25)`, 120000, 'the bar to be a quarter of the way (past the first checked chunk)');
+					await run.cancel();
+					await chrome.waitFor(`document.getElementById('map-progress').hidden`, 10000, 'the panel to go when Cancel is pressed');
+					const back = () => run.logged_since(/level map: back to the menu, the download of .*bloodgulch.* was cancelled/);
+					for (let i = 0; i < 40 && !back().length; i++) await sleep(250);
+					assert(back().length === 1, `the game did not say once that the download was cancelled: ${run.logged_since(/level map|map download/i).slice(-6).join(' | ').slice(0, 600)}`);
+					// (what was checked stays in the partial file, and no whole map is there)
+					await sleep(4000);
+					const stored = await run.stored();
+					assert(!('bloodgulch.map' in stored), `a whole map after a Cancel: ${JSON.stringify(stored)}`);
+					assert((stored['bloodgulch.map.partial'] ?? 0) > 0, `the partial file after a Cancel: ${JSON.stringify(stored)}`);
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the panel stays gone');
+					assert(!run.loaded('bloodgulch') && !run.logged_since(/couldn't find map|damaged|media/i).length, 'the level started or the game went to the damaged disc error');
+					// the menu is let go and the game shows frames
+					const before = await chrome.evaluate(`window.emupediaHalo.frames()`);
+					await sleep(2000);
+					assert((await chrome.evaluate(`window.emupediaHalo.frames()`)) > before, 'the game does not show frames after Cancel');
+					same(run.errors(), [], 'page errors of this case');
+					// asked for again (the page is loaded once more): the download goes on from the partial file, and the level starts
+					const mark = chrome.logs.length;
+					await run.again();
+					await chrome.waitFor(`window.__strip.some(([hidden, text]) => !hidden && /^Downloading bloodgulch\\.map/.test(text))`, 120000, 'the panel to show the map again');
+					const first = await chrome.evaluate(`window.__strip.map(([, text]) => /^Downloading bloodgulch\\.map {3}\\d+% {3}(\\d+) of/.exec(text)).filter(Boolean).map((match) => Number(match[1])).find((megabytes) => megabytes > 0) ?? null`);
+					assert(first === null || first >= 4, `the first line of the map with any MB in it, after Cancel: ${first} (the partial file was not continued)`);
+					for (let i = 0; i < 240 && !run.loaded('bloodgulch', mark); i++) await sleep(500);
+					assert(run.loaded('bloodgulch', mark), 'the level did not start on the map that came the second time');
+					same(await run.digest('bloodgulch.map'), crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, 'bloodgulch.map'))).digest('hex'), 'the SHA-256 of bloodgulch.map');
+				} finally {
+					await run.end();
+				}
+			}],
+			['a level whose map cannot be downloaded goes back to the menu and says why', async () => {
+				const run = await hostedWithUiMapOnly(['ui.map', 'bloodgulch.map'], { query: '?map=bloodgulch', broken: ['bloodgulch.map'] });
+				try {
+					const back = () => run.logged_since(/level map: back to the menu, the page could not download .*bloodgulch.*404/);
+					for (let i = 0; i < 480 && !back().length; i++) await sleep(500);
+					assert(back().length === 1, `the game did not say once why it went back: ${run.logged_since(/level map|map download/i).slice(-6).join(' | ').slice(0, 600)}`);
+					await sleep(3000);
+					assert(!run.loaded('bloodgulch') && !run.logged_since(/couldn't find map|damaged|media/i).length, 'the level started or the game went to the damaged disc error');
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the panel after the failure');
+					same(Object.keys(await run.stored()).filter((name) => name.endsWith('.map')), ['ui.map'], 'maps/');
+					const before = await chrome.evaluate(`window.emupediaHalo.frames()`);
+					await sleep(2000);
+					assert((await chrome.evaluate(`window.emupediaHalo.frames()`)) > before, 'the game does not show frames');
+					same(run.errors(), [], 'page errors of this case');
+				} finally {
+					await run.end();
+				}
+			}],
+			['a level whose map the page does not have goes back to the menu with the game\'s own message', async () => {
+				// (ui.map is there and the level's map is not, and the manifest does not have it either)
+				const run = await hostedWithUiMapOnly(['ui.map'], { query: '?map=a10' });
+				try {
+					for (let i = 0; i < 480 && !run.logged_since(/level map: back to the menu, no map .*a10/).length; i++) await sleep(500);
+					await sleep(3000);
+					assert(run.logged_since(/level map: back to the menu, no map .*a10/).length === 1, `the game did not say once that the map is missing: ${run.logged_since(/level map|map download/i).slice(-6).join(' | ').slice(0, 600)}`);
+					// (the precache is never begun: it is what ends in the damaged disc error and the loop that never returns, a black screen)
+					assert(!run.logged_since(/couldn't find map|damaged|media/i).length, 'the game went on to the precache');
+					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the panel: the page does not download a map that its manifest lacks');
+					same(Object.keys(await run.stored()).sort(), ['.complete', 'ui.map'], 'the files in maps/');
+					const before = await chrome.evaluate(`window.emupediaHalo.frames()`);
+					await sleep(2000);
+					assert((await chrome.evaluate(`window.emupediaHalo.frames()`)) > before, 'the game does not show frames');
 					same(run.errors(), [], 'page errors of this case');
 				} finally {
 					await run.end();
