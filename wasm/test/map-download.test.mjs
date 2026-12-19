@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { mapDownload } from '../web/map-download.js';
-import { fakeRoot } from './fake-opfs.mjs';
+import { fakeRoot, fileBytes } from './fake-opfs.mjs';
 
 const CHUNK = 1024, URL_OF_MANIFEST = 'https://site.test/game/maps.json';
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -23,7 +23,7 @@ function rawManifest() {
 /** The page's side of the list, as the adapter map-download.js is given: it records what it was told, and the handlers it was given are called by the tests. */
 function fakeUi() {
 	const ui = {
-		calls: [], busy: [], progress: [], handlers: {}, ticked: [], needed: undefined, status: undefined, chosenText: undefined, chosenEnabled: undefined, rows: undefined,
+		calls: [], busy: [], progress: [], questions: [], confirmAnswer: true, handlers: {}, ticked: [], needed: undefined, status: undefined, chosenText: undefined, chosenEnabled: undefined, rows: undefined,
 		reveal() { ui.calls.push('reveal'); },
 		show(rows) { ui.rows = rows; },
 		chosen: () => ui.ticked,
@@ -31,6 +31,8 @@ function fakeUi() {
 		onDownload(fn) { ui.handlers.download = fn; },
 		onNeeded(fn) { ui.handlers.needed = fn; },
 		onStop(fn) { ui.handlers.stop = fn; },
+		onDelete(fn) { ui.handlers.remove = fn; },
+		confirm(text) { ui.questions.push(text); return ui.confirmAnswer; },
 		setChosen(text, enabled) { ui.chosenText = text; ui.chosenEnabled = enabled; },
 		setStatus(text) { ui.status = text; },
 		setProgress(text, fraction) { ui.progress.push([text, fraction]); },
@@ -286,4 +288,86 @@ test('the list follows the launcher: when its line changes (Delete data took the
 	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
 	await done;
 	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'ready');
+});
+
+// ---- Delete, for a map that is there: the worker removes it (a page cannot write the sign), the page asks first and takes the lock
+
+const asDeleted = (worker, file) => worker.emit({ type: 'deleted', removed: [file] });
+
+test('Delete asks first, and a no does nothing: no lock, no worker', async () => {
+	const s = await setup({ present: ['ui.map', 'bloodgulch.map'] });
+	s.ui.confirmAnswer = false;
+	await s.ui.handlers.remove('bloodgulch.map');
+	assert.deepEqual(s.ui.questions, ['Delete bloodgulch.map (0 MB)? It can be downloaded again.']);
+	assert.deepEqual(s.order, []);
+	assert.equal(s.worker(), null);
+	assert.deepEqual(s.ui.busy, []);
+});
+
+test('a yes takes the lock, has the worker remove the map, lets the lock go, has the launcher look again, and says what was deleted', async () => {
+	const s = await setup({ present: ['ui.map', 'bloodgulch.map'] });
+	const done = s.ui.handlers.remove('bloodgulch.map');
+	const worker = await s.workerReady;
+	assert.deepEqual(s.order, ['lock', 'worker']);
+	assert.deepEqual(worker.messages, [{ type: 'delete', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, name: 'bloodgulch.map' }]);
+	assert.deepEqual(s.ui.busy, [true]);
+	// (the worker removes the file and the sign's name for it: a page cannot write the sign; here the fake does what it did)
+	const maps = await s.root.getDirectoryHandle('maps');
+	await maps.removeEntry('bloodgulch.map');
+	asDeleted(worker, 'bloodgulch.map');
+	await done;
+	assert.deepEqual(s.order, ['lock', 'worker', 'release', 'refresh']);
+	assert.equal(worker.terminated, true);
+	assert.deepEqual(s.ui.busy, [true, false]);
+	assert.equal(s.ui.rows.find((row) => row.file === 'bloodgulch.map').state, 'missing');
+	assert.equal(s.ui.rows.find((row) => row.file === 'ui.map').state, 'ready');
+	assert.match(s.ui.progress.at(-1)[0], /^Deleted bloodgulch\.map \(0 MB\)\. It can be downloaded again\.$/);
+	assert.equal(s.ui.progress.at(-1)[1], null);
+	assert.match(s.ui.status, /^ui\.map \(\d+ MB\) is ready; 2 more can be downloaded\.$/);
+	assert.equal(s.refreshes(), 1);
+});
+
+test('Delete with the storage held by another tab says so, starts no worker and removes nothing', async () => {
+	const s = await setup({ present: ['ui.map', 'bloodgulch.map'], lock: async () => { throw new Error('Another tab is busy with the maps.'); } });
+	await s.ui.handlers.remove('bloodgulch.map');
+	assert.match(s.ui.progress.at(-1)[0], /^Another tab of this page has the game or a copy of the maps open\. Close it, then try deleting again\.$/);
+	assert.equal(s.worker(), null);
+	assert.equal(s.refreshes(), 0);
+	assert.deepEqual(s.ui.busy, [true, false]);
+});
+
+test('a worker that cannot remove the file (the game has it open) says what to do, and the launcher does not look again', async () => {
+	const s = await setup({ present: ['ui.map', 'bloodgulch.map'] });
+	const done = s.ui.handlers.remove('bloodgulch.map');
+	const worker = await s.workerReady;
+	worker.emit({ type: 'error', kind: 'storage', message: 'bloodgulch.map: it cannot be removed (it is open); the game or another tab may have it open' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /bloodgulch\.map: it cannot be removed.*Close other tabs of this page and try again\.$/);
+	assert.equal(worker.terminated, true);
+	assert.equal(s.refreshes(), 0);
+	assert.equal(s.ui.rows.find((row) => row.file === 'bloodgulch.map').state, 'ready');
+	assert.deepEqual(s.order, ['lock', 'worker', 'release']);
+});
+
+test('a worker that cannot run is a failed delete too', async () => {
+	const s = await setup({ present: ['ui.map', 'bloodgulch.map'] });
+	const done = s.ui.handlers.remove('bloodgulch.map');
+	const worker = await s.workerReady;
+	worker.onerror({ message: 'could not load the worker' });
+	await done;
+	assert.match(s.ui.progress.at(-1)[0], /^bloodgulch\.map could not be deleted: could not load the worker/);
+	assert.deepEqual(s.order, ['lock', 'worker', 'release']);
+});
+
+test('Delete while a download runs, or for a name that is not in the manifest, does nothing and asks nothing', async () => {
+	const s = await setup({ present: ['ui.map'] });
+	s.ui.tick('a10.map');
+	const running = s.ui.handlers.download();
+	const worker = await s.workerReady;
+	await s.ui.handlers.remove('ui.map');
+	await s.ui.handlers.remove('nosuch.map');
+	assert.deepEqual(s.ui.questions, []);
+	assert.equal(s.order.filter((step) => step === 'lock').length, 1);
+	worker.emit({ type: 'done', fetched: [], files: [], bytes: 0 });
+	await running;
 });
