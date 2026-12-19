@@ -1,7 +1,7 @@
 // The words of the launcher's map list and download (wasm/web/map-download-view.js): what it says, and for which maps.   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenText, filesToFetch, formatSize, listRows, messageFor, needsText, progressText, statusText } from '../web/map-download-view.js';
+import { chosenText, detailsText, filesToFetch, formatDuration, formatSize, formatSpeed, listRows, messageFor, needsText, progressLine, progressText, statusText } from '../web/map-download-view.js';
 import { parseManifest } from '../web/map-manifest.js';
 
 import { fixtureManifest } from './fixture-manifest.mjs';
@@ -66,6 +66,61 @@ test('what Play lacks is ui.map and the map of the address, said with their size
 test('the progress line names the map, which of how many, and how much of it has come', () => {
 	assert.equal(progressText({ file: 'bloodgulch.map', done: 12000000, total: 22571008, index: 1, count: 1 }), 'Downloading bloodgulch.map: 12 of 23 MB');
 	assert.equal(progressText({ file: 'bloodgulch.map', done: 12000000, total: 22571008, index: 2, count: 2 }), 'Downloading bloodgulch.map (2 of 2): 12 of 23 MB');
+});
+
+test('a speed is in KB a second below a megabyte and in MB a second, with a tenth, from there', () => {
+	assert.equal(formatSpeed(0), '0 B/s');
+	assert.equal(formatSpeed(999), '999 B/s');
+	assert.equal(formatSpeed(850000), '850 KB/s');
+	assert.equal(formatSpeed(999999), '1.0 MB/s');
+	assert.equal(formatSpeed(1000000), '1.0 MB/s');
+	assert.equal(formatSpeed(4200000), '4.2 MB/s');
+	assert.equal(formatSpeed(43100000), '43.1 MB/s');
+});
+
+test('a time is in seconds below a minute, then minutes and seconds, then hours and minutes', () => {
+	assert.equal(formatDuration(0), '0 s');
+	assert.equal(formatDuration(25.6), '26 s');
+	assert.equal(formatDuration(59), '59 s');
+	assert.equal(formatDuration(60), '1 min');
+	assert.equal(formatDuration(130), '2 min 10 s');
+	assert.equal(formatDuration(3599), '59 min 59 s');
+	assert.equal(formatDuration(3599.6), '1 h');
+	assert.equal(formatDuration(3600), '1 h');
+	assert.equal(formatDuration(3900), '1 h 5 min');
+});
+
+test('the details line has the percent, how much of how much, the speed and the time left, and says when it cannot', () => {
+	const running = { done: 66000000, total: 174000000, percent: 38, speed: 4200000, eta: 26, state: 'running' };
+	assert.equal(detailsText(running, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   38%   66 of 174 MB   4.2 MB/s   26 s left');
+	assert.equal(detailsText(running, { file: 'a10.map', index: 2, count: 3 }), 'Downloading a10.map (2 of 3)   38%   66 of 174 MB   4.2 MB/s   26 s left');
+	assert.equal(detailsText(running, { file: 'a30.map', index: 1, count: 1, ahead: true }), 'Next level: a30.map   38%   66 of 174 MB   4.2 MB/s   26 s left');
+	assert.equal(detailsText({ ...running, speed: 0, eta: null }, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   38%   66 of 174 MB   0 B/s');
+	assert.equal(detailsText({ ...running, percent: 0, done: 0, speed: 0, eta: null, state: 'calculating' }, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   0%   0 of 174 MB   calculating...');
+	assert.equal(detailsText({ ...running, speed: 0, eta: null, state: 'stalled' }, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   38%   66 of 174 MB   waiting for data...');
+	assert.equal(detailsText({ ...running, done: 174000000, percent: 100, speed: 0, eta: null, state: 'done' }, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   100%   174 of 174 MB');
+	assert.equal(detailsText({ ...running, total: 1860000000 }, { file: 'a10.map', index: 1, count: 1 }), 'Downloading a10.map   38%   66 of 1.86 GB   4.2 MB/s   26 s left');
+});
+
+test('the line of a download follows the worker\'s progress messages, begins again for the next map, and says when nothing comes', () => {
+	const clock = { time: 0 };
+	const line = progressLine({ now: () => clock.time });
+	assert.equal(line.text(), '');
+	assert.equal(line.fraction(), null);
+	line.feed({ file: 'a10.map', done: 0, total: 174000000, index: 1, count: 2, doneAll: 0, totalAll: 300000000 });
+	assert.equal(line.text(), 'Downloading a10.map (1 of 2)   0%   0 of 174 MB   calculating...');
+	clock.time = 2000;
+	line.feed({ file: 'a10.map', done: 8000000, total: 174000000, index: 1, count: 2, doneAll: 8000000, totalAll: 300000000 });
+	assert.equal(line.text(), 'Downloading a10.map (1 of 2)   4%   8 of 174 MB   4.0 MB/s   42 s left');
+	assert.equal(line.text(true), 'Next level: a10.map (1 of 2)   4%   8 of 174 MB   4.0 MB/s   42 s left');
+	assert.equal(line.fraction(), 8000000 / 174000000);
+	assert.equal(line.fraction(true), 8000000 / 300000000);
+	line.feed({ file: 'b.map', done: 0, total: 100000000, index: 2, count: 2, doneAll: 174000000, totalAll: 300000000 });
+	assert.equal(line.text(), 'Downloading b.map (2 of 2)   0%   0 of 100 MB   calculating...');
+	clock.time = 6000;
+	assert.equal(line.text(), 'Downloading b.map (2 of 2)   0%   0 of 100 MB   waiting for data...');
+	line.clear();
+	assert.equal(line.text(), '');
 });
 
 test('every kind of failure has a sentence that says what to do, and keeps what the error said', () => {
