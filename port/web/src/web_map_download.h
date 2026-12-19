@@ -34,6 +34,10 @@ enum
 	/* the page does not download this map (no handler, no manifest, not in
 	it): the game goes on as if there were no page to ask */
 	_web_map_download_declined = 5,
+	/* the player pressed Cancel on the page: not a failure, and no reason to tell; the game goes on as if it had not
+	asked (a level that waits goes back to the menu, a map that was asked for ahead is forgotten), and asks again when
+	the map is wanted */
+	_web_map_download_cancelled = 6,
 };
 
 /* the request's words: word 0 the generation, word 1 the state, then the
@@ -57,13 +61,17 @@ when it was not asked: the name is empty or too long, the page declined it
 before, or it failed less than WEB_MAP_DOWNLOAD_QUIET_MS ago */
 int web_map_download_ask(char const *name);
 
+/* the same, for a map that the game wants for later (the next campaign level, while a level is played): the page says
+so to the player ("Next level"), and may make the player wait for nothing */
+int web_map_download_ask_ahead(char const *name);
+
 /* the state of the last request when it was for `name`, else
 _web_map_download_none. With _web_map_download_failed, `message` (when it is
 given, and `size` is more than 0) gets the page's reason, cut to fit; in
 every other case it gets an empty text */
 int web_map_download_state(char const *name, char *message, unsigned long size);
 
-/* the game has taken the answer: a done or failed request is none again (a
+/* the game has taken the answer: a done, cancelled or failed request is none again (a
 failure keeps the same map from being asked for for the quiet time). A
 declined one stays declined, so that the page is not asked again each time the
 game asks whether it has its map */

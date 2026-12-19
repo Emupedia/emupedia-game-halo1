@@ -19,13 +19,15 @@ and runs it).
 /* ---------- the page, as a fake */
 
 static int calls;
+static int last_ahead;
 static int32_t last_generation;
 static int32_t *last_box;
 static char last_name[WEB_MAP_DOWNLOAD_NAME_BYTES];
 
-void web_js_map_download(const char *name, int32_t *box, int generation)
+void web_js_map_download(const char *name, int32_t *box, int generation, int ahead)
 {
 	calls++;
+	last_ahead = ahead;
 	last_generation = generation;
 	last_box = box;
 	snprintf(last_name, sizeof(last_name), "%s", name);
@@ -217,6 +219,49 @@ static void message_is_cut_to_the_buffer(void)
 	web_map_download_take(name);
 }
 
+static void cancelled_is_read_and_asked_again_at_once(void)
+{
+	const char *name = "levels\\test\\cancelled\\cancelled";
+	char message[16] = "junk";
+	int32_t before;
+
+	settle();
+	calls = 0;
+	CHECK(web_map_download_ask(name) == 1);
+	before = last_generation;
+	answer(last_generation, _web_map_download_cancelled, NULL);
+	CHECK(web_map_download_state(name, message, sizeof(message)) == _web_map_download_cancelled);
+	CHECK(message[0] == '\0');
+	/* (a cancel is the player's, not a failure: there is no quiet time) */
+	web_map_download_take(name);
+	CHECK(state_of(name) == _web_map_download_none);
+	CHECK(web_map_download_ask(name) == 1);
+	CHECK(calls == 2);
+	CHECK(last_generation != before);
+	/* (and a cancel that the game has not taken yet does not stand in the way either) */
+	answer(last_generation, _web_map_download_cancelled, NULL);
+	CHECK(web_map_download_ask(name) == 1);
+	CHECK(calls == 3);
+}
+
+static void ahead_is_told_to_the_page(void)
+{
+	const char *later = "levels\\test\\later\\later", *now = "levels\\test\\now\\now";
+
+	settle();
+	calls = 0;
+	CHECK(web_map_download_ask_ahead(later) == 1);
+	CHECK(last_ahead == 1);
+	CHECK(web_map_download_ask(now) == 1);
+	CHECK(last_ahead == 0);
+	/* (a map that is out is not asked for again, whichever way it is asked for) */
+	CHECK(web_map_download_ask_ahead(now) == 1);
+	CHECK(calls == 2);
+	CHECK(web_map_download_ask_ahead("") == 0);
+	CHECK(web_map_download_ask_ahead(NULL) == 0);
+	CHECK(calls == 2);
+}
+
 static void run(const char *name, void (*body)(void))
 {
 	case_failures = 0;
@@ -241,6 +286,8 @@ int main(void)
 	run("state_of_another_name", state_of_another_name);
 	run("names_that_are_not_asked", names_that_are_not_asked);
 	run("message_is_cut_to_the_buffer", message_is_cut_to_the_buffer);
+	run("cancelled_is_read_and_asked_again_at_once", cancelled_is_read_and_asked_again_at_once);
+	run("ahead_is_told_to_the_page", ahead_is_told_to_the_page);
 	printf("done %d failed\n", failures);
 	return failures ? 1 : 0;
 }

@@ -22,7 +22,7 @@ struct request_words
 };
 
 /* the library (web_map_download_library.js) */
-void web_js_map_download(char const *name, int32_t *words, int generation);
+void web_js_map_download(char const *name, int32_t *words, int generation, int ahead);
 
 static struct request_words words;
 /* the map that the words are for ("" before any) */
@@ -45,7 +45,7 @@ static int is_current(char const *name)
 	return name && current_name[0] && !strcmp(name, current_name);
 }
 
-int web_map_download_ask(char const *name)
+static int ask_named(char const *name, int ahead)
 {
 	int32_t state;
 
@@ -72,8 +72,18 @@ int web_map_download_ask(char const *name)
 	/* (the generation first: the page's call and its answers are for the request that the word names) */
 	__atomic_store_n(&words.generation, generation, __ATOMIC_RELEASE);
 	__atomic_store_n(&words.state, _web_map_download_asked, __ATOMIC_RELEASE);
-	web_js_map_download(asked_names[generation & 3], &words.generation, generation);
+	web_js_map_download(asked_names[generation & 3], &words.generation, generation, ahead);
 	return 1;
+}
+
+int web_map_download_ask(char const *name)
+{
+	return ask_named(name, 0);
+}
+
+int web_map_download_ask_ahead(char const *name)
+{
+	return ask_named(name, 1);
 }
 
 int web_map_download_state(char const *name, char *message, unsigned long size)
@@ -107,6 +117,6 @@ void web_map_download_take(char const *name)
 		strcpy(refused_name, name);
 		refused_until = emscripten_get_now() + WEB_MAP_DOWNLOAD_QUIET_MS;
 	}
-	if (state == _web_map_download_done || state == _web_map_download_failed)
+	if (state == _web_map_download_done || state == _web_map_download_failed || state == _web_map_download_cancelled)
 		__atomic_store_n(&words.state, _web_map_download_none, __ATOMIC_RELEASE);
 }
