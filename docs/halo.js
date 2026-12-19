@@ -47,12 +47,12 @@ var ENVIRONMENT_IS_PTHREAD = ENVIRONMENT_IS_WORKER && globalThis.name == "em-pth
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: tmp44llq1br.js
+// include: tmpcw_bcg88.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
 
-(() => {
+((() => {
   // Do not attempt to redownload the virtual filesystem data when in a pthread or a Wasm Worker context.
   var isPthread = typeof ENVIRONMENT_IS_PTHREAD != "undefined" && ENVIRONMENT_IS_PTHREAD;
   var isWasmWorker = typeof ENVIRONMENT_IS_WASM_WORKER != "undefined" && ENVIRONMENT_IS_WASM_WORKER;
@@ -162,9 +162,9 @@ Module["expectedDataFileDownloads"]++;
     } ],
     "remote_package_size": 112054
   });
-})();
+}))();
 
-// end include: tmp44llq1br.js
+// end include: tmpcw_bcg88.js
 // include: port\web\src\web_pre.js
 // WEB_PRE.JS: runs first on the page and in each of the game's threads
 // (tools/web_build.py --pre-js). An error on one of the threads reaches the
@@ -1323,12 +1323,12 @@ var maybeExit = () => {
   }
 };
 
-var callUserCallback = func => {
+var callUserCallback = (func, ...args) => {
   if (ABORT) {
     return;
   }
   try {
-    return func();
+    return func(...args);
   } catch (e) {
     handleException(e);
   } finally {
@@ -1872,7 +1872,7 @@ async function __wasmfs_opfs_get_size_access(ctx, accessID, sizePtr) {
 }
 
 var __wasmfs_opfs_get_size_blob = function(blobID) {
-  var ret = (() => wasmfsOPFSBlobs.get(blobID).size)();
+  var ret = ((() => wasmfsOPFSBlobs.get(blobID).size))();
   return BigInt(ret);
 };
 
@@ -2173,7 +2173,7 @@ function _clock_time_get(clk_id, ignored_precision, ptime) {
     return 52;
   }
   // "now" is in ms, and wasi times are in ns.
-  var nsec = Math.round(now * 1e3 * 1e3);
+  var nsec = Math.round(now * 1e6);
   HEAP64[((ptime) >>> 3) >>> 0] = BigInt(nsec);
   return 0;
 }
@@ -2702,7 +2702,7 @@ var GL = {
     // version field in above check.
     if (!canvas.getContextSafariWebGL2Fixed) {
       canvas.getContextSafariWebGL2Fixed = canvas.getContext;
-      /** @type {function(this:HTMLCanvasElement, string, (Object|null)=): (Object|null)} */ function fixedGetContext(ver, attrs) {
+      /** @type {function(this:HTMLCanvasElement, string, (Object|null)=): (RenderingContext|null)} */ function fixedGetContext(ver, attrs) {
         var gl = canvas.getContextSafariWebGL2Fixed(ver, attrs);
         return ((ver == "webgl") == (gl instanceof WebGLRenderingContext)) ? gl : null;
       }
@@ -3258,28 +3258,18 @@ function _emscripten_get_num_gamepads() {
   return JSEvents.lastGamepadState.length;
 }
 
+var preloadPlugins = [];
+
 /** @param {number=} timeout */ var safeSetTimeout = (func, timeout) => {
   runtimeKeepalivePush();
-  // Slot 0 is reserved so that, like setTimeout, ids are always non-zero.
-  safeSetTimeout.mapping ||= [ 0 ];
-  var id = safeSetTimeout.mapping.length;
-  safeSetTimeout.mapping[id] = setTimeout(() => {
-    safeSetTimeout.mapping[id] = undefined;
+  var id = safeSetTimeout.nextId++;
+  safeSetTimeout.pending.set(id, setTimeout(() => {
+    safeSetTimeout.pending.delete(id);
     runtimeKeepalivePop();
     callUserCallback(func);
-  }, timeout);
+  }, timeout));
   return id;
 };
-
-var warnOnce = text => {
-  warnOnce.shown ||= {};
-  if (!warnOnce.shown[text]) {
-    warnOnce.shown[text] = 1;
-    err(text);
-  }
-};
-
-var preloadPlugins = [];
 
 var Browser = {
   useWebGL: false,
@@ -3503,12 +3493,6 @@ var Browser = {
     document.exitFullscreen();
     return true;
   },
-  safeSetTimeout(func, timeout) {
-    // Legacy function, this is used by the SDL2 port so we need to keep it
-    // around at least until that is updated.
-    // See https://github.com/libsdl-org/SDL/pull/6304
-    return safeSetTimeout(func, timeout);
-  },
   getMimetype(name) {
     return {
       "jpg": "image/jpeg",
@@ -3519,9 +3503,6 @@ var Browser = {
       "wav": "audio/wav",
       "mp3": "audio/mpeg"
     }[name.slice(name.lastIndexOf(".") + 1)];
-  },
-  getUserMedia(func) {
-    return navigator.mediaDevices.getUserMedia(func);
   },
   getMouseWheelDelta(event) {
     var delta = 0;
@@ -3635,14 +3616,11 @@ var Browser = {
     Browser.updateCanvasDimensions(canvas, width, height);
     if (!noUpdates) Browser.updateResizeListeners();
   },
-  windowedWidth: 0,
-  windowedHeight: 0,
   setFullscreenCanvasSize() {
     // check if SDL is available
     if (typeof SDL != "undefined") {
       var flags = HEAPU32[((SDL.screen) >>> 2) >>> 0];
       flags = flags | 8388608;
-      // set SDL_FULLSCREEN flag
       HEAP32[((SDL.screen) >>> 2) >>> 0] = flags;
     }
     Browser.updateCanvasDimensions(Browser.getCanvas());
@@ -3653,7 +3631,6 @@ var Browser = {
     if (typeof SDL != "undefined") {
       var flags = HEAPU32[((SDL.screen) >>> 2) >>> 0];
       flags = flags & ~8388608;
-      // clear SDL_FULLSCREEN flag
       HEAP32[((SDL.screen) >>> 2) >>> 0] = flags;
     }
     Browser.updateCanvasDimensions(Browser.getCanvas());
@@ -3779,9 +3756,7 @@ var _emscripten_glBindVertexArray = vao => {
   GLctx.bindVertexArray(GL.vaos[vao]);
 };
 
-var _glBindVertexArray = _emscripten_glBindVertexArray;
-
-var _emscripten_glBindVertexArrayOES = _glBindVertexArray;
+var _emscripten_glBindVertexArrayOES = _emscripten_glBindVertexArray;
 
 var _emscripten_glBlendColor = (x0, x1, x2, x3) => GLctx.blendColor(x0, x1, x2, x3);
 
@@ -4101,9 +4076,7 @@ function _emscripten_glDeleteVertexArrays(n, vaos) {
   }
 }
 
-var _glDeleteVertexArrays = _emscripten_glDeleteVertexArrays;
-
-var _emscripten_glDeleteVertexArraysOES = _glDeleteVertexArrays;
+var _emscripten_glDeleteVertexArraysOES = _emscripten_glDeleteVertexArrays;
 
 var _emscripten_glDepthFunc = x0 => GLctx.depthFunc(x0);
 
@@ -4131,15 +4104,13 @@ var _emscripten_glDrawArraysInstanced = (mode, first, count, primcount) => {
   GLctx.drawArraysInstanced(mode, first, count, primcount);
 };
 
-var _glDrawArraysInstanced = _emscripten_glDrawArraysInstanced;
+var _emscripten_glDrawArraysInstancedANGLE = _emscripten_glDrawArraysInstanced;
 
-var _emscripten_glDrawArraysInstancedANGLE = _glDrawArraysInstanced;
+var _emscripten_glDrawArraysInstancedARB = _emscripten_glDrawArraysInstanced;
 
-var _emscripten_glDrawArraysInstancedARB = _glDrawArraysInstanced;
+var _emscripten_glDrawArraysInstancedEXT = _emscripten_glDrawArraysInstanced;
 
-var _emscripten_glDrawArraysInstancedEXT = _glDrawArraysInstanced;
-
-var _emscripten_glDrawArraysInstancedNV = _glDrawArraysInstanced;
+var _emscripten_glDrawArraysInstancedNV = _emscripten_glDrawArraysInstanced;
 
 var tempFixedLengthArray = [];
 
@@ -4152,11 +4123,9 @@ function _emscripten_glDrawBuffers(n, bufs) {
   GLctx.drawBuffers(bufArray);
 }
 
-var _glDrawBuffers = _emscripten_glDrawBuffers;
+var _emscripten_glDrawBuffersEXT = _emscripten_glDrawBuffers;
 
-var _emscripten_glDrawBuffersEXT = _glDrawBuffers;
-
-var _emscripten_glDrawBuffersWEBGL = _glDrawBuffers;
+var _emscripten_glDrawBuffersWEBGL = _emscripten_glDrawBuffers;
 
 function _emscripten_glDrawElements(mode, count, type, indices) {
   indices >>>= 0;
@@ -4168,15 +4137,13 @@ function _emscripten_glDrawElementsInstanced(mode, count, type, indices, primcou
   GLctx.drawElementsInstanced(mode, count, type, indices, primcount);
 }
 
-var _glDrawElementsInstanced = _emscripten_glDrawElementsInstanced;
+var _emscripten_glDrawElementsInstancedANGLE = _emscripten_glDrawElementsInstanced;
 
-var _emscripten_glDrawElementsInstancedANGLE = _glDrawElementsInstanced;
+var _emscripten_glDrawElementsInstancedARB = _emscripten_glDrawElementsInstanced;
 
-var _emscripten_glDrawElementsInstancedARB = _glDrawElementsInstanced;
+var _emscripten_glDrawElementsInstancedEXT = _emscripten_glDrawElementsInstanced;
 
-var _emscripten_glDrawElementsInstancedEXT = _glDrawElementsInstanced;
-
-var _emscripten_glDrawElementsInstancedNV = _glDrawElementsInstanced;
+var _emscripten_glDrawElementsInstancedNV = _emscripten_glDrawElementsInstanced;
 
 var _glDrawElements = _emscripten_glDrawElements;
 
@@ -4288,9 +4255,7 @@ function _emscripten_glGenVertexArrays(n, arrays) {
   GL.genObject(n, arrays, "createVertexArray", GL.vaos);
 }
 
-var _glGenVertexArrays = _emscripten_glGenVertexArrays;
-
-var _emscripten_glGenVertexArraysOES = _glGenVertexArrays;
+var _emscripten_glGenVertexArraysOES = _emscripten_glGenVertexArrays;
 
 var _emscripten_glGenerateMipmap = x0 => GLctx.generateMipmap(x0);
 
@@ -4886,9 +4851,7 @@ function _emscripten_glGetQueryObjectivEXT(id, pname, params) {
   HEAP32[((params) >>> 2) >>> 0] = ret;
 }
 
-var _glGetQueryObjecti64vEXT = _emscripten_glGetQueryObjecti64vEXT;
-
-var _emscripten_glGetQueryObjectui64vEXT = _glGetQueryObjecti64vEXT;
+var _emscripten_glGetQueryObjectui64vEXT = _emscripten_glGetQueryObjecti64vEXT;
 
 function _emscripten_glGetQueryObjectuiv(id, pname, params) {
   params >>>= 0;
@@ -4909,9 +4872,7 @@ function _emscripten_glGetQueryObjectuiv(id, pname, params) {
   HEAP32[((params) >>> 2) >>> 0] = ret;
 }
 
-var _glGetQueryObjectivEXT = _emscripten_glGetQueryObjectivEXT;
-
-var _emscripten_glGetQueryObjectuivEXT = _glGetQueryObjectivEXT;
+var _emscripten_glGetQueryObjectuivEXT = _emscripten_glGetQueryObjectivEXT;
 
 function _emscripten_glGetQueryiv(target, pname, params) {
   params >>>= 0;
@@ -5407,9 +5368,7 @@ function _emscripten_glGetVertexAttribIiv(index, pname, params) {
   emscriptenWebGLGetVertexAttrib(index, pname, params, 0);
 }
 
-var _glGetVertexAttribIiv = _emscripten_glGetVertexAttribIiv;
-
-var _emscripten_glGetVertexAttribIuiv = _glGetVertexAttribIiv;
+var _emscripten_glGetVertexAttribIuiv = _emscripten_glGetVertexAttribIiv;
 
 function _emscripten_glGetVertexAttribPointerv(index, pname, pointer) {
   pointer >>>= 0;
@@ -5528,9 +5487,7 @@ var _emscripten_glIsVertexArray = array => {
   return GLctx.isVertexArray(vao);
 };
 
-var _glIsVertexArray = _emscripten_glIsVertexArray;
-
-var _emscripten_glIsVertexArrayOES = _glIsVertexArray;
+var _emscripten_glIsVertexArrayOES = _emscripten_glIsVertexArray;
 
 var _emscripten_glLineWidth = x0 => GLctx.lineWidth(x0);
 
@@ -5810,7 +5767,7 @@ function _emscripten_glUniform1fv(location, count, value) {
       view[i] = HEAPF32[(((value) + (4 * i)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 4) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 4) >>> 2) >>> 0);
   }
   GLctx.uniform1fv(webglGetUniformLocation(location), view);
 }
@@ -5830,7 +5787,7 @@ function _emscripten_glUniform1iv(location, count, value) {
       view[i] = HEAP32[(((value) + (4 * i)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAP32.subarray((((value) >>> 2)) >>> 0, ((value + count * 4) >>> 2) >>> 0);
+    var view = HEAP32.subarray(((value) >>> 2) >>> 0, ((value + count * 4) >>> 2) >>> 0);
   }
   GLctx.uniform1iv(webglGetUniformLocation(location), view);
 }
@@ -5859,7 +5816,7 @@ function _emscripten_glUniform2fv(location, count, value) {
       view[i + 1] = HEAPF32[(((value) + (4 * i + 4)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 8) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 8) >>> 2) >>> 0);
   }
   GLctx.uniform2fv(webglGetUniformLocation(location), view);
 }
@@ -5879,7 +5836,7 @@ function _emscripten_glUniform2iv(location, count, value) {
       view[i + 1] = HEAP32[(((value) + (4 * i + 4)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAP32.subarray((((value) >>> 2)) >>> 0, ((value + count * 8) >>> 2) >>> 0);
+    var view = HEAP32.subarray(((value) >>> 2) >>> 0, ((value + count * 8) >>> 2) >>> 0);
   }
   GLctx.uniform2iv(webglGetUniformLocation(location), view);
 }
@@ -5909,7 +5866,7 @@ function _emscripten_glUniform3fv(location, count, value) {
       view[i + 2] = HEAPF32[(((value) + (4 * i + 8)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 12) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 12) >>> 2) >>> 0);
   }
   GLctx.uniform3fv(webglGetUniformLocation(location), view);
 }
@@ -5930,7 +5887,7 @@ function _emscripten_glUniform3iv(location, count, value) {
       view[i + 2] = HEAP32[(((value) + (4 * i + 8)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAP32.subarray((((value) >>> 2)) >>> 0, ((value + count * 12) >>> 2) >>> 0);
+    var view = HEAP32.subarray(((value) >>> 2) >>> 0, ((value + count * 12) >>> 2) >>> 0);
   }
   GLctx.uniform3iv(webglGetUniformLocation(location), view);
 }
@@ -5965,7 +5922,7 @@ function _emscripten_glUniform4fv(location, count, value) {
       view[i + 3] = heap[dst + 3 >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 16) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 16) >>> 2) >>> 0);
   }
   GLctx.uniform4fv(webglGetUniformLocation(location), view);
 }
@@ -5987,7 +5944,7 @@ function _emscripten_glUniform4iv(location, count, value) {
       view[i + 3] = HEAP32[(((value) + (4 * i + 12)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAP32.subarray((((value) >>> 2)) >>> 0, ((value + count * 16) >>> 2) >>> 0);
+    var view = HEAP32.subarray(((value) >>> 2) >>> 0, ((value + count * 16) >>> 2) >>> 0);
   }
   GLctx.uniform4iv(webglGetUniformLocation(location), view);
 }
@@ -6019,7 +5976,7 @@ function _emscripten_glUniformMatrix2fv(location, count, transpose, value) {
       view[i + 3] = HEAPF32[(((value) + (4 * i + 12)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 16) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 16) >>> 2) >>> 0);
   }
   GLctx.uniformMatrix2fv(webglGetUniformLocation(location), !!transpose, view);
 }
@@ -6052,7 +6009,7 @@ function _emscripten_glUniformMatrix3fv(location, count, transpose, value) {
       view[i + 8] = HEAPF32[(((value) + (4 * i + 32)) >>> 2) >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 36) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 36) >>> 2) >>> 0);
   }
   GLctx.uniformMatrix3fv(webglGetUniformLocation(location), !!transpose, view);
 }
@@ -6096,7 +6053,7 @@ function _emscripten_glUniformMatrix4fv(location, count, transpose, value) {
       view[i + 15] = heap[dst + 15 >>> 0];
     }
   } else {
-    var view = HEAPF32.subarray((((value) >>> 2)) >>> 0, ((value + count * 64) >>> 2) >>> 0);
+    var view = HEAPF32.subarray(((value) >>> 2) >>> 0, ((value + count * 64) >>> 2) >>> 0);
   }
   GLctx.uniformMatrix4fv(webglGetUniformLocation(location), !!transpose, view);
 }
@@ -6155,15 +6112,13 @@ var _emscripten_glVertexAttribDivisor = (index, divisor) => {
   GLctx.vertexAttribDivisor(index, divisor);
 };
 
-var _glVertexAttribDivisor = _emscripten_glVertexAttribDivisor;
+var _emscripten_glVertexAttribDivisorANGLE = _emscripten_glVertexAttribDivisor;
 
-var _emscripten_glVertexAttribDivisorANGLE = _glVertexAttribDivisor;
+var _emscripten_glVertexAttribDivisorARB = _emscripten_glVertexAttribDivisor;
 
-var _emscripten_glVertexAttribDivisorARB = _glVertexAttribDivisor;
+var _emscripten_glVertexAttribDivisorEXT = _emscripten_glVertexAttribDivisor;
 
-var _emscripten_glVertexAttribDivisorEXT = _glVertexAttribDivisor;
-
-var _emscripten_glVertexAttribDivisorNV = _glVertexAttribDivisor;
+var _emscripten_glVertexAttribDivisorNV = _emscripten_glVertexAttribDivisor;
 
 var _emscripten_glVertexAttribI4i = (x0, x1, x2, x3, x4) => GLctx.vertexAttribI4i(x0, x1, x2, x3, x4);
 
@@ -7002,8 +6957,34 @@ var _web_js_fetch = function(url, slot, id) {
   })).catch(() => finish(0, null, "", ""));
 };
 
+var _web_js_map_download = function(namePtr, words, generation, ahead) {
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 0, 0, namePtr, words, generation, ahead);
+  const index = words >>> 2;
+  // the game has asked for another map since: this request is nobody's
+  if (Atomics.load(HEAP32, index) !== generation) return;
+  const name = UTF8ToString(namePtr);
+  const STATES = new Map([ [ "fetching", 2 ], [ "done", 3 ], [ "failed", 4 ], [ "declined", 5 ], [ "cancelled", 6 ] ]);
+  const ASKED = 1, MESSAGE_OFFSET = 8, MESSAGE_BYTES = 192;
+  const report = (state, message) => {
+    const code = STATES.get(state);
+    if (code === undefined || Atomics.load(HEAP32, index) !== generation) return;
+    // (the reason first: the game reads it once it sees the state)
+    if (message) stringToUTF8(String(message), words + MESSAGE_OFFSET, MESSAGE_BYTES);
+    Atomics.store(HEAP32, index + 1, code);
+  };
+  Promise.resolve().then(() => {
+    if (typeof Module.haloMapDownload !== "function") return report("declined");
+    return Module.haloMapDownload(name, report, {
+      ahead: !!ahead
+    });
+  }).catch(() => {
+    // (a handler that fails before it has said anything has no answer for the game: it goes on as it did)
+    if (Atomics.load(HEAP32, index) === generation && Atomics.load(HEAP32, index + 1) === ASKED) report("declined");
+  });
+};
+
 var _web_js_mcc_storage = function(actionPtr, payloadPtr, mailbox, generation) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 0, 0, actionPtr, payloadPtr, mailbox, generation);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 0, 0, actionPtr, payloadPtr, mailbox, generation);
   const index = mailbox >>> 2;
   if (Atomics.load(HEAP32, index) !== generation) return;
   const action = UTF8ToString(actionPtr);
@@ -7028,26 +7009,26 @@ var _web_js_mcc_storage = function(actionPtr, payloadPtr, mailbox, generation) {
 };
 
 function _web_js_mcc_storage_fence() {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 0, 0);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 0, 0);
   if (typeof Module.haloMccStorage === "function") Promise.resolve(Module.haloMccStorage("fence", {})).catch(() => {});
 }
 
 function _web_js_net_send(address, reliable, frame, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 0, 0, address, reliable, frame, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 0, 0, address, reliable, frame, size);
   var bytes = HEAPU8.slice(frame, frame + size);
   _free(frame);
   if (Module.haloNetSend) Module.haloNetSend(address >>> 0, reliable, bytes);
 }
 
 function _web_js_p2p(command, connection, data, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 0, 0, command, connection, data, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 0, 0, command, connection, data, size);
   var bytes = data ? HEAPU8.slice(data, data + size) : null;
   if (data) _free(data);
   if (Module.haloP2P) Module.haloP2P(command, connection, bytes);
 }
 
 function _web_js_post(kind, text) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 0, 1, kind, text);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 0, 1, kind, text);
   var message = UTF8ToString(text);
   if (Module.haloMessage) Module.haloMessage(kind, message); else if (kind == 3) console.error(message); else console.log(message);
 }
@@ -7055,7 +7036,7 @@ function _web_js_post(kind, text) {
 var webSockets = {};
 
 function _web_js_websocket_close(index, connection) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 0, 0, index, connection);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 0, 0, index, connection);
   var entry = webSockets[index];
   if (!entry || entry.connection !== connection) return;
   delete webSockets[index];
@@ -7064,7 +7045,7 @@ function _web_js_websocket_close(index, connection) {
 }
 
 var _web_js_websocket_open = function(index, connection, url) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 0, 0, index, connection, url);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 0, 0, index, connection, url);
   var socket;
   var closed = () => {
     if (webSockets[index] && webSockets[index].socket === socket) delete webSockets[index];
@@ -7096,7 +7077,7 @@ var _web_js_websocket_open = function(index, connection, url) {
 };
 
 function _web_js_websocket_send(index, connection, bytes, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 0, 0, index, connection, bytes, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(44, 0, 0, index, connection, bytes, size);
   var copy = HEAPU8.slice(bytes, bytes + size);
   var entry = webSockets[index];
   _free(bytes);
@@ -7454,7 +7435,7 @@ var FS = {
     return FS_preloadFile(parent, name, url, canRead, canWrite, dontCreateFile, canOwn, preFinish);
   },
   readFile(path, opts = {}) {
-    opts.encoding = opts.encoding || "binary";
+    opts.encoding ??= "binary";
     if (opts.encoding !== "utf8" && opts.encoding !== "binary") {
       throw new Error(`Invalid encoding type "${opts.encoding}"`);
     }
@@ -7472,16 +7453,6 @@ var FS = {
     return opts.encoding === "utf8" ? UTF8ToString(buf, length) : HEAPU8.slice(buf, buf + length);
   },
   cwd: () => UTF8ToString(__wasmfs_get_cwd()),
-  analyzePath(path) {
-    // TODO: Consider simplifying this API, which for now matches the JS FS.
-    var exists = !!FS.findObject(path);
-    return {
-      exists,
-      object: {
-        contents: exists ? FS.readFile(path) : null
-      }
-    };
-  },
   mkdir: (path, mode) => FS_mkdir(path, mode),
   mkdirTree: (path, mode) => FS_mkdirTree(path, mode),
   rmdir: path => FS.handleError(withStackSave(() => __wasmfs_rmdir(stringToUTF8OnStack(path)))),
@@ -7599,16 +7570,6 @@ var FS = {
   },
   ftruncate(fd, len) {
     return FS.handleError(__wasmfs_ftruncate(fd, BigInt(len)));
-  },
-  findObject(path) {
-    var result = withStackSave(() => __wasmfs_identify(stringToUTF8OnStack(path)));
-    if (result == 44) {
-      return null;
-    }
-    return {
-      isFolder: result == 31,
-      isDevice: false
-    };
   },
   readdir: path => withStackSave(() => {
     var pathBuffer = stringToUTF8OnStack(path);
@@ -7792,6 +7753,10 @@ Module["resumeMainLoop"] = MainLoop.resume;
 
 MainLoop.init();
 
+safeSetTimeout.pending = new Map;
+
+safeSetTimeout.nextId = 1;
+
 for (let i = 0; i < 32; ++i) tempFixedLengthArray.push(new Array(i));
 
 var miniTempWebGLFloatBuffersStorage = new Float32Array(288);
@@ -7863,10 +7828,10 @@ Module["FS_createDataFile"] = FS_createDataFile;
 // either synchronously or asynchronously from other threads in postMessage()d
 // or internally queued events. This way a pthread in a Worker can synchronously
 // access e.g. the DOM on the main thread.
-var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_fullscreen_status, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_orientationchange_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _web_js_ask, _web_js_fetch, _web_js_mcc_storage, _web_js_mcc_storage_fence, _web_js_net_send, _web_js_p2p, _web_js_post, _web_js_websocket_close, _web_js_websocket_open, _web_js_websocket_send ];
+var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_fullscreen_status, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_orientationchange_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _web_js_ask, _web_js_fetch, _web_js_map_download, _web_js_mcc_storage, _web_js_mcc_storage_fence, _web_js_net_send, _web_js_p2p, _web_js_post, _web_js_websocket_close, _web_js_websocket_open, _web_js_websocket_send ];
 
 var ASM_CONSTS = {
-  21694084: () => {
+  21694548: () => {
     if (typeof (Module["SDL3"]) === "undefined") {
       Module["SDL3"] = {};
     }
@@ -7882,11 +7847,11 @@ var ASM_CONSTS = {
       };
     }
   },
-  21694398: () => {
+  21694862: () => {
     Module["SDL3"].camera = {};
   },
-  21694430: () => (navigator.mediaDevices === undefined) ? 0 : 1,
-  21694489: ($0, $1, $2, $3, $4) => {
+  21694894: () => (navigator.mediaDevices === undefined) ? 0 : 1,
+  21694953: ($0, $1, $2, $3, $4) => {
     const device = $0;
     const w = $1;
     const h = $2;
@@ -7960,7 +7925,7 @@ var ASM_CONSTS = {
       outcome(device, 0, 0, 0, 0);
     });
   },
-  21696795: () => {
+  21697259: () => {
     const SDL3 = Module["SDL3"];
     if ((typeof (SDL3) === "undefined") || (typeof (SDL3.camera) === "undefined") || (typeof (SDL3.camera.stream) === "undefined")) {
       return;
@@ -7968,7 +7933,7 @@ var ASM_CONSTS = {
     SDL3.camera.stream.getTracks().forEach(track => track.stop());
     SDL3.camera = {};
   },
-  21697046: ($0, $1, $2) => {
+  21697510: ($0, $1, $2) => {
     const w = $0;
     const h = $1;
     const rgba = $2;
@@ -7981,18 +7946,18 @@ var ASM_CONSTS = {
     HEAPU8.set(imgrgba, rgba >>> 0);
     return 1;
   },
-  21697424: () => {
+  21697888: () => {
     if (typeof (Module["SDL3"]) !== "undefined") {
       Module["SDL3"].camera = undefined;
     }
   },
-  21697511: () => {
+  21697975: () => {
     Module["SDL3"].dummy_audio = {};
     Module["SDL3"].dummy_audio.timers = [];
     Module["SDL3"].dummy_audio.timers[0] = undefined;
     Module["SDL3"].dummy_audio.timers[1] = undefined;
   },
-  21697688: ($0, $1, $2, $3, $4) => {
+  21698152: ($0, $1, $2, $3, $4) => {
     var a = Module["SDL3"].dummy_audio;
     if (a.timers[$0] !== undefined) {
       clearInterval(a.timers[$0]);
@@ -8001,14 +7966,14 @@ var ASM_CONSTS = {
       dynCall("vi", $3, [ $4 ]);
     }, ($1 / $2) * 1e3);
   },
-  21697880: $0 => {
+  21698344: $0 => {
     var a = Module["SDL3"].dummy_audio;
     if (a.timers[$0] !== undefined) {
       clearInterval(a.timers[$0]);
     }
     a.timers[$0] = undefined;
   },
-  21698011: () => {
+  21698475: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -8016,13 +7981,13 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  21698158: () => {
+  21698622: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     }
     return false;
   },
-  21698312: () => {
+  21698776: () => {
     var SDL3 = Module["SDL3"];
     if (typeof (SDL3.audio_playback) === "undefined") {
       SDL3.audio_playback = {};
@@ -8044,8 +8009,8 @@ var ASM_CONSTS = {
     }
     return (SDL3.audioContext !== undefined);
   },
-  21698891: () => Module["SDL3"].audioContext.sampleRate,
-  21698942: ($0, $1, $2, $3) => {
+  21699355: () => Module["SDL3"].audioContext.sampleRate,
+  21699406: ($0, $1, $2, $3) => {
     var SDL3 = Module["SDL3"];
     var have_microphone = function(stream) {
       if (SDL3.audio_recording.silenceTimer !== undefined) {
@@ -8082,7 +8047,7 @@ var ASM_CONSTS = {
       }).then(have_microphone).catch(no_microphone);
     }
   },
-  21700633: ($0, $1, $2, $3) => {
+  21701097: ($0, $1, $2, $3) => {
     var SDL3 = Module["SDL3"];
     SDL3.audio_playback.scriptProcessorNode = SDL3.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL3.audio_playback.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -8114,7 +8079,7 @@ var ASM_CONSTS = {
       SDL3.audio_playback.silenceTimer = setInterval(silence_callback, ($1 / SDL3.audioContext.sampleRate) * 1e3);
     }
   },
-  21701949: $0 => {
+  21702413: $0 => {
     var SDL3 = Module["SDL3"];
     if ($0) {
       if (SDL3.audio_recording.silenceTimer !== undefined) {
@@ -8148,7 +8113,7 @@ var ASM_CONSTS = {
       SDL3.audioContext = undefined;
     }
   },
-  21703105: ($0, $1) => {
+  21703569: ($0, $1) => {
     var SDL3 = Module["SDL3"];
     var buf = SDL3.CPtrToHeap32Index($0);
     var numChannels = SDL3.audio_playback.currentPlaybackBuffer["numberOfChannels"];
@@ -8162,7 +8127,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  21703638: ($0, $1) => {
+  21704102: ($0, $1) => {
     var SDL3 = Module["SDL3"];
     var numChannels = SDL3.audio_recording.currentRecordingBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -8181,14 +8146,14 @@ var ASM_CONSTS = {
       }
     }
   },
-  21704265: $0 => {
+  21704729: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad || !gamepad["vibrationActuator"] || !gamepad["vibrationActuator"]["effects"] || !gamepad["vibrationActuator"]["effects"]["includes"]("trigger-rumble")) {
       return false;
     }
     return true;
   },
-  21704511: $0 => {
+  21704975: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
@@ -8204,7 +8169,7 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  21704976: $0 => {
+  21705440: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
@@ -8220,14 +8185,14 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  21705448: $0 => {
+  21705912: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
     }
     return gamepad["id"]["toLowerCase"]()["indexOf"]("xinput") >= 0;
   },
-  21705591: () => {
+  21706055: () => {
     const os = ([ "Android", "Linux", "iPhone", "Macintosh", "Windows" ]);
     const ua = navigator["userAgent"];
     for (let i = 0; i < os.length; i++) {
@@ -8237,7 +8202,7 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  21705801: ($0, $1, $2) => {
+  21706265: ($0, $1, $2) => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       stringToUTF8("\0", $1, $2);
@@ -8259,14 +8224,14 @@ var ASM_CONSTS = {
     }
     stringToUTF8(output.trim(), $1, $2);
   },
-  21706479: $0 => {
+  21706943: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad || !gamepad["vibrationActuator"]) {
       return false;
     }
     return true;
   },
-  21706607: ($0, $1, $2, $3, $4) => {
+  21707071: ($0, $1, $2, $3, $4) => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return false;
@@ -8281,7 +8246,7 @@ var ASM_CONSTS = {
     });
     return true;
   },
-  21706920: ($0, $1, $2, $3) => {
+  21707384: ($0, $1, $2, $3) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -8312,7 +8277,7 @@ var ASM_CONSTS = {
     SDL3.ctx.putImageData(SDL3.image, 0, 0);
     return true;
   },
-  21707669: () => {
+  21708133: () => {
     var SDL3 = Module["SDL3"];
     SDL3["mouse_x"] = 0;
     SDL3["mouse_y"] = 0;
@@ -8338,7 +8303,7 @@ var ASM_CONSTS = {
       }
     });
   },
-  21708357: ($0, $1, $2, $3, $4) => {
+  21708821: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -8359,20 +8324,20 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  21709015: $0 => {
+  21709479: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  21709098: () => {
+  21709562: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  21709167: () => Module["SDL3"]["mouse_x"],
-  21709205: () => Module["SDL3"]["mouse_y"],
-  21709243: $0 => Module["SDL3"]["mouse_buttons"][$0],
-  21709291: $0 => {
+  21709631: () => Module["SDL3"]["mouse_x"],
+  21709669: () => Module["SDL3"]["mouse_y"],
+  21709707: $0 => Module["SDL3"]["mouse_buttons"][$0],
+  21709755: $0 => {
     var data = $0;
     if (document.sdlEventHandlerLockKeysCheck) {
       document.removeEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
@@ -8384,10 +8349,10 @@ var ASM_CONSTS = {
     };
     document.addEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
   },
-  21709845: () => {
+  21710309: () => {
     document.removeEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
   },
-  21709929: $0 => {
+  21710393: $0 => {
     var target = document;
     if (target) {
       target.sdlEventHandlerMouseButtonUpGlobal = function(event) {
@@ -8401,7 +8366,7 @@ var ASM_CONSTS = {
       target.addEventListener("pointerup", target.sdlEventHandlerMouseButtonUpGlobal);
     }
   },
-  21710290: $0 => {
+  21710754: $0 => {
     var SDL3 = Module["SDL3"];
     if (SDL3.makePointerEventCStruct === undefined) {
       SDL3.makePointerEventCStruct = function(left, top, event) {
@@ -8439,7 +8404,7 @@ var ASM_CONSTS = {
       };
     }
   },
-  21711282: $0 => {
+  21711746: $0 => {
     var id = UTF8ToString($0);
     try {
       var canvas = document.querySelector(id);
@@ -8449,23 +8414,23 @@ var ASM_CONSTS = {
     } catch (e) {}
     return false;
   },
-  21711448: () => document.hasFocus(),
-  21711480: () => {
+  21711912: () => document.hasFocus(),
+  21711944: () => {
     var target = document;
     if (target) {
       target.removeEventListener("pointerup", target.sdlEventHandlerMouseButtonUpGlobal);
       target.sdlEventHandlerMouseButtonUpGlobal = undefined;
     }
   },
-  21711662: () => document.body.clientWidth,
-  21711700: () => document.body.clientHeight,
-  21711739: () => window.innerWidth,
-  21711769: () => window.innerHeight,
-  21711800: () => window.outerWidth,
-  21711830: () => window.outerHeight,
-  21711861: () => window.pageXOffset,
-  21711892: () => window.pageYOffset,
-  21711923: ($0, $1) => {
+  21712126: () => document.body.clientWidth,
+  21712164: () => document.body.clientHeight,
+  21712203: () => window.innerWidth,
+  21712233: () => window.innerHeight,
+  21712264: () => window.outerWidth,
+  21712294: () => window.outerHeight,
+  21712325: () => window.pageXOffset,
+  21712356: () => window.pageYOffset,
+  21712387: ($0, $1) => {
     var target = document.querySelector(UTF8ToString($1));
     if (target) {
       var SDL3 = Module["SDL3"];
@@ -8503,7 +8468,7 @@ var ASM_CONSTS = {
       target.addEventListener("pointerup", target.sdlEventHandlerPointerGeneric);
     }
   },
-  21713311: ($0, $1, $2) => {
+  21713775: ($0, $1, $2) => {
     var target = document.querySelector(UTF8ToString($1));
     if (target) {
       var data = $0;
@@ -8583,7 +8548,7 @@ var ASM_CONSTS = {
       target.addEventListener("dragleave", SDL3.eventHandlerDropDragend);
     }
   },
-  21715678: $0 => {
+  21716142: $0 => {
     var target = document.querySelector(UTF8ToString($0));
     if (target) {
       var SDL3 = Module["SDL3"];
@@ -8599,7 +8564,7 @@ var ASM_CONSTS = {
       SDL3.eventHandlerDropDragend = undefined;
     }
   },
-  21716508: $0 => {
+  21716972: $0 => {
     var target = document.querySelector(UTF8ToString($0));
     if (target) {
       target.removeEventListener("pointerenter", target.sdlEventHandlerPointerEnter);
@@ -8614,7 +8579,7 @@ var ASM_CONSTS = {
       target.sdlEventHandlerPointerGeneric = undefined;
     }
   },
-  21717242: () => {
+  21717706: () => {
     if (!window.matchMedia) {
       return -1;
     }
@@ -8626,7 +8591,7 @@ var ASM_CONSTS = {
     }
     return -1;
   },
-  21717451: () => {
+  21717915: () => {
     if (typeof (Module["SDL3"]) !== "undefined") {
       var SDL3 = Module["SDL3"];
       SDL3.themeChangedMatchMedia.removeEventListener("change", SDL3.eventHandlerThemeChanged);
@@ -8634,14 +8599,14 @@ var ASM_CONSTS = {
       SDL3.eventHandlerThemeChanged = undefined;
     }
   },
-  21717704: () => window.innerWidth,
-  21717734: () => window.innerHeight,
-  21717765: $0 => {
+  21718168: () => window.innerWidth,
+  21718198: () => window.innerHeight,
+  21718229: $0 => {
     Module["requestFullscreen"] = function(lockPointer, resizeCanvas) {
       _requestFullscreenThroughSDL($0);
     };
   },
-  21717874: ($0, $1) => {
+  21718338: ($0, $1) => {
     var pngData = HEAPU8.buffer instanceof ArrayBuffer ? HEAPU8.subarray($0 >>> 0, $0 + $1 >>> 0) : HEAPU8.slice($0, $0 + $1);
     var blob = new Blob([ pngData ], {
       type: "image/png"
@@ -8659,12 +8624,12 @@ var ASM_CONSTS = {
     }
     link.href = url;
   },
-  21718367: () => {
+  21718831: () => {
     Module["requestFullscreen"] = function(lockPointer, resizeCanvas) {};
   },
-  21718441: () => window.innerWidth,
-  21718471: () => window.innerHeight,
-  21718502: $0 => {
+  21718905: () => window.innerWidth,
+  21718935: () => window.innerHeight,
+  21718966: $0 => {
     var canvas = document.querySelector(UTF8ToString($0));
     canvas.SDL3_original_position = canvas.style.position;
     canvas.SDL3_original_top = canvas.style.top;
@@ -8685,7 +8650,7 @@ var ASM_CONSTS = {
     canvas.style.top = "0";
     canvas.style.left = "0";
   },
-  21719200: () => {
+  21719664: () => {
     var div = document.getElementById("SDL3_fill_document_background_elements");
     if (div) {
       if (div.SDL3_canvas_nextsib) {
@@ -8702,7 +8667,7 @@ var ASM_CONSTS = {
       div.remove();
     }
   },
-  21719759: () => {
+  21720223: () => {
     if (window.matchMedia) {
       var SDL3 = Module["SDL3"];
       SDL3.eventHandlerThemeChanged = function(event) {
@@ -8712,7 +8677,7 @@ var ASM_CONSTS = {
       SDL3.themeChangedMatchMedia.addEventListener("change", SDL3.eventHandlerThemeChanged);
     }
   },
-  21720081: ($0, $1, $2, $3, $4) => {
+  21720545: ($0, $1, $2, $3, $4) => {
     var title = UTF8ToString($0);
     var message = UTF8ToString($1);
     var background = UTF8ToString($2);
@@ -8732,7 +8697,7 @@ var ASM_CONSTS = {
     dialog.append(p);
     dialog.showModal();
   },
-  21720622: ($0, $1, $2, $3, $4, $5, $6, $7) => {
+  21721086: ($0, $1, $2, $3, $4, $5, $6, $7) => {
     var dialog_id = UTF8ToString($0);
     var text = UTF8ToString($1);
     var responseId = $2;
@@ -8773,7 +8738,7 @@ var ASM_CONSTS = {
     dialog.append(button);
     return true;
   },
-  21721631: $0 => {
+  21722095: $0 => {
     var dialog_id = UTF8ToString($0);
     var dialog = document.getElementById(dialog_id);
     if (!dialog) {
@@ -8781,7 +8746,7 @@ var ASM_CONSTS = {
     }
     return dialog.open;
   },
-  21721769: $0 => {
+  21722233: $0 => {
     var dialog_id = UTF8ToString($0);
     var dialog = document.getElementById(dialog_id);
     if (!dialog) {
@@ -8793,13 +8758,13 @@ var ASM_CONSTS = {
       return 0;
     }
   },
-  21721951: ($0, $1) => {
+  21722415: ($0, $1) => {
     alert(UTF8ToString($0) + "\n\n" + UTF8ToString($1));
   }
 };
 
 // Imports from the Wasm binary.
-var _malloc, _free, _SDL_free, _pthread_self, _web_state, _main, _wasmfs_create_opfs_backend, _web_net_receive, _web_net_peer_lost, _web_net_websocket_opened, _web_net_websocket_data, _web_net_websocket_closed, _web_p2p_fingerprint, _web_p2p_described, _web_p2p_receive, _web_mailbox, _SDL_malloc, _SDL_calloc, _SDL_realloc, _SDLEmscriptenCameraPermissionOutcome, _SDLEmscriptenThreadIterate, _Emscripten_HandlePointerEnter, _Emscripten_HandlePointerLeave, _Emscripten_HandlePointerGeneric, _Emscripten_HandleMouseButtonUpGlobal, _Emscripten_SendDragEvent, _Emscripten_SendDragCompleteEvent, _Emscripten_SendDragTextEvent, _Emscripten_SendDragFileEvent, _Emscripten_HandleLockKeysCheck, _Emscripten_SendSystemThemeChangedEvent, _requestFullscreenThroughSDL, _Emscripten_force_free, __emscripten_tls_init, _emscripten_builtin_memalign, __emscripten_proxy_main, __emscripten_run_callback_on_thread, __emscripten_set_offscreencanvas_size_on_thread, __emscripten_thread_init, ___set_thread_state, __emscripten_thread_crashed, _emscripten_proxy_execute_queue, _emscripten_proxy_finish, __emscripten_run_js_on_main_thread_done, __emscripten_run_js_on_main_thread, __emscripten_thread_free_data, __emscripten_thread_exit, __emscripten_check_mailbox, _setThrew, _emscripten_stack_set_limits, __emscripten_stack_restore, __emscripten_stack_alloc, _emscripten_stack_get_current, __wasmfs_read_file, __wasmfs_write_file, __wasmfs_mkdir, __wasmfs_rmdir, __wasmfs_open, __wasmfs_mknod, __wasmfs_unlink, __wasmfs_chdir, __wasmfs_symlink, __wasmfs_readlink, __wasmfs_write, __wasmfs_pwrite, __wasmfs_chmod, __wasmfs_fchmod, __wasmfs_lchmod, __wasmfs_llseek, __wasmfs_rename, __wasmfs_read, __wasmfs_pread, __wasmfs_truncate, __wasmfs_ftruncate, __wasmfs_close, __wasmfs_mmap, __wasmfs_msync, __wasmfs_munmap, __wasmfs_utime, __wasmfs_stat, __wasmfs_lstat, __wasmfs_mount, __wasmfs_identify, __wasmfs_readdir_start, __wasmfs_readdir_get, __wasmfs_readdir_finish, __wasmfs_get_cwd, _wasmfs_create_jsimpl_backend, _wasmfs_create_memory_backend, __wasmfs_opfs_record_entry, _wasmfs_create_file, _wasmfs_unmount, __indirect_function_table, wasmTable;
+var _malloc, _free, _SDL_free, _pthread_self, _web_state, _main, _wasmfs_create_opfs_backend, _web_net_receive, _web_net_peer_lost, _web_net_websocket_opened, _web_net_websocket_data, _web_net_websocket_closed, _web_p2p_fingerprint, _web_p2p_described, _web_p2p_receive, _web_mailbox, _SDL_malloc, _SDL_calloc, _SDL_realloc, _SDLEmscriptenCameraPermissionOutcome, _SDLEmscriptenThreadIterate, _Emscripten_HandlePointerEnter, _Emscripten_HandlePointerLeave, _Emscripten_HandlePointerGeneric, _Emscripten_HandleMouseButtonUpGlobal, _Emscripten_SendDragEvent, _Emscripten_SendDragCompleteEvent, _Emscripten_SendDragTextEvent, _Emscripten_SendDragFileEvent, _Emscripten_HandleLockKeysCheck, _Emscripten_SendSystemThemeChangedEvent, _requestFullscreenThroughSDL, _Emscripten_force_free, __emscripten_tls_init, _emscripten_builtin_memalign, __emscripten_proxy_main, __emscripten_run_callback_on_thread, __emscripten_set_offscreencanvas_size_on_thread, __emscripten_thread_init, ___set_thread_state, __emscripten_thread_crashed, _emscripten_proxy_execute_queue, _emscripten_proxy_finish, __emscripten_run_js_on_main_thread_done, __emscripten_run_js_on_main_thread, __emscripten_thread_free_data, __emscripten_thread_exit, __emscripten_check_mailbox, _setThrew, _emscripten_stack_set_limits, __emscripten_stack_restore, __emscripten_stack_alloc, _emscripten_stack_get_current, __wasmfs_read_file, __wasmfs_write_file, __wasmfs_mkdir, __wasmfs_rmdir, __wasmfs_open, __wasmfs_mknod, __wasmfs_unlink, __wasmfs_chdir, __wasmfs_symlink, __wasmfs_readlink, __wasmfs_write, __wasmfs_pwrite, __wasmfs_chmod, __wasmfs_fchmod, __wasmfs_lchmod, __wasmfs_llseek, __wasmfs_rename, __wasmfs_read, __wasmfs_pread, __wasmfs_truncate, __wasmfs_ftruncate, __wasmfs_close, __wasmfs_mmap, __wasmfs_msync, __wasmfs_munmap, __wasmfs_utime, __wasmfs_stat, __wasmfs_lstat, __wasmfs_mount, __wasmfs_readdir_start, __wasmfs_readdir_get, __wasmfs_readdir_finish, __wasmfs_get_cwd, _wasmfs_create_jsimpl_backend, _wasmfs_create_memory_backend, __wasmfs_opfs_record_entry, _wasmfs_create_file, _wasmfs_unmount, __indirect_function_table, wasmTable;
 
 function assignWasmExports(wasmExports) {
   _malloc = Module["_malloc"] = wasmExports["malloc"];
@@ -8884,7 +8849,6 @@ function assignWasmExports(wasmExports) {
   __wasmfs_stat = wasmExports["_wasmfs_stat"];
   __wasmfs_lstat = wasmExports["_wasmfs_lstat"];
   __wasmfs_mount = wasmExports["_wasmfs_mount"];
-  __wasmfs_identify = wasmExports["_wasmfs_identify"];
   __wasmfs_readdir_start = wasmExports["_wasmfs_readdir_start"];
   __wasmfs_readdir_get = wasmExports["_wasmfs_readdir_get"];
   __wasmfs_readdir_finish = wasmExports["_wasmfs_readdir_finish"];
@@ -9292,6 +9256,7 @@ function assignWasmImports() {
     /** @export */ random_get: _random_get,
     /** @export */ web_js_ask: _web_js_ask,
     /** @export */ web_js_fetch: _web_js_fetch,
+    /** @export */ web_js_map_download: _web_js_map_download,
     /** @export */ web_js_mcc_storage: _web_js_mcc_storage,
     /** @export */ web_js_mcc_storage_fence: _web_js_mcc_storage_fence,
     /** @export */ web_js_net_send: _web_js_net_send,
