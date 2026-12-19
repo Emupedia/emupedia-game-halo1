@@ -49,7 +49,7 @@ html, body { background: var(--ground); }
 @media (min-width: 939px) {
   #launcher .menu { position: sticky; top: 20px; }
 }
-#launcher .menu > a { display: block; padding: 12px 22px; border: 2px solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
+#launcher .menu > a { display: block; padding: calc(12px + 0.11em) 22px calc(12px - 0.11em); border: 2px solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
 #launcher .menu > a:hover, #launcher .menu > a:focus-visible, #launcher .menu > a.menu-current { border-color: var(--edge); background: var(--navy-deep); color: var(--text); text-shadow: 0 0 12px rgba(54, 175, 255, 0.8); outline: none; }
 #launcher .menu-note { margin: 18px 22px 0; font-size: 14px; line-height: 1.55; color: var(--soft); }
 #launcher .screens { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 36px; }
