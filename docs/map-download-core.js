@@ -322,6 +322,40 @@ async function settleSign(maps, manifest, changed) {
 }
 
 /**
+ * Deletes the map `name` (a file of the manifest) from the maps folder: the whole file, and the partial file that an earlier try left; then the sign is made true again, so that it does not name a file
+ * that is gone (the files that a disc copy's sign names besides the maps stay, and no sign is left when no map is).  A map that is not there is not an error.  A file that the game or another tab has open
+ * cannot be removed: a 'storage' DownloadError, and the file stays.  Answers { removed: the names of the files that were removed }.
+ */
+export async function deleteMap({ root, manifest, name }) {
+	if (!manifest.maps.has(name)) throw new Error(`${name} is not one of the maps in maps.json`);
+	let maps;
+	try {
+		maps = await root.getDirectoryHandle('maps');
+	} catch {
+		return { removed: [] };
+	}
+	const removed = [];
+	let failure = null;
+	for (const file of [name, `${name}.partial`]) {
+		try {
+			await maps.removeEntry(file);
+			removed.push(file);
+		} catch (error) {
+			if (error?.name === 'NotFoundError') continue;
+			failure ??= new DownloadError('storage', `${name}: it cannot be removed (${error?.message ?? error}); the game or another tab may have it open`);
+		}
+	}
+	// (whatever was removed, the sign is made as true as the files are, and a sign that cannot be written is told, not kept quiet: it would name a file that is gone)
+	try {
+		await settleSign(maps, manifest, true);
+	} catch (error) {
+		failure ??= error instanceof DownloadError ? error : new DownloadError('storage', `${name}: the list of the maps could not be updated (${error?.message ?? error})`);
+	}
+	if (failure) throw failure;
+	return { removed };
+}
+
+/**
  * Downloads the maps in `names` that are not whole yet, ui.map first and the others in their order, and keeps maps/.complete true after each one, so that the launcher never takes a map for the
  * game's data before it is whole.  `estimate()` is navigator.storage.estimate(): when it says the browser has less room than the maps need (and ROOM_MARGIN over), nothing is written and a 'room'
  * DownloadError says how much.  A map that fails leaves the ones before it whole and named; a 'room' error also removes the partial file, which would only hold the space.
