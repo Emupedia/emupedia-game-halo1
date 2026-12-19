@@ -16,7 +16,7 @@ const number = (name) => {
   assert.ok(match, `${name} is in web_map_download.h`);
   return Number(match[1]);
 };
-const STATE = { asked: number('_web_map_download_asked'), fetching: number('_web_map_download_fetching'), done: number('_web_map_download_done'), failed: number('_web_map_download_failed'), declined: number('_web_map_download_declined') };
+const STATE = { asked: number('_web_map_download_asked'), fetching: number('_web_map_download_fetching'), done: number('_web_map_download_done'), failed: number('_web_map_download_failed'), declined: number('_web_map_download_declined'), cancelled: number('_web_map_download_cancelled') };
 const MESSAGE_OFFSET = number('WEB_MAP_DOWNLOAD_MESSAGE_OFFSET');
 const MESSAGE_BYTES = number('WEB_MAP_DOWNLOAD_MESSAGE_BYTES');
 
@@ -46,10 +46,10 @@ function bridge(handler) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/web_map_download_library.js'), 'utf8'), context);
   const message = () => Buffer.from(bytes.subarray(BOX + MESSAGE_OFFSET, BOX + MESSAGE_OFFSET + MESSAGE_BYTES)).toString('utf8').replace(/\0.*$/s, '');
   // the game's side of a request: the generation first, then the state asked
-  function ask(name, generation = 1) {
+  function ask(name, generation = 1, ahead = 0) {
     words[GENERATION] = generation;
     words[STATE_WORD] = STATE.asked;
-    library.web_js_map_download(name, BOX, generation);
+    library.web_js_map_download(name, BOX, generation, ahead);
   }
   const tick = () => new Promise((resolve) => setImmediate(resolve));
   return { words, writes, library, ask, tick, message, state: () => words[STATE_WORD] };
@@ -58,7 +58,7 @@ function bridge(handler) {
 test('the library is an asynchronous proxy call, and its numbers are the header\'s', () => {
   const b = bridge(() => {});
   assert.equal(b.library.web_js_map_download__proxy, 'async');
-  assert.deepEqual(Object.values(STATE), [1, 2, 3, 4, 5]);
+  assert.deepEqual(Object.values(STATE), [1, 2, 3, 4, 5, 6]);
   assert.equal(MESSAGE_OFFSET, 8);
 });
 
@@ -125,7 +125,7 @@ test('a handler that has answered is not made to decline by what it does afterwa
   assert.equal(b.state(), STATE.fetching);
 });
 
-test('a state that is not one of the four is ignored', async () => {
+test('a state that is not one of the five is ignored', async () => {
   const b = bridge((name, report) => { report('whatever'); report('constructor'); report(undefined); report(4); });
   b.ask('x');
   await b.tick();
@@ -138,4 +138,22 @@ test('a reason longer than the room is cut by the runtime\'s own writer', async 
   b.ask('x');
   await b.tick();
   assert.equal(b.message().length, MESSAGE_BYTES - 1);
+});
+
+test('a cancel by the player is written as its own state, with no reason', async () => {
+  const b = bridge((name, report) => { report('fetching'); report('cancelled'); });
+  b.ask('x');
+  await b.tick();
+  assert.equal(b.state(), STATE.cancelled);
+  assert.equal(b.writes.length, 0);
+});
+
+test('the handler is told whether the game asks for the map to have it later', async () => {
+  const seen = [];
+  const b = bridge((name, report, options) => seen.push([name, options.ahead]));
+  b.ask('later', 1, 1);
+  await b.tick();
+  b.ask('now', 2, 0);
+  await b.tick();
+  assert.deepEqual(seen, [['later', true], ['now', false]]);
 });
