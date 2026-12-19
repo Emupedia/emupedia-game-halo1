@@ -280,6 +280,10 @@ remove their synthetic fixtures; neither launches a playable map. Set
 `WEB_MAP_IMPORT_RESULTS` or `WEB_MCC_STORAGE_RESULTS` to retain their JSON
 reports.
 
+`web_map_download.test.js` builds the request for a map (`web_map_download.c`)
+the same way, around a fake page, and `web_map_download_library.test.js` runs its
+JavaScript half with fakes.
+
 `web_settings.test.js` builds the setting mailbox with emcc (`WEB_EMCC`, or
 `emcc` on the PATH; it skips without) around fakes of the engine's functions,
 and runs it with node: the names and values it takes and refuses, the
@@ -460,6 +464,26 @@ multiply-adds). `tools/web_build.py` writes the graph.
   and the player's pause are never undone by it. Each request has one
   answer, and a page that gets none (the game shows no frames while it is
   loading, or hidden) gives up on its own.
+- **A map the game asks the page for.** A game of this machine's own maps
+  that is being set up, a host's pick in the lobby or a join, asks the page for
+  a stock map whose file is not in the browser's storage
+  (`cache_files_map_present` and `cache_files_give_time_to_precache`, through
+  `map_page_download_poll` in `port/linux/game`). The request is
+  `web_js_map_download` (`web_map_download_library.js`, an asynchronous proxy
+  call), which gives the level's name to `Module.haloMapDownload(name, report)`
+  and writes the answer into words of the game's memory (`web_map_download.h`):
+  the request's generation, set by the game, and the state the page reports
+  (`fetching`, `done`, `failed` with a reason, or `declined`). The game thread
+  never waits: it says "not yet" to the precache while the page has the map,
+  looks for the file again when the page says `done` (waiting a few seconds for
+  the storage to show it), and, when the page declines (a page with no handler,
+  no manifest or a map that is not in it), fails, or the file is never seen,
+  tells the player at the main menu (the page's reason, or the game's own "You
+  don't have the map") and leaves the network game, as when a map from the
+  host fails: it never goes on to the precache of a map that is not there,
+  which ends in the damaged disc error. A request for another map replaces the
+  first; the first's answer is ignored. A Custom Edition or MCC map is never
+  asked for, and nothing is sent to other machines.
 - **SDL.** SDL 3.4.16, the release the other builds use, built as an
   Emscripten port: windows, input, controllers and audio (an AudioWorklet).
   Its buffer is SDL's own size, not the desktop's 512 frames, which
@@ -544,6 +568,7 @@ jsDelivr).
 | `port/web/src/web_stubs.c` | UPnP and an MSVC intrinsic |
 | `port/web/src/web_shared.h`, `web_touch.c` | The words of memory the page reads and writes: frames shown, the touch controls' state |
 | `port/web/src/web_settings.h`, `web_settings.c` | The setting mailbox: the page's `set` and `get` of a setting, and its pause of a game played alone |
+| `port/web/src/web_map_download.h`, `web_map_download.c`, `web_map_download_library.js` | The request for a map that the game lacks: asked of the page, answered in words of memory |
 | `port/web/src/web_library.js`, `web_pre.js` | The JavaScript halves: messages to the page, the brokers' WebSockets, the workers' errors |
 | `port/web/site/` | The page (`index.html`, `app.js`, `style.css`), touch controls, rooms and WebRTC; separate Xbox, CE, MCC and mod importers; `map-import-storage.js` and `map-storage-worker.js` own browser transactions; service worker, manifest and icons |
 | `port/web/stamp_version.py`, `licenses.py` | `version.json` and `licenses.txt` |
