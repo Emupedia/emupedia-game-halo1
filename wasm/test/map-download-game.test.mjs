@@ -36,7 +36,7 @@ async function until(condition, what) {
  * the functions that the page would run every half second (tick runs them), and how often the manifest was read.  cancel() is the Cancel button.
  */
 function setup({ manifest = rawManifest(), lock, stopGraceMs = 30 } = {}) {
-	const events = [], workers = [], shown = [], ticks = [], clock = { time: 0 };
+	const events = [], workers = [], shown = [], ticks = [], logs = [], clock = { time: 0 };
 	let reads = 0, pressed = null;
 	const env = {
 		manifestUrl: URL_OF_MANIFEST,
@@ -47,7 +47,7 @@ function setup({ manifest = rawManifest(), lock, stopGraceMs = 30 } = {}) {
 		now: () => clock.time,
 		every: (fn) => { ticks.push(fn); return () => { ticks.splice(ticks.indexOf(fn), 1); }; },
 		stopGraceMs,
-		log: () => {},
+		log: (line) => logs.push(line),
 	};
 	const downloads = gameMapDownload(env);
 	/** a request, and the reports it gets, as the library of the web build is given them */
@@ -56,7 +56,7 @@ function setup({ manifest = rawManifest(), lock, stopGraceMs = 30 } = {}) {
 		const done = downloads.request(name, (state, message) => reports.push(message === undefined ? [state] : [state, message]), options);
 		return { reports, done };
 	};
-	return { events, workers, shown, clock, ticks, tick: () => [...ticks].forEach((fn) => fn()), cancel: () => pressed(), reads: () => reads, manifest, ask };
+	return { events, workers, shown, logs, clock, ticks, tick: () => [...ticks].forEach((fn) => fn()), cancel: () => pressed(), reads: () => reads, manifest, ask };
 }
 
 test('a map of the manifest is downloaded by the worker, reported fetching and then done, with a progress bar that says how it goes', async () => {
@@ -64,7 +64,8 @@ test('a map of the manifest is downloaded by the worker, reported fetching and t
 	const { reports } = s.ask('levels\\test\\bloodgulch\\bloodgulch');
 	await until(() => s.workers.length === 1, 'the worker is started');
 	assert.deepEqual(s.events, ['lock', 'worker']);
-	assert.deepEqual(s.workers[0].messages, [{ type: 'download', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, names: ['bloodgulch.map'] }]);
+	// (makeRoom: the player cannot press Delete from the game, so the worker may remove the maps that were written longest ago)
+	assert.deepEqual(s.workers[0].messages, [{ type: 'download', manifest: s.manifest, manifestUrl: URL_OF_MANIFEST, names: ['bloodgulch.map'], makeRoom: true }]);
 	assert.deepEqual(reports, [['fetching']]);
 	// (the panel is there as soon as the worker is, with what the manifest says of the map)
 	assert.deepEqual(s.shown.at(-1), { details: 'Downloading bloodgulch.map   0%   0 of 0 MB   calculating...', fraction: 0 });
@@ -196,10 +197,34 @@ test('a worker that fails is reported failed with the launcher\'s sentence, and 
 		s.workers[0].emit({ type: 'error', kind, message });
 		await until(() => reports.length === 2, 'the failure is reported');
 		assert.deepEqual(reports[1], ['failed', messageFor({ kind, message }, true)]);
-		assert.match(reports[1][1], new RegExp(message.slice(0, 20).replace(/[.]/g, '[.]')));
+		// (the game's dialog has room for two short lines, so what the error said is for the log)
+		assert.ok(s.logs.some((line) => line.includes('bloodgulch.map') && line.includes(message)), `${kind}: the log has what the error said`);
 		assert.deepEqual(s.events, ['lock', 'worker', 'release']);
 		assert.equal(s.workers[0].terminated, true);
 	}
+});
+
+test('the maps that the worker removed to make room are in the log and in the panel, which goes on saying so while the map comes', async () => {
+	const s = setup();
+	const { reports } = s.ask('levels\\test\\bloodgulch\\bloodgulch');
+	await until(() => s.workers.length === 1, 'the worker is started');
+	s.workers[0].emit({ type: 'removed', names: ['a10.map', 'a30.map'] });
+	assert.ok(s.logs.some((line) => line.includes('a10.map, a30.map') && line.includes('bloodgulch.map')), 'the log names them');
+	assert.match(s.shown.at(-1).details, /Downloading bloodgulch\.map.*Removed a10\.map, a30\.map to make room\.$/);
+	s.workers[0].emit({ type: 'progress', file: 'bloodgulch.map', done: 12000000, total: 22571008, index: 1, count: 1, doneAll: 12000000, totalAll: 22571008 });
+	assert.match(s.shown.at(-1).details, /12 of 23 MB.*Removed a10\.map, a30\.map to make room\.$/);
+	s.workers[0].emit({ type: 'done', fetched: ['bloodgulch.map'], files: ['bloodgulch.map'], bytes: 2500, removed: ['a10.map', 'a30.map'] });
+	await until(() => reports.length === 2, 'done is reported');
+	assert.deepEqual(reports[1], ['done']);
+});
+
+test('the figures of a refusal for room, which the worker sends with the error, are in the game\'s sentence', async () => {
+	const s = setup();
+	const { reports } = s.ask('bloodgulch');
+	await until(() => s.workers.length === 1, 'the worker is started');
+	s.workers[0].emit({ type: 'error', kind: 'small', message: 'The maps need 177 MB more ...', quota: 845e6, usage: 793e6 });
+	await until(() => reports.length === 2, 'the failure is reported');
+	assert.deepEqual(reports[1], ['failed', 'This site may keep 845 MB.\r\nThe map needs more room.']);
 });
 
 test('a worker that cannot run is reported failed too', async () => {
@@ -219,12 +244,13 @@ test('a lock that another tab holds is reported failed, with the sentence for it
 	assert.equal(reports[0][0], 'failed');
 	assert.match(reports[0][1], /another tab/i);
 	assert.equal(s.workers.length, 0);
-	// (a browser with no locks says what is wrong, which is not "busy")
+	// (a browser with no locks is not told it is "busy": the dialog gets the general sentence, and the log what is wrong)
 	const other = setup({ lock: async () => { throw new Error('This browser cannot safely coordinate map storage between tabs.'); } });
 	const second = other.ask('bloodgulch');
 	await until(() => second.reports.length === 1, 'the failure is reported');
 	assert.equal(second.reports[0][0], 'failed');
-	assert.match(second.reports[0][1], /cannot safely coordinate/);
+	assert.doesNotMatch(second.reports[0][1], /another tab/i);
+	assert.ok(other.logs.some((line) => /cannot safely coordinate/.test(line)));
 });
 
 test('requests for two maps are served one after the other, in order', async () => {

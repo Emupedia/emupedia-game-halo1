@@ -242,7 +242,7 @@ test('the maps come one after the other, ui.map first, and the sign names exactl
 	const maps = await s.root.getDirectoryHandle('maps');
 	assert.equal(JSON.parse(await (await (await maps.getFileHandle('.complete')).getFile()).text()).bytes, 3000 + 10000 + 2500);
 	assert.deepEqual(await checkData(s.root), { state: 'good' });
-	assert.deepEqual(result, { fetched: ['ui.map', 'b.map', 'a.map'], files: ['ui.map', 'a.map', 'b.map'], bytes: 15500 });
+	assert.deepEqual(result, { fetched: ['ui.map', 'b.map', 'a.map'], files: ['ui.map', 'a.map', 'b.map'], bytes: 15500, removed: [] });
 	assert.equal(fileBytes(maps, 'a.map.partial'), undefined);
 });
 
@@ -317,6 +317,101 @@ test('without room: a message with the figures before a byte is written, and no 
 	assert.equal(s.server.requests.length, 0);
 	assert.equal(await s.root.getDirectoryHandle('maps').then(async (maps) => fileBytes(maps, '.complete')), undefined);
 	await s.run(['ui.map', 'a.map'], { estimate: async () => ({ usage: 100, quota: 100 + needed }) });
+});
+
+test('the message of a refusal for room names the room that is kept for the game, so that the figures add up (more free than the maps need is still no room)', async () => {
+	const s = await setupMany(threeMaps());
+	// (13,000 bytes are needed, and 20 MB are free: that is more than the maps need, and less than the 64 MiB, 68 MB, that stay free)
+	await assert.rejects(s.run(['ui.map', 'a.map'], { estimate: async () => ({ usage: 0, quota: 20e6 }) }), (error) => error.kind === 'room'
+		&& error.message === 'The maps need 1 MB more and 68 MB must stay free for the game, but the browser has 20 MB free (it allows this site 20 MB in all, and 0 MB are in use).'
+		// (the figures are on the error too: the game's dialog has no room for the sentence, and says them in its own words)
+		&& error.quota === 20e6 && error.usage === 0);
+	assert.equal(s.server.requests.length, 0);
+});
+
+// ---- making room for a map that the game asks for
+
+const fourMaps = () => ({ ...threeMaps(), 'c.map': mapBytes(6000, { seed: 4 }) });
+
+/**
+ * The storage holds the maps in `present` (written in that order, so the first was written longest ago) and the browser has room for c.map (6000 bytes) and the margin, less `short` bytes.  run() asks for
+ * c.map the way the game does; `asked` counts how often the browser was asked how much room it has.
+ */
+async function crowded(short, { present = ['a.map', 'b.map', 'ui.map'], held = {}, makeRoom = true } = {}) {
+	const s = await setupMany(fourMaps());
+	const files = {};
+	for (const name of present) files[name] = held[name] ?? s.contents[name];
+	await withFiles(s.root, { ...files, '.complete': signText(present, 15500) });
+	let asked = 0;
+	const estimate = async () => { asked++; return { usage: 0, quota: ROOM_MARGIN + 6000 - short }; };
+	const names = async () => [...(await s.root.getDirectoryHandle('maps')).files.keys()].filter((name) => !name.startsWith('.')).sort();
+	return { ...s, names, asked: () => asked, run: (extra = {}) => s.run(['c.map'], { estimate, makeRoom, ...extra }) };
+}
+
+test('to make room for the map that the game asks for, the map that was written longest ago is removed, and only as many as are needed', async () => {
+	const s = await crowded(7000);
+	const result = await s.run();
+	assert.deepEqual(result.removed, ['a.map']);
+	assert.deepEqual(result.fetched, ['c.map']);
+	assert.deepEqual(await s.names(), ['b.map', 'c.map', 'ui.map']);
+	assert.deepEqual(await signOf(s.root), { files: ['ui.map', 'b.map', 'c.map'] });
+	assert.equal(s.asked(), 1, 'the room that was freed is counted, not asked again');
+});
+
+test('when one map is not enough, the next one written longest ago goes too, and ui.map never goes, however old it is', async () => {
+	const s = await crowded(12000, { present: ['ui.map', 'a.map', 'b.map'] });
+	const result = await s.run();
+	assert.deepEqual(result.removed, ['a.map', 'b.map']);
+	assert.deepEqual(await s.names(), ['c.map', 'ui.map']);
+});
+
+test('nothing is removed when the maps that can be would not make enough room: the player keeps them, and is told the storage is too small', async () => {
+	const s = await crowded(13000);
+	await assert.rejects(s.run(), (error) => error.kind === 'small' && /could be removed hold 1 MB\./.test(error.message) && /^The maps need 1 MB more and 68 MB must stay free for the game, but the browser has 68 MB free \(it allows this site 68 MB in all, and 0 MB are in use\), and the other maps/.test(error.message) && error.quota === ROOM_MARGIN + 6000 - 13000 && error.usage === 0);
+	assert.deepEqual(await s.names(), ['a.map', 'b.map', 'ui.map']);
+	assert.equal(s.server.requests.length, 0);
+	assert.deepEqual(await signOf(s.root), { files: ['a.map', 'b.map', 'ui.map'] });
+});
+
+test('a map that the game or another tab has open is not taken, and the one written after it is', async () => {
+	const s = await crowded(2000);
+	const maps = await s.root.getDirectoryHandle('maps');
+	const open = await (await maps.getFileHandle('a.map')).createSyncAccessHandle();
+	const result = await s.run();
+	assert.deepEqual(result.removed, ['b.map']);
+	assert.deepEqual(await s.names(), ['a.map', 'c.map', 'ui.map']);
+	open.close();
+	// (and when what is left that is not open is too little, nothing is removed at all)
+	const tight = await crowded(7000);
+	const held = await (await (await tight.root.getDirectoryHandle('maps')).getFileHandle('a.map')).createSyncAccessHandle();
+	await assert.rejects(tight.run(), (error) => error.kind === 'small');
+	assert.deepEqual(await tight.names(), ['a.map', 'b.map', 'ui.map']);
+	held.close();
+});
+
+test('a map of another build, which is the player\'s own, is not taken', async () => {
+	const own = mapBytes(9000, { build: '01.10.08.0000', seed: 9 });
+	const s = await crowded(7000, { held: { 'a.map': own } });
+	await assert.rejects(s.run(), (error) => error.kind === 'small');
+	assert.deepEqual(await s.names(), ['a.map', 'b.map', 'ui.map']);
+});
+
+test('without makeRoom, the same shortage is a room error and nothing is removed; with room enough, nothing is removed either', async () => {
+	const s = await crowded(7000, { makeRoom: false });
+	await assert.rejects(s.run(), (error) => error.kind === 'room');
+	assert.deepEqual(await s.names(), ['a.map', 'b.map', 'ui.map']);
+	const roomy = await crowded(-1000);
+	assert.deepEqual((await roomy.run()).removed, []);
+	assert.deepEqual(await roomy.names(), ['a.map', 'b.map', 'c.map', 'ui.map']);
+});
+
+test('the names of the maps that were removed are told when they go, before the map comes', async () => {
+	const s = await crowded(7000);
+	const told = [];
+	const result = await s.run({ onRemoved: (names) => told.push([...names]), onProgress: () => told.push('progress') });
+	assert.deepEqual(told[0], ['a.map']);
+	assert.ok(told.length > 1 && told.slice(1).every((item) => item === 'progress'), 'the progress comes after it');
+	assert.deepEqual(result.removed, ['a.map']);
 });
 
 test('a storage that fills up in the middle is a room error that leaves no partial file and the sign as it was', async () => {
@@ -477,7 +572,7 @@ test('a map that was cut short and is being repaired, and could not be, is not l
 
 test('no maps and nothing asked for: no sign is written', async () => {
 	const s = await setupMany(threeMaps());
-	assert.deepEqual(await s.run([]), { fetched: [], files: [], bytes: 0 });
+	assert.deepEqual(await s.run([]), { fetched: [], files: [], bytes: 0, removed: [] });
 	assert.equal(fileBytes(await s.root.getDirectoryHandle('maps'), '.complete'), undefined);
 });
 
