@@ -18,7 +18,7 @@
 <main id="launcher">
   <header class="masthead">
     <div class="masthead-inner">
-      <img src="icons/icon-192.png" alt="" width="68" height="68">
+      <img src="halo-icon.png" alt="" width="68" height="68">
       <div>
         <h1>Halo: Combat Evolved</h1>
         <p class="tagline">OpenCE in your browser, from your own Xbox disc, in Emupedia's game bar.</p>
@@ -39,7 +39,7 @@
         <a href="#settings-panel">Settings and data</a>
         <a href="#about-panel">About</a>
         <p class="menu-note">Keyboard: as on the desktop, but crouch is C (Ctrl would close the tab).</p>
-        <p class="menu-note"><a href="https://discord.com/invite/OpenCE" rel="noopener">Join us on Discord</a></p>
+        <p class="menu-note"><a href="https://discord.gg/emupedia-510149138491506688" rel="noopener">Join us on Discord</a></p>
       </nav>
 
       <div class="screens">
@@ -55,6 +55,11 @@
           </div>
           <p class="help">The game starts in this tab. Its own menus, saved games and settings stay in this browser.</p>
           <p id="play-note" class="help note"></p>
+          <!-- What this address needs and the browser lacks (map-download.js): a button that downloads it. Play stays the launcher's. -->
+          <div id="download-needed" class="rows" hidden>
+            <div class="row"><span class="row-label">Maps</span>
+              <button id="download-needed-start" type="button"></button></div>
+          </div>
           <div class="button-bar">
             <button id="play" class="primary play" disabled>Play</button>
           </div>
@@ -79,6 +84,22 @@
             <label class="button" id="folder-label">Choose a maps folder…
               <input type="file" id="folder-input" webkitdirectory multiple hidden>
             </label>
+          </div>
+          <!-- The maps that the site offers for download (maps.json): shown by map-download.js when the site has the file. Its ids are the page's own, not OpenCE's. -->
+          <div id="download-block" hidden>
+            <h3>Download maps</h3>
+            <p class="help">No disc image? The maps can also be downloaded, one map at a time. Each is checked as it arrives and kept in this
+              browser's storage, as the maps copied from a disc are.</p>
+            <p id="download-status" class="help note" role="status"></p>
+            <ul id="download-list" class="downloads"></ul>
+            <div id="download-progress" class="row progress" hidden>
+              <div class="progress-bar"><div id="download-bar"></div></div>
+              <p id="download-text" class="note" role="status"></p>
+            </div>
+            <div class="button-bar">
+              <button id="download-start" type="button" disabled>Nothing to download</button>
+              <button id="download-stop" type="button" hidden>Stop</button>
+            </div>
           </div>
         </section>
 
@@ -191,10 +212,8 @@
               <dd class="row-value" id="about-network">–</dd></div>
           </dl>
           <div class="button-bar links">
-            <a href="https://discord.com/invite/OpenCE" rel="noopener">Discord</a>
-            <a href="https://github.com/OpenCommunityEdition/OpenCE">Source</a>
-            <a href="https://github.com/OpenCommunityEdition/OpenCE/releases/latest">Linux, Windows and Android
-              builds</a>
+            <a href="https://discord.gg/emupedia-510149138491506688" rel="noopener">Discord</a>
+            <a href="https://github.com/Emupedia/emupedia-game-halo1" rel="noopener">Source</a>
             <a href="https://github.com/Emupedia/emupedia-shell" rel="noopener">EmuShell</a>
             <a href="licenses.txt">Licences</a>
           </div>
@@ -202,12 +221,6 @@
       </div>
     </div>
   </div>
-
-  <footer class="site-footer">
-    <p>OpenCE is an unofficial fan project. It is not endorsed by or affiliated with Microsoft, Xbox Game Studios,
-      Halo Studios or Bungie. Halo and Halo: Combat Evolved are trademarks of Microsoft Corporation;
-      Halo © Microsoft Corporation. No game data is included: you need your own copy of the game.</p>
-  </footer>
 </main>
 
 <div id="game" hidden>
@@ -223,9 +236,15 @@
     <button id="invite-copy">Copy</button>
     <button id="invite-close" aria-label="Hide">Hide</button>
   </div>
+  <!-- A map that the game asked for and the page is downloading (map-download-game.js): a bar, its line and Cancel, over the game. The shell's frame takes it with the other layers (shell-config.js). -->
+  <div id="map-progress" class="map-progress" role="group" aria-label="Map download" hidden>
+    <p id="map-progress-text"></p>
+    <div id="map-progress-bar" role="progressbar" aria-label="Map download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="map-progress-fill"></div></div>
+    <button id="map-progress-cancel" type="button">Cancel</button>
+  </div>
   <!-- OpenCE's toolbar: its page's Fullscreen and Quit. boot.js hides it once the game bar of the shell is up; it stays if the shell cannot be loaded. -->
   <div class="toolbar" id="toolbar">
-    <a class="button" id="discord" href="https://discord.com/invite/OpenCE" target="_blank" rel="noopener"
+    <a class="button" id="discord" href="https://discord.gg/emupedia-510149138491506688" target="_blank" rel="noopener"
       title="Our Discord, in a new tab (the game goes on)">Join Discord</a>
     <button id="fullscreen" title="Fullscreen">Fullscreen</button>
     <button id="leave" title="Back to the launcher (the game stops)">Quit</button>

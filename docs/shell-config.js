@@ -38,8 +38,9 @@ export function webFrames(getGame) {
 	};
 }
 
-// What OpenCE's page shows over the game, inside #game beside the canvas: the touch controls, the loading spinner and the invite link of a game hosted for the internet.
-const LAYERS = ['touch', 'starting', 'invite'];
+// What the page shows over the game, inside #game beside the canvas: the touch controls, the loading spinner and the invite link of a game hosted for the internet (OpenCE's), and the line for a map
+// that the game asked for and is being downloaded (the page's own, map-download-game.js).
+const LAYERS = ['touch', 'starting', 'invite', 'map-progress'];
 
 /**
  * Moves those layers into the shell's frame.  The frame is what the shell's fullscreen button takes fullscreen (OpenCE's page takes #game, which holds them): anything that is outside it is not seen
