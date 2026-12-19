@@ -1,9 +1,9 @@
 {
- "version": "32980dcc085860ab",
+ "version": "e7d574c29a016872",
  "release": "",
  "build": 567,
  "flavor": "release",
- "commit": "2a41d19ee964b5598c985d1f79e90a0fe65be5c6",
+ "commit": "12271994e458c54a18ca4dee399972b807d85641",
  "network_version": 45,
  "files": [
   "app.js",
