@@ -58,10 +58,10 @@ export function gameMapDownload({ loadManifest, manifestUrl, lock, startWorker, 
 
 	// one map: the lock, the worker, and then what the game is told
 	const run = async (entry, loaded) => {
-		let release = null, worker = null, stopLooking = null, outcome = null, began = false;
+		let release = null, worker = null, stopLooking = null, outcome = null, began = false, note = '';
 		const line = progressLine({ now });
 		const paint = () => {
-			if (!entry.cancelled) panel.show({ details: line.text(entry.ahead), fraction: line.fraction() });
+			if (!entry.cancelled) panel.show({ details: note ? `${line.text(entry.ahead)}   ${note}` : line.text(entry.ahead), fraction: line.fraction() });
 		};
 		current = { entry, worker: null, end: null };
 		try {
@@ -83,7 +83,12 @@ export function gameMapDownload({ loadManifest, manifestUrl, lock, startWorker, 
 				current.end = reject;
 				worker = current.worker = startWorker();
 				worker.onmessage = ({ data }) => {
-					if (data.type === 'progress') {
+					if (data.type === 'removed') {
+						// (the player is told which maps went for this one, in the panel, and the log keeps it)
+						note = `Removed ${data.names.join(', ')} to make room.`;
+						log(`the map ${entry.file} for the game needed room: removed ${data.names.join(', ')}`);
+						paint();
+					} else if (data.type === 'progress') {
 						if (entry.cancelled) return;
 						// (the first message has what the partial file of an earlier try already holds: the numbers begin there, not at the panel's first line, which had no bytes)
 						if (!began) {
@@ -93,13 +98,16 @@ export function gameMapDownload({ loadManifest, manifestUrl, lock, startWorker, 
 						line.feed(data);
 						paint();
 					} else if (data.type === 'done') resolve(data);
-					else if (data.type === 'error') reject(Object.assign(new Error(data.message), { kind: data.kind }));
+					else if (data.type === 'error') reject(Object.assign(new Error(data.message), { kind: data.kind, quota: data.quota, usage: data.usage }));
 				};
 				worker.onerror = (event) => reject(new Error(event?.message || 'the worker failed'));
-				worker.postMessage({ type: 'download', manifest: loaded.raw, manifestUrl, names: [entry.file] });
+				// (makeRoom: the player cannot press Delete from the game, so the maps that were written longest ago may be removed for this one)
+				worker.postMessage({ type: 'download', manifest: loaded.raw, manifestUrl, names: [entry.file], makeRoom: true });
 			});
 			outcome = ['done'];
 		} catch (error) {
+			// (the game's dialog has room for two short lines: what the error said is kept here)
+			log(`the map ${entry.file} could not be downloaded for the game: ${error?.message ?? error}`);
 			outcome = ['failed', messageFor(error, true)];
 		} finally {
 			stopLooking?.();

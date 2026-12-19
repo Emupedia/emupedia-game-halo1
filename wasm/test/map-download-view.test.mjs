@@ -159,17 +159,55 @@ test('the order of the list does not depend on the order of the manifest', () =>
 
 test('the sentences for a download that the game asked for say what to do from the game, where there is no Download button', () => {
 	const said = (kind, message) => messageFor({ kind, message }, true);
-	assert.match(said('network', 'a10.map.001: the server answered 404'), /a10\.map\.001: the server answered 404.*Check the connection and pick the map again/);
-	assert.match(said('room', 'The maps need 150 MB more and the browser has 30 MB free.'), /150 MB more.*30 MB free\. Free some space.*pick the map again/);
-	assert.match(said('storage', 'x.map: its file cannot be opened'), /Close other tabs.*pick the map again/);
-	assert.match(said('busy', 'x'), /^Another tab of this page is downloading maps\. Wait for it to end, or close it, then pick the map again\.$/);
+	assert.match(said('network', 'a10.map.001: the server answered 404'), /connection.*Pick it again/s);
+	assert.match(said('room', 'The maps need 150 MB more and the browser has 30 MB free.'), /No room.*Delete maps/s);
+	assert.match(said('storage', 'x.map: its file cannot be opened'), /Close\s+other tabs.*pick it again/s);
+	assert.match(said('busy', 'x'), /Another tab.*Close it, pick again/s);
 	assert.match(said('stopped', 'x.map: stopped after 1024 bytes'), /^Stopped\. Pick the map again/);
-	assert.match(said('bytes', 'x.map: chunk 3 is not the one the manifest has (3 tries)'), /chunk 3.*not kept/);
-	assert.match(said('header', 'x does not begin as a map that the game loads'), /removed/);
-	assert.match(said('whatever', 'it broke'), /^The download failed: it broke/);
+	assert.match(said('bytes', 'x.map: chunk 3 is not the one the manifest has (3 tries)'), /wrong bytes.*Try again later/s);
+	assert.match(said('header', 'x does not begin as a map that the game loads'), /not a map of this.*removed/s);
+	assert.match(said('whatever', 'it broke'), /^The download failed\./);
 	for (const kind of ['network', 'bytes', 'room', 'header', 'storage', 'stopped', 'busy', 'whatever']) assert.doesNotMatch(said(kind, 'x'), /press Download|Download again|Download to/i, kind);
 	// (the launcher's own sentences are as they were)
 	assert.match(messageFor({ kind: 'network', message: 'x' }), /press Download again/);
+});
+
+test('the sentences for the game fit its dialog: two lines of 28 characters at most, whatever the error said', () => {
+	// (the game shows the sentence in its ATTENTION dialog, after its own two lines and a blank one; a longer one runs out of the frame and over "Press START to Continue")
+	const long = 'bloodgulch.map: a message that goes on and on about what the server answered and what the page found in what came';
+	for (const kind of ['network', 'bytes', 'room', 'small', 'header', 'storage', 'stopped', 'busy', 'whatever', undefined]) {
+		const lines = messageFor({ kind, message: long }, true).split('\r\n');
+		assert.ok(lines.length <= 2, `${kind}: ${lines.length} lines`);
+		for (const line of lines) assert.ok(line.length > 0 && line.length <= 28, `${kind}: "${line}" is ${line.length} characters`);
+		assert.doesNotMatch(messageFor({ kind, message: long }, true), /bloodgulch|server answered/, `${kind}: what the error said is for the log`);
+	}
+	const said = (kind) => messageFor({ kind, message: 'x' }, true);
+	assert.equal(said('room'), 'No room in the browser.\r\nDelete maps you do not play.');
+	// (without figures, as for an error that the worker did not give any)
+	assert.equal(said('small'), 'The browser keeps too little\r\nfor this map.');
+	// (with them, the room that the browser allows the site, which decides whether a map fits: the game says it in its two lines)
+	const figures = (kind, quota, usage) => messageFor({ kind, message: 'x', quota, usage }, true);
+	assert.equal(figures('small', 845e6, 793e6), 'This site may keep 845 MB.\r\nThe map needs more room.');
+	assert.equal(figures('small', 1.86e9, 756e6), 'This site may keep 1.86 GB.\r\nThe map needs more room.');
+	assert.equal(figures('room', 845e6, 793e6), '52 MB of 845 MB free.\r\nDelete maps you do not play.');
+	assert.equal(figures('room', 1.86e9, 756e6), '1.10 GB of 1.86 GB free.\r\nDelete maps you do not play.');
+	assert.equal(figures('room', 800e6, 900e6), '0 MB of 800 MB free.\r\nDelete maps you do not play.');
+	assert.equal(figures('room', Infinity, 1), 'No room in the browser.\r\nDelete maps you do not play.');
+	for (const [kind, quota, usage] of [['small', 999e6, 0], ['small', 9.99e9, 0], ['room', 9.99e9, 8.99e9], ['room', 999e6, 1]]) for (const line of figures(kind, quota, usage).split('\r\n')) assert.ok(line.length <= 28, `${kind} ${quota}: "${line}"`);
+	assert.equal(said('network'), 'The connection failed.\r\nPick it again to go on.');
+	assert.equal(said('busy'), 'Another tab is downloading\r\nmaps. Close it, pick again.');
+	assert.equal(said('stopped'), 'Stopped. Pick the map again\r\nto go on.');
+	assert.equal(said('whatever'), 'The download failed.\r\nPick the map again.');
+});
+
+test('a storage that is too small even without the other maps says so, and does not tell the player to delete what is not there', () => {
+	const said = 'The maps need 177 MB more and 64 MB must stay free for the game, but the browser has 52 MB free, and the other maps that could be removed hold 0 MB.';
+	for (const where of [false, 'play']) {
+		const text = messageFor({ kind: 'small', message: said }, where);
+		assert.match(text, /could be removed hold 0 MB\. This browser lets the site keep too little for it/);
+		assert.match(text, /another browser/);
+		assert.doesNotMatch(text, /Free some space/);
+	}
 });
 
 test('the sentences for a download that Play started say to press Play again, where there is no Download button to press', () => {

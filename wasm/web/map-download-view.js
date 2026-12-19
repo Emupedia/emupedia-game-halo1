@@ -161,21 +161,40 @@ export function progressLine({ now } = {}) {
 }
 
 /**
+ * What the game's dialog says of a download that it asked for: two lines at most, 28 characters each (the dialog shows the sentence under its own two lines and a blank one, and a longer one runs out
+ * of the frame and over "Press START to Continue").  What the error said is not in it: the page puts that in the log (map-download-game.js).
+ */
+const GAME_SENTENCES = {
+	network: () => 'The connection failed.\r\nPick it again to go on.',
+	bytes: () => 'The server sent wrong bytes.\r\nTry again later.',
+	// (with the figures that the worker gave from the browser, the room that is left of what the site may keep; without them, in general words)
+	room: ({ quota, usage }) => `${Number.isFinite(quota) && Number.isFinite(usage) ? `${formatSize(Math.max(0, quota - usage))} of ${formatSize(quota)} free.` : 'No room in the browser.'}\r\nDelete maps you do not play.`,
+	small: ({ quota }) => (Number.isFinite(quota) ? `This site may keep ${formatSize(quota)}.\r\nThe map needs more room.` : 'The browser keeps too little\r\nfor this map.'),
+	header: () => 'That is not a map of this\r\nbuild. It was removed.',
+	storage: () => 'The storage failed. Close\r\nother tabs, pick it again.',
+	stopped: () => 'Stopped. Pick the map again\r\nto go on.',
+	busy: () => 'Another tab is downloading\r\nmaps. Close it, pick again.',
+};
+const GAME_SENTENCE_OTHERWISE = 'The download failed.\r\nPick the map again.';
+
+/**
  * A sentence for a failed download (a DownloadError of map-download-core.js, or 'busy' for a tab that holds the storage): what happened, and what to do.  `where` is for a download that was not
- * started by the Download button: true for one that the game asked for (map-download-game.js: the player reads it at the game's main menu, and tries again by picking the map again), 'play' for the
- * one that Play started (the player tries again by pressing Play).
+ * started by the Download button: true for one that the game asked for (map-download-game.js: the player reads it in the game's dialog, in GAME_SENTENCES' two short lines, and tries again by
+ * picking the map again), 'play' for the one that Play started (the player tries again by pressing Play).
  */
 export function messageFor(error, where = false) {
+	if (where === true) return GAME_SENTENCES[error?.kind]?.(error) ?? GAME_SENTENCE_OTHERWISE;
 	const said = String(error?.message ?? '').replace(/[.\s]+$/, '');
 	const again = where === 'play' ? 'press Play again' : where ? 'pick the map again' : 'press Download again';
 	switch (error?.kind) {
 		case 'network': return `${said}. Check the connection and ${again}: it continues where it stopped.`;
 		case 'bytes': return `${said}. The server sent bytes that this page does not expect, so they were not kept. Try again later.`;
 		case 'room': return `${said}. Free some space (the saved data of sites you do not use, or maps you do not play) and ${again}.`;
+		case 'small': return `${said}. This browser lets the site keep too little for it, even without the other maps. Use another browser that allows more storage.`;
 		case 'header': return `${said}. The file was removed. The server may hold a map of another build of the game.`;
 		case 'storage': return `${said}. Close other tabs of this page and ${again}.`;
 		case 'stopped': return where === 'play' ? 'Stopped. Press Play to continue where it stopped.' : where ? 'Stopped. Pick the map again to continue where it stopped.' : 'Stopped. Press Download to continue where it stopped.';
-		case 'busy': return where === true ? 'Another tab of this page is downloading maps. Wait for it to end, or close it, then pick the map again.' : `Another tab of this page has the game or a copy of the maps open. Close it, then ${again}.`;
+		case 'busy': return `Another tab of this page has the game or a copy of the maps open. Close it, then ${again}.`;
 		default: return `The download failed: ${said}`;
 	}
 }

@@ -9,7 +9,7 @@ const notFound = (what) => named('NotFoundError', `${what} was not found`);
 
 /** The root of a storage.  quota: the most bytes all the files may hold together (default none); move: false takes FileSystemFileHandle.move() away, 'throws' makes it fail as a browser without it does. */
 export function fakeRoot({ quota = Infinity, move = true } = {}) {
-	const shared = { quota, move, directories: [] };
+	const shared = { quota, move, directories: [], tick: 0 };
 	const root = makeDirectory('', shared);
 	root.setQuota = (bytes) => { shared.quota = bytes; };
 	root.used = () => shared.directories.reduce((sum, directory) => sum + [...directory.files.values()].reduce((inner, file) => inner + file.data.length, 0), 0);
@@ -24,7 +24,7 @@ function makeDirectory(name, shared) {
 		async getFileHandle(fileName, { create = false } = {}) {
 			if (!files.has(fileName)) {
 				if (!create) throw notFound(fileName);
-				files.set(fileName, { data: new Uint8Array(0), open: false });
+				files.set(fileName, { data: new Uint8Array(0), open: false, modified: ++shared.tick });
 			}
 			return makeFile(fileName, directory, shared);
 		},
@@ -57,10 +57,12 @@ function makeFile(name, parent, shared) {
 	const handle = {
 		kind: 'file', name,
 		async getFile() {
-			const { data } = record();
+			const { data, modified } = record();
 			const bytes = data.slice();
 			return {
 				size: bytes.length,
+				// (a count of writes, not a time: the file that was written least recently has the smallest)
+				lastModified: modified,
 				async text() { return new TextDecoder().decode(bytes); },
 				async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length); },
 				slice: (from, to) => ({ arrayBuffer: async () => bytes.slice(from, to).buffer }),
@@ -81,6 +83,7 @@ function makeFile(name, parent, shared) {
 				},
 				write(buffer, { at = 0 } = {}) {
 					const target = live();
+					target.modified = ++shared.tick;
 					const bytes = new Uint8Array(buffer.buffer ?? buffer, buffer.byteOffset ?? 0, buffer.byteLength);
 					const end = at + bytes.length;
 					const grown = Math.max(0, end - target.data.length);
