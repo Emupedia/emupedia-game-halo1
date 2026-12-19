@@ -90,7 +90,7 @@ async function finish(directory, handle, from, to, block) {
  * request; a server that answers a range with the whole file is taken from the start of that file.  onBytes(done) says how many bytes of the map are in the file, after each chunk;
  * shouldStop() is asked after each.  Throws a DownloadError; what was verified stays in the partial file, except after a 'header' error, which removes it.
  */
-export async function downloadMap({ directory, entry, manifestUrl, chunk, builds, fetch = globalThis.fetch, sha256 = sha256Hex, onBytes = () => {}, shouldStop = () => false, stallMs = 30000 }) {
+export async function downloadMap({ directory, entry, manifestUrl, chunk, builds, fetch = globalThis.fetch, sha256 = sha256Hex, onBytes = () => {}, onReceived = () => {}, clock = () => performance.now(), receivedEveryMs = 250, shouldStop = () => false, stallMs = 30000 }) {
 	const partialName = `${entry.name}.partial`;
 	const files = filesOf(entry);
 	let handle, access;
@@ -107,6 +107,8 @@ export async function downloadMap({ directory, entry, manifestUrl, chunk, builds
 	try {
 		let done = await verifiedPrefix(access, entry, chunk, sha256);
 		let tries = 0;
+		// what onReceived has been told so far (it only goes up: a chunk that is fetched again starts below it), and when
+		let high = done, receivedAt = -Infinity;
 		onBytes(done);
 		if (shouldStop()) throw new DownloadError('stopped', `${entry.name}: stopped after ${done} bytes`);
 
@@ -172,8 +174,18 @@ export async function downloadMap({ directory, entry, manifestUrl, chunk, builds
 							filled = 0;
 							tries = 0;
 							want = chunkLength(entry, chunk, done);
+							high = Math.max(high, done);
 							onBytes(done);
 							if (shouldStop()) throw new DownloadError('stopped', `${entry.name}: stopped after ${done} bytes`);
+						}
+						// (the bytes that came and are not yet a checked chunk: a bar that waits for the chunk would move in steps of a chunk)
+						if (done + filled > high) {
+							const time = clock();
+							if (time - receivedAt >= receivedEveryMs) {
+								receivedAt = time;
+								high = done + filled;
+								onReceived(high);
+							}
 						}
 					}
 				} finally {
@@ -315,7 +327,7 @@ async function settleSign(maps, manifest, changed) {
  * DownloadError says how much.  A map that fails leaves the ones before it whole and named; a 'room' error also removes the partial file, which would only hold the space.
  * onProgress({ file, done, total, index, count, doneAll, totalAll }): `index` counts from 1 among the maps that are fetched.  Answers { fetched, files, bytes }.
  */
-export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, sha256, estimate = () => globalThis.navigator?.storage?.estimate?.(), onProgress = () => {}, shouldStop }) {
+export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, sha256, clock, estimate = () => globalThis.navigator?.storage?.estimate?.(), onProgress = () => {}, shouldStop }) {
 	for (const name of names) if (!manifest.maps.has(name)) throw new Error(`${name} is not one of the maps in maps.json`);
 	const ordered = [...new Set(names)].sort((a, b) => (b === 'ui.map') - (a === 'ui.map'));
 	const maps = await root.getDirectoryHandle('maps', { create: true });
@@ -338,10 +350,12 @@ export async function downloadMaps({ root, manifest, manifestUrl, names, fetch, 
 	for (const [at, name] of todo.entries()) {
 		const entry = manifest.maps.get(name);
 		if (shouldStop?.()) throw new DownloadError('stopped', `Stopped before ${name}.`);
+		// (the checked bytes and the bytes that came, which are more, are told the same way: the page draws a bar from them)
+		const report = (done) => onProgress({ file: name, done, total: entry.bytes, index: at + 1, count: todo.length, doneAll: before + done, totalAll });
 		try {
 			await downloadMap({
-				directory: maps, entry, manifestUrl, chunk: manifest.chunk, builds: manifest.build, fetch, sha256, shouldStop,
-				onBytes: (done) => onProgress({ file: name, done, total: entry.bytes, index: at + 1, count: todo.length, doneAll: before + done, totalAll }),
+				directory: maps, entry, manifestUrl, chunk: manifest.chunk, builds: manifest.build, fetch, sha256, clock, shouldStop,
+				onBytes: report, onReceived: report,
 			});
 		} catch (error) {
 			// (a partial file that was not whole would only hold the space that is short; one that is whole and checked stays for the next try)

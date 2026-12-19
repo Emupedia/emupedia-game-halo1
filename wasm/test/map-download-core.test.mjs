@@ -342,6 +342,59 @@ test('progress says which map of how many, and how many bytes of all', async () 
 	assert.ok(events.some((event) => event.file === 'ui.map' && event.index === 1 && event.count === 2));
 });
 
+// ---- progress as the bytes come: the bar moves between two checked chunks, and a reading of it is never a step back
+
+/** A clock that moves `step` ms each time it is read; `state.time` is the time now. */
+const ticking = (step = 100) => {
+	const state = { time: 0 };
+	return { state, clock: () => (state.time += step) };
+};
+
+test('the bytes that have come are reported between two checked chunks, at most every quarter second, and never fewer than before', async () => {
+	const s = await setup({ parts: false });
+	const { state, clock } = ticking(100);
+	const events = [];
+	await s.run({ clock, onBytes: (done) => events.push(['checked', done, state.time]), onReceived: (received) => events.push(['received', received, state.time]) });
+	const received = events.filter((event) => event[0] === 'received');
+	const checked = events.filter((event) => event[0] === 'checked');
+	assert.ok(received.some((event) => !checked.some((other) => other[1] === event[1])), 'a count that no checked chunk ends at');
+	assert.deepEqual(events.map((event) => event[1]), events.map((event) => event[1]).sort((a, b) => a - b));
+	for (let at = 1; at < received.length; at++) assert.ok(received[at][2] - received[at - 1][2] >= 250, `${received[at - 1][2]} then ${received[at][2]}`);
+	assert.ok(received.length >= 5 && received.length < 20, `${received.length} reports`);
+});
+
+test('a download that goes on from a partial file reports the checked part first, and then what comes after it', async () => {
+	const s = await setup();
+	await leave(s.directory, s.bytes.subarray(0, 2048));
+	const { clock } = ticking(300);
+	const events = [];
+	await s.run({ clock, onBytes: (done) => events.push(['checked', done]), onReceived: (received) => events.push(['received', received]) });
+	assert.deepEqual(events[0], ['checked', 2048]);
+	assert.ok(events.find((event) => event[0] === 'received')[1] > 2048);
+});
+
+test('a chunk that is fetched again does not make the count of bytes that came go back', async () => {
+	const s = await setup();
+	const wrong = Buffer.from(s.bytes);
+	wrong[5000] ^= 1;
+	const { clock } = ticking(300);
+	const counts = [];
+	await assert.rejects(s.run({ fetch: fakeServer(stored(s.entry, wrong)).fetch, clock, onBytes: (done) => counts.push(done), onReceived: (received) => counts.push(received) }), (error) => error.kind === 'bytes');
+	assert.ok(counts.length > 4);
+	assert.deepEqual(counts, [...counts].sort((a, b) => a - b));
+});
+
+test('the progress of all the maps carries the bytes that have come, so that the bar moves inside a map', async () => {
+	const s = await setupMany(threeMaps());
+	const { clock } = ticking(300);
+	const events = [];
+	await s.run(['ui.map', 'a.map'], { clock, onProgress: (event) => events.push(event) });
+	assert.ok(events.some((event) => event.file === 'a.map' && event.done % CHUNK !== 0 && event.done < event.total), 'a count inside a chunk');
+	assert.ok(events.every((event, at) => at === 0 || event.doneAll >= events[at - 1].doneAll));
+	assert.ok(events.every((event) => event.doneAll === (event.file === 'a.map' ? 3000 : 0) + event.done && event.totalAll === 13000));
+	assert.deepEqual(events.at(-1), { file: 'a.map', done: 10000, total: 10000, index: 2, count: 2, doneAll: 13000, totalAll: 13000 });
+});
+
 test('what a partial file already holds is not asked of the storage again', async () => {
 	const s = await setupMany(threeMaps());
 	await withFiles(s.root, { 'a.map.partial': s.contents['a.map'].subarray(0, 4096) });
