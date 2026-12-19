@@ -459,10 +459,10 @@ multiply-adds). `tools/web_build.py` writes the graph.
   (`cache_files_map_present` and `cache_files_give_time_to_precache`, through
   `map_page_download_poll` in `port/linux/game`). The request is
   `web_js_map_download` (`web_map_download_library.js`, an asynchronous proxy
-  call), which gives the level's name to `Module.haloMapDownload(name, report)`
+  call), which gives the level's name to `Module.haloMapDownload(name, report, { ahead })`
   and writes the answer into words of the game's memory (`web_map_download.h`):
   the request's generation, set by the game, and the state the page reports
-  (`fetching`, `done`, `failed` with a reason, or `declined`). The game thread
+  (`fetching`, `done`, `failed` with a reason, `declined`, or `cancelled`). The game thread
   never waits: it says "not yet" to the precache while the page has the map,
   looks for the file again when the page says `done` (waiting a few seconds for
   the storage to show it), and, when the page declines (a page with no handler,
@@ -472,7 +472,30 @@ multiply-adds). `tools/web_build.py` writes the graph.
   host fails: it never goes on to the precache of a map that is not there,
   which ends in the damaged disc error. A request for another map replaces the
   first; the first's answer is ignored. A Custom Edition or MCC map is never
-  asked for, and nothing is sent to other machines.
+  asked for, and nothing is sent to other machines. A level that is chosen by
+  name (the menu's Campaign, `?map=`, the next level of a campaign) whose map
+  is not in the storage asks the page for it too (`map_page_download_level_start`,
+  called by `main_change_map_name` and `main_setup_connection`): the answer is
+  start now, wait or go back. While it waits, the change of level stays
+  pending, the menu is held (not faded; the frames go on) and the page's panel
+  shows the map coming, with a Cancel button; the level starts when the map
+  is whole and seen. A map that is not coming (the download failed, the page
+  declines it, the file is never seen) goes back to the main menu with the
+  page's reason or the game's own "You don't have the map ...", and does not
+  touch a network game; a Cancel by the player goes back with no message, and
+  picking the level again goes on from the partial file. A level named at
+  start-up is begun again once the menu is up, because the menu's own load of
+  the last level played replaces its name (`main_load_last_solo_map`); so is
+  the campaign's next level when the level that was played ends with its map
+  still coming: no menu is up then, so the game goes to the menu, and the level
+  is begun anew there (no saved game taken, as before). While a
+  campaign level is played (`main_change_map_name`, `main_setup_connection`),
+  `map_page_download_prefetch_next` asks the page, ahead (`web_map_download_ask_ahead`),
+  for the map of the level after it (a10, a30, a50, b30, b40, c10, c20, c40, d20,
+  d40: `scenario_paths` of `main.c`) when it is not there, and forgets the
+  request: the level start of that map reads the answer later. The setting
+  `network.map_prefetch` (on) turns it off. The request has one more state,
+  `cancelled`, which the game takes like `done`.
 - **SDL.** SDL 3.4.16, the release the other builds use, built as an
   Emscripten port: windows, input, controllers and audio (an AudioWorklet).
   Its buffer is SDL's own size, not the desktop's 512 frames, which
@@ -481,10 +504,19 @@ multiply-adds). `tools/web_build.py` writes the graph.
 ### Game source changes
 
 Each is marked `port:` and guarded by `HALO_WEB` but where it corrects a
-declaration:
+declaration or calls a function that answers "no" outside the web build:
 
 - `main/main.c`: one iteration of the main loop per browser frame; a halt
-  stops the game.
+  stops the game. `main_change_map_name` and `main_setup_connection` ask
+  `map_page_download_level_start` before they start a level, and hold the menu
+  while a map is coming (not guarded: the function answers "start now" in every
+  other build); `main_load_last_solo_map` begins a level named at start-up
+  again once the menu is up; both places that start a level call
+  `map_page_download_prefetch_next` after it has loaded.
+- `cache/cache_files.c`: `cache_files_map_present` and
+  `cache_files_give_time_to_precache` ask `map_page_download_poll` for a map
+  that this machine lacks (not guarded either), and `cache_files_map_file_present`
+  is the open-and-close test they share.
 - `cache/cache_files_windows.c`: the cache thread starts at a function of
   `CreateThread`'s type.
 - `cseries/errors.c`: `debug.txt`'s lines go to the page's log too.
