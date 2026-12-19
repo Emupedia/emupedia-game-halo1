@@ -8,15 +8,20 @@
 // mapDownload(env) is written against `env.ui`, a small adapter, so that all of it is tested without a page (wasm/test/map-download.test.mjs); domUi(document) is the real one.
 
 import { haveMaps } from './map-download-core.js';
-import { chosenText, filesToFetch, listRows, messageFor, needsText, progressText, statusText } from './map-download-view.js';
+import { chosenText, filesToFetch, listRows, messageFor, needsText, progressLine, statusText } from './map-download-view.js';
 import { parseManifest } from './map-manifest.js';
 
+const everyOf = (fn, ms) => {
+	const id = setInterval(fn, ms);
+	return () => clearInterval(id);
+};
+
 /**
- * Starts the download list.  env: ui (the adapter below), manifestUrl (the address of maps.json, which the maps' bases are relative to), query (the address's ?map=, or null), loadManifest() (the
+ * Starts the download list.  env: ui (the adapter below), now() (the clock of the speed and time left; the page's own by default), every(fn, ms) (runs fn each ms, answers a function that ends it), manifestUrl (the address of maps.json, which the maps' bases are relative to), query (the address's ?map=, or null), loadManifest() (the
  * value of maps.json, or null when the site has none), getRoot() (the private storage's root), lock() (answers a function that releases the lock on the maps; rejects when another tab holds it),
  * persist(), startWorker() (a Worker of map-download-worker.js), refresh() (OpenCE's refreshData), watch(fn) (calls fn when the launcher's line about the data changes, as a Delete data or an import changes it), stopGraceMs (how long a Stop waits for the worker before it ends it), log(line).  Answers null when there is no manifest, else { stop }.
  */
-export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoot, lock, persist = async () => {}, startWorker, refresh, watch = () => () => {}, stopGraceMs = 5000, log = (line) => console.warn(line) }) {
+export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoot, lock, persist = async () => {}, startWorker, refresh, watch = () => () => {}, stopGraceMs = 5000, now, every = everyOf, log = (line) => console.warn(line) }) {
 	let raw, manifest;
 	try {
 		raw = await loadManifest();
@@ -52,7 +57,13 @@ export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoo
 		if (busy || !names.length) return;
 		busy = true;
 		ui.setBusy(true);
-		let release = null, ran = false;
+		let release = null, ran = false, stopLooking = null;
+		// (the line is looked at again each half second, so that a download that gets no bytes says so)
+		const line = progressLine({ now });
+		const showLine = () => {
+			const text = line.text();
+			if (text) ui.setProgress(text, line.fraction(true));
+		};
 		try {
 			try {
 				release = await lock();
@@ -62,12 +73,15 @@ export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoo
 			}
 			await persist();
 			ran = true;
+			stopLooking = every(showLine, 500);
 			const result = await new Promise((resolve, reject) => {
 				rejectRun = reject;
 				worker = startWorker();
 				worker.onmessage = ({ data }) => {
-					if (data.type === 'progress') ui.setProgress(progressText(data), data.totalAll ? data.doneAll / data.totalAll : null);
-					else if (data.type === 'done') resolve(data);
+					if (data.type === 'progress') {
+						line.feed(data);
+						showLine();
+					} else if (data.type === 'done') resolve(data);
 					else if (data.type === 'error') reject(Object.assign(new Error(data.message), { kind: data.kind }));
 				};
 				worker.onerror = (event) => reject(new Error(event?.message || 'the worker failed'));
@@ -77,6 +91,7 @@ export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoo
 		} catch (error) {
 			ui.setProgress(messageFor(error), null);
 		} finally {
+			stopLooking?.();
 			worker?.terminate();
 			worker = null;
 			rejectRun = null;
