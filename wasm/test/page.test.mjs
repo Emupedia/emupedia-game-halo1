@@ -70,8 +70,11 @@ test('#canvas, #touch, #starting, #invite and #toolbar are inside #game', () => 
 	assert.ok(idsOf(opence).has('game'));
 });
 
-test('the notice that the project is unofficial is kept', () => {
-	assert.match(page.replace(/\s+/g, ' '), /not endorsed by or affiliated with/);
+test('the notice that the project is unofficial is kept: in the launcher\'s About, and in full in the game bar\'s About block (the launcher has no footer of its own)', () => {
+	assert.match(page.replace(/\s+/g, ' '), /not affiliated with Microsoft or Bungie/);
+	assert.doesNotMatch(page, /<footer\b/);
+	const config = fs.readFileSync(path.join(repository, 'wasm', 'web', 'shell-config.js'), 'utf8').replace(/\s+/g, ' ');
+	assert.match(config, /unofficial fan project\. It is not endorsed by or affiliated with Microsoft, Xbox Game Studios, Halo Studios or Bungie\. Halo and Halo: Combat Evolved are trademarks of Microsoft Corporation/);
 });
 
 test('the page\'s own style sizes the canvas to the window, so that the game has a size with or without the shell', () => {
