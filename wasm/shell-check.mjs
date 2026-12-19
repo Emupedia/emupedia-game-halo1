@@ -4,7 +4,7 @@
 // the game bar's fullscreen can be tried there), and draws with the real graphics card: nothing opens on the screen of the person running it, nothing takes their focus, and the game is not drawn on
 // the processor.  --software runs it in headless Chrome on SwiftShader instead, for a machine with no graphics card: that takes every core for the minutes it runs.
 //
-//   node wasm/shell-check.mjs [--site=dist/emupedia-halo] [--data=assets/maps] [--only=<text>] [--port=8731] [--timeout=<seconds the game may take to start>] [--fps=30] [--software]
+//   node wasm/shell-check.mjs [--site=dist/emupedia-halo] [--data=assets/maps] [--only=<text>[|<text>...]] [--port=8731] [--timeout=<seconds the game may take to start>] [--fps=30] [--software]
 // (the same options in the environment variable HALO_CHECK_ARGS, for a wrapper that passes none)
 //
 // It serves the site with OpenCE's tools/web_serve.py --as-github-pages (so that sw.js isolates the page, as it will on GitHub Pages) and the maps from a second port, and copies the maps into
@@ -13,14 +13,18 @@
 // that they need are not run: use it for the cases from the first game one on after a full run).  --fps caps the frames that the game draws (its HALO_MAX_FPS, 0 for no cap): a check needs
 // a few frames, not as many as the screen can show.  To have the run verified (the windows of the browser on the desktop of its own and none on the screen, the focus), start it with a wrapper that
 // does that (the browser has --halo-other-desktop on its command line, to find it by), and put SHELL_CHECKS_SAME_DESKTOP=1 in the environment, so that Chrome starts on the wrapper's desktop.
+// The last case (--only=downloads) downloads two maps through the page's own origin and plays Blood Gulch on them.  It works on a second origin of the same server (127.0.0.1 for localhost), whose
+// storage is its own, so the maps that the other cases copied into the page's storage stay where they are.
 
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, sleep } from './shell/tools/lib/chrome.mjs';
+import { formatManifest, splitMaps } from './test/split-maps.mjs';
 
 const wasm = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(wasm, '..');
@@ -100,7 +104,9 @@ const rowsOf = () => [...document.querySelectorAll('#bar-panel .prow, #bar-panel
 const open = async (label) => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((e) => e.querySelector('.rl')?.textContent.trim() === label); if (!row) throw new Error('no row ' + label); row.click(); await wait(400); };
 const back = async () => { document.querySelector('#bar-panel .prow.back').click(); await wait(400); };
 // (the rows of a panel that was closed are still in the page: it is open when it has a size)
-const panel = async () => { if (document.getElementById('bar-panel').getBoundingClientRect().height <= 20) { document.querySelector('#b-settings').click(); await wait(600); } };
+// (the panel fades out for 150 ms after it is closed, with its size, and the shell counts it closed: a case that begins in that time has to open it again, or it hides under the case)
+const shown = () => { const p = document.getElementById('bar-panel'); return !p.hidden && !p.classList.contains('closing') && p.getBoundingClientRect().height > 20; };
+const panel = async () => { if (!shown()) { document.querySelector('#b-settings').click(); await wait(600); } };
 `;
 
 // the rows of the game's own settings in the panel (rows.js), driven as a player does, in the page: the helpers of PANEL, and the way into a screen, a slider, a switch and a list of choices
@@ -108,10 +114,10 @@ const ROWS = `
 const until = async (condition, what, tries = 80) => { for (let i = 0; i < tries; i++) { if (condition()) return; await wait(100); } throw new Error('timed out waiting for ' + what); };
 const rowOf = (label) => [...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].find((e) => e.querySelector('.rl')?.textContent.trim() === label);
 const title = () => document.querySelector('#bar-panel .prow.back .rl')?.textContent.trim();             // (a screen of the panel but the first has a way back, named after it)
-const panelOpen = async () => { const shown = () => document.getElementById('bar-panel').getBoundingClientRect().height > 20; if (!shown()) document.getElementById('b-settings').click(); await until(() => shown() && rowOf('Video'), 'the panel'); };
+const panelOpen = async () => { if (!shown()) document.getElementById('b-settings').click(); await until(() => shown() && rowOf('Video'), 'the panel'); };
 const enter = async (label) => { await until(() => rowOf(label), 'the row ' + label); rowOf(label).click(); await until(() => title() === label, 'the screen ' + label); };
 // (the panel draws its rows again when the game says a setting changed, and a click that came as it did can land on a row that was just taken out: the back row is looked for and clicked again)
-const leave = async () => { const was = title(); for (let attempt = 0; attempt < 4; attempt++) { document.querySelector('#bar-panel .prow.back')?.click(); try { await until(() => title() !== was, 'the screen before ' + was, 20); return; } catch (error) { /* (once more) */ } } throw new Error('timed out waiting for the screen before ' + was); };
+const leave = async () => { const was = title(); for (let attempt = 0; attempt < 4; attempt++) { document.querySelector('#bar-panel .prow.back')?.click(); try { await until(() => title() !== was, 'the screen before ' + was, 20); return; } catch (error) { /* (once more) */ } } const panel = document.getElementById('bar-panel'); throw new Error('timed out waiting for the screen before ' + was + ' (the panel is ' + (panel.hidden ? 'hidden' : 'shown, ' + Math.round(panel.getBoundingClientRect().height) + ' px high') + ', the title is ' + JSON.stringify(title()) + ', the page is ' + document.visibilityState + (document.hasFocus() ? ' and has the focus' : ' and has not the focus') + ')'); };
 const slide = (label, value) => { const input = rowOf(label).querySelector('input'); input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true })); };
 const flip = (label) => rowOf(label).click();
 const choose = async (label, option) => { await enter(label); const row = [...document.querySelectorAll('#bar-panel .prow.opt')].find((e) => e.querySelector('.rl').textContent.trim() === option); if (!row) throw new Error('no choice ' + option); row.click(); await wait(400); await leave(); };
@@ -123,7 +129,7 @@ const same = (actual, wanted, what) => assert(JSON.stringify(actual) === JSON.st
 async function main() {
 	assert(fs.existsSync(path.join(siteFolder, 'version.json')), `no site in ${siteFolder}: node wasm/pack-web.mjs --site=<OpenCE's site> first`);
 	// (a copy of the site is what is served: a case that wants another engine puts it there, and the site that was packed stays as it is)
-	for (const name of fs.readdirSync(os.tmpdir())) if (/^halo-(site|noshell|release)-/.test(name)) fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });       // (what a run that was stopped left)
+	for (const name of fs.readdirSync(os.tmpdir())) if (/^halo-(site|noshell|release|dl)-/.test(name)) fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });       // (what a run that was stopped left)
 	const served = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-site-'));
 	fs.cpSync(siteFolder, served, { recursive: true });
 	const site = serveSite(served, PORT);
@@ -136,12 +142,23 @@ async function main() {
 		args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking',
 			...(SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []), '--disable-features=CalculateNativeWinOcclusion', '--halo-other-desktop'] });
 	const dialogs = [];
+	const dialogAnswer = { accept: false };            // (no, but for a case that sets it: Delete data asks, and the case that tries it answers yes)
 	chrome.onEvent((event) => {
 		if (event.method !== 'Page.javascriptDialogOpening') return;
 		dialogs.push(`${event.params.type}: ${event.params.message}`);
-		chrome.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});         // (a page that asks before it is left stays where it is)
+		chrome.send('Page.handleJavaScriptDialog', { accept: dialogAnswer.accept }).catch(() => {});         // (a page that asks before it is left stays where it is)
+	});
+	// where in chrome.logs the page that is shown now begins: the first load of a site has the page replaced by a reload that the service worker asks for, and what the replaced page threw (now and then OpenCE's app.js
+	// finds no window.HaloNet in it, which the page that is shown afterwards never does) is not the shown page's
+	let shownPage = 0;
+	chrome.onEvent((event) => {
+		if (event.method === 'Page.frameNavigated' && !event.params.frame.parentId) shownPage = chrome.logs.length;
 	});
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
+	// (the browser's cache is the profile's and stays between runs, and the server lets it keep a file for minutes: the files of a page that was checked before, under the same names, must not be what this run gets)
+	await chrome.send('Network.enable');
+	await chrome.send('Network.clearBrowserCache');
+	await chrome.send('Network.setCacheDisabled', { cacheDisabled: true });
 	const extra = [];
 	let failed = 0;
 	try {
@@ -151,7 +168,7 @@ async function main() {
 			await chrome.navigate(url);
 			await chrome.waitFor(`document.readyState === 'complete'`, 60000, 'the page');
 		};
-		const pageErrors = () => chrome.logs.filter((line) => /^exception:/.test(line));
+		const pageErrors = () => chrome.logs.slice(shownPage).filter((line) => /^exception:/.test(line));
 		const frames = () => chrome.evaluate(`window.emupediaHalo ? window.emupediaHalo.frames() : -1`);
 		const mapsFile = (name) => `${data.url}${name}`;
 
@@ -257,8 +274,7 @@ async function main() {
 					const enter = async (label) => { await until(() => rowFor(label), 'the row ' + label); rowFor(label).click(); await until(() => title() === label, 'the screen ' + label); };
 					const leave = async () => { const was = title(); document.querySelector('#bar-panel .prow.back').click(); await until(() => title() !== was, 'the screen before ' + was); };
 					compare('the bar');
-					// (the rows of a panel that was closed are still in the page: it is open when it has a size)
-					const shown = () => document.getElementById('bar-panel').getBoundingClientRect().height > 20;
+					// (the rows of a panel that was closed are still in the page: it is open when it is not hidden or fading out and has a size, as PANEL's shown() says)
 					if (!shown()) document.getElementById('b-settings').click();
 					await until(() => shown() && rowFor('Video'), 'the panel');
 					compare('the panel');
@@ -641,10 +657,99 @@ async function main() {
 				await sleep(2000);
 				assert((await frames()) > before, 'the game does not show frames');
 			}],
+			['downloads the maps a level needs, through the service worker, and the level plays', async () => {
+				// a second origin of the same server: its storage is its own, so the maps that the other cases copied into the page's storage are not touched
+				const origin = `http://127.0.0.1:${PORT}/`;
+				const query = `?map=bloodgulch${FPS > 0 ? `&set=HALO_NO_VSYNC=1&set=HALO_MAX_FPS=${FPS}` : ''}`;
+				for (const name of ['ui.map', 'bloodgulch.map']) assert(fs.existsSync(path.join(dataFolder, name)), `${dataFolder} has no ${name}: put the Xbox maps there first`);
+				const logged = chrome.logs.length;                                   // (the exceptions of the cases before this one are theirs)
+				const storageOf = (script) => chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); ${script} })()`);
+				// (what the case put in that origin's storage; the game's files are held open until its page is left, so the removal waits for that)
+				const waitForDownload = async () => {
+					for (const stop = Date.now() + 180000;;) {
+						const said = await chrome.evaluate(`document.getElementById('download-text').textContent`);
+						if (/press Play/i.test(said)) return;
+						assert(!said || /^Downloading|^The maps are still coming/.test(said), `the download ended with: ${said}`);
+						assert(Date.now() < stop, `the download did not end: ${said}`);
+						await sleep(100);
+					}
+				};
+				const reset = () => storageOf(`for (const name of ['maps', 'save', 'init.txt']) { for (let i = 0; i < 40; i++) { try { await root.removeEntry(name, { recursive: true }); break; } catch (error) { if (error.name === 'NotFoundError') break; await new Promise((resolve) => setTimeout(resolve, 250)); } } } localStorage.removeItem('opence-page-wrote-init');`);
+				try {
+					// the two maps (Blood Gulch in parts of 8 MiB, ui.map whole), under the served site: the requests go to the page's own origin and through sw.js, as they will on a site that serves the maps
+					const manifest = splitMaps({ from: dataFolder, names: ['ui.map', 'bloodgulch.map'], folder: path.join(served, 'data'), base: 'data/', partSize: 8 * 1024 * 1024, splitOver: 15e6 });
+					fs.writeFileSync(path.join(served, 'maps.json'), formatManifest(manifest));
+					same(manifest.maps['bloodgulch.map'].parts.length, 3, 'the parts of Blood Gulch');
+
+					await load(`${origin}version.json`);
+					await reset();
+					await firstVisit(origin, query);
+					await chrome.waitFor(`!document.getElementById('download-block').hidden`, 30000, 'the block of the map download');
+					same(await chrome.evaluate(`[...document.querySelectorAll('#download-list li:not(.group)')].map((li) => li.className)`), ['missing', 'missing'], 'the list');
+					const offered = await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('download-needed-start').textContent]`);
+					assert(offered[0] === false && /^Download ui\.map and bloodgulch\.map \(\d+ MB\)$/.test(offered[1]), `the row for what Play lacks: ${JSON.stringify(offered)}`);
+					same(await chrome.evaluate(`document.getElementById('play').disabled`), true, 'Play before the maps are there');
+					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), 'the launcher\'s own line is not written by the download');
+
+					await chrome.evaluate(`(() => { const text = document.getElementById('download-text'); window.__said = []; new MutationObserver(() => window.__said.push(text.textContent)).observe(text, { childList: true, characterData: true, subtree: true }); })()`);
+					await click('#download-needed-start');
+					// (the launcher enables Play whenever it looks at the data: a click on it while the maps come is stopped, with the reason, and does not start the game)
+					const pressed = await chrome.evaluate(`(() => { const play = document.getElementById('play'); play.disabled = false; play.click(); return document.getElementById('download-text').textContent; })()`);
+					assert(/still coming/.test(pressed), `Play pressed while the maps come: ${JSON.stringify(pressed)}`);
+					await waitForDownload();
+					same(await chrome.evaluate(`[document.getElementById('launcher').hidden, /busy/i.test(document.getElementById('play-note').textContent)]`), [false, false], 'the launcher and its note after Play was pressed while the maps came');
+					const said = await chrome.evaluate(`window.__said`);
+					assert(said.some((line) => /^Downloading ui\.map \(1 of 2\)/.test(line)) && said.some((line) => /^Downloading bloodgulch\.map \(2 of 2\)/.test(line)), `the progress lines (${said.length}): ${JSON.stringify(said.slice(0, 3))} ... ${JSON.stringify(said.slice(-3))}`);
+
+					const stored = await storageOf(`const maps = await root.getDirectoryHandle('maps'); const found = {}; for await (const [name, handle] of maps.entries()) found[name] = handle.kind === 'file' ? (await handle.getFile()).size : -1; return found;`);
+					same(Object.keys(stored).sort(), ['.complete', 'bloodgulch.map', 'ui.map'], 'the files in maps/ (no partial file is left)');
+					for (const name of ['ui.map', 'bloodgulch.map']) {
+						same(stored[name], fs.statSync(path.join(dataFolder, name)).size, `the length of ${name}`);
+						const digest = await storageOf(`const file = await (await (await root.getDirectoryHandle('maps')).getFileHandle(${JSON.stringify(name)})).getFile(); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((byte) => byte.toString(16).padStart(2, '0')).join('');`);
+						same(digest, crypto.createHash('sha256').update(fs.readFileSync(path.join(dataFolder, name))).digest('hex'), `the SHA-256 of ${name}`);
+					}
+					const sign = JSON.parse(await storageOf(`return await (await (await (await root.getDirectoryHandle('maps')).getFileHandle('.complete')).getFile()).text();`));
+					same([sign.files.slice().sort(), sign.bytes], [['bloodgulch.map', 'ui.map'], stored['ui.map'] + stored['bloodgulch.map']], 'the sign');
+					await chrome.waitFor(`/ready\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 30000, 'the launcher to say ready, and Play to be enabled');
+					same(await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('download-status').textContent]`), [true, 'All 2 maps are ready.'], 'the page after the download');
+					same(await chrome.evaluate(`!!navigator.serviceWorker.controller`), true, 'the page is controlled by sw.js, and so is its worker');
+
+					// Delete data (OpenCE's own button, which asks first) empties maps/, the list says so, and the maps come again
+					dialogAnswer.accept = true;
+					try {
+						await click('#delete-data');
+						await chrome.waitFor(`/^No maps are downloaded yet/.test(document.getElementById('download-status').textContent)`, 30000, 'the list to follow Delete data');
+					} finally {
+						dialogAnswer.accept = false;
+					}
+					const left = await storageOf(`const maps = await root.getDirectoryHandle('maps').catch(() => null); if (!maps) return null; const names = []; for await (const [name] of maps.entries()) names.push(name); return names;`);
+					assert(left === null || left.length === 0, `maps/ after Delete data: ${JSON.stringify(left)}`);
+					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), "the launcher's line after Delete data");
+					await click('#download-needed-start');
+					await waitForDownload();
+					await chrome.waitFor(`/ready\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 30000, 'the launcher to say ready after the maps came again');
+
+					// a second visit asks for nothing, and the level plays on what came
+					await load(origin + query);
+					await chrome.waitFor(`window.crossOriginIsolated && /ready\.$/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
+					// (the launcher says ready before the list has read the manifest and the storage: the list is waited for)
+					await chrome.waitFor(`!document.getElementById('download-block').hidden && document.getElementById('download-status').textContent !== ''`, 30000, 'the list of the maps on a second visit');
+					same(await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('download-status').textContent]`), [true, 'All 2 maps are ready.'], 'a second visit');
+					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
+					await click('#play');
+					await chrome.waitFor(`!!(window.emupediaHalo && window.emupediaHalo.shell)`, 120000, 'the shell to be built when the game starts');
+					await chrome.waitFor(`window.emupediaHalo.frames() > 60 && document.getElementById('starting').hidden`, START_SECONDS * 1000, `the game to show 60 frames on the downloaded maps (${START_SECONDS} s)`);
+					same(chrome.logs.slice(Math.max(logged, shownPage)).filter((line) => /^exception:/.test(line)), [], 'page errors of this case');
+				} finally {
+					// (the page of that origin is left, and what the case put in its storage is taken away)
+					await load(`${origin}version.json`).catch(() => {});
+					await reset().catch(() => {});
+				}
+			}],
 		];
 
 		for (const [name, run] of cases) {
-			if (only && !name.includes(only)) continue;
+			if (only && !only.split('|').some((text) => name.includes(text))) continue;
 			const at = Date.now();
 			try {
 				await run();
@@ -652,11 +757,16 @@ async function main() {
 			} catch (error) {
 				failed++;
 				say(`FAIL  ${name}: ${error.message}`);
-				await chrome.evaluate(`(() => { const panel = document.getElementById('bar-panel'); if (panel && panel.getBoundingClientRect().height > 20) document.getElementById('b-settings').click(); })()`).catch(() => {});
+				await chrome.evaluate(`(() => { const panel = document.getElementById('bar-panel'); if (panel && !panel.hidden && !panel.classList.contains('closing') && panel.getBoundingClientRect().height > 20) document.getElementById('b-settings').click(); })()`).catch(() => {});
 			}
 		}
 		for (const note of extra) say(`note  ${note}`);
 		if (failed) {
+			const problems = chrome.logs.filter((line) => /^exception:|error|failed to|refused|not found| 404|blocked/i.test(line) && !/ERROR no DirectSound|bink/i.test(line));
+			if (problems.length) {
+				say('the page logged these errors:');
+				for (const line of problems.slice(0, 12)) console.log(`        ${line.slice(0, 260)}`);
+			}
 			say('the page logged:');
 			for (const line of chrome.logs.slice(-25)) console.log(`        ${line.slice(0, 220)}`);
 		}

@@ -1,0 +1,223 @@
+// The launcher's side of the map download: a list of the maps that the site's manifest (maps.json) has, with the ones in the browser's storage marked, a button that downloads the ones the player
+// ticks, and, for the map that ?map= names, a button that gets what Play lacks.  The work is done by a worker (map-download-worker.js) that this module starts; this module holds the lock on the
+// storage while it runs, as an import does, shows the progress, and asks OpenCE's launcher to look at the storage again (its refreshData) once, at the end.
+//
+// It does not touch OpenCE's launcher otherwise: not #data-status (data-guard.js reads that line), not #play-note, not the Play button's click.  It does not start the game: a download takes
+// longer than a click's user activation lasts, and the game's sound and pointer lock want one, so the page says to press Play.  With no maps.json in the site it does nothing at all.
+//
+// mapDownload(env) is written against `env.ui`, a small adapter, so that all of it is tested without a page (wasm/test/map-download.test.mjs); domUi(document) is the real one.
+
+import { haveMaps } from './map-download-core.js';
+import { chosenText, filesToFetch, listRows, messageFor, needsText, progressText, statusText } from './map-download-view.js';
+import { parseManifest } from './map-manifest.js';
+
+/**
+ * Starts the download list.  env: ui (the adapter below), manifestUrl (the address of maps.json, which the maps' bases are relative to), query (the address's ?map=, or null), loadManifest() (the
+ * value of maps.json, or null when the site has none), getRoot() (the private storage's root), lock() (answers a function that releases the lock on the maps; rejects when another tab holds it),
+ * persist(), startWorker() (a Worker of map-download-worker.js), refresh() (OpenCE's refreshData), watch(fn) (calls fn when the launcher's line about the data changes, as a Delete data or an import changes it), stopGraceMs (how long a Stop waits for the worker before it ends it), log(line).  Answers null when there is no manifest, else { stop }.
+ */
+export async function mapDownload({ ui, manifestUrl, query, loadManifest, getRoot, lock, persist = async () => {}, startWorker, refresh, watch = () => () => {}, stopGraceMs = 5000, log = (line) => console.warn(line) }) {
+	let raw, manifest;
+	try {
+		raw = await loadManifest();
+		if (!raw) return null;
+		manifest = parseManifest(raw);
+	} catch (error) {
+		log(`the maps cannot be listed for download: ${error?.message ?? error}`);
+		return null;
+	}
+
+	let have = new Set();
+	let busy = false;
+	let worker = null;
+	let rejectRun = null;               // ends the download that is running, as an error
+	const look = async () => {
+		try {
+			have = await haveMaps({ root: await getRoot(), manifest });
+		} catch (error) {
+			log(`the maps in the storage could not be looked at: ${error?.message ?? error}`);
+		}
+	};
+	const paint = () => {
+		ui.show(listRows(manifest, have));
+		ui.setStatus(statusText(manifest, have));
+		const chosen = ui.chosen();
+		ui.setChosen(chosenText(manifest, have, chosen), !busy && filesToFetch(manifest, have, chosen).length > 0);
+		const needs = needsText(manifest, have, query);
+		ui.setNeeded(needs.files.length ? needs.text : null);
+	};
+
+	// one download of `names` (files of the manifest): the lock, the worker, and then what the player is told
+	const run = async (names) => {
+		if (busy || !names.length) return;
+		busy = true;
+		ui.setBusy(true);
+		let release = null, ran = false;
+		try {
+			try {
+				release = await lock();
+			} catch (error) {
+				// (a lock that another tab holds says so; a browser that has no locks says that)
+				throw Object.assign(new Error(error?.message ?? 'the storage cannot be locked'), { kind: /busy/i.test(error?.message ?? '') ? 'busy' : 'error' });
+			}
+			await persist();
+			ran = true;
+			const result = await new Promise((resolve, reject) => {
+				rejectRun = reject;
+				worker = startWorker();
+				worker.onmessage = ({ data }) => {
+					if (data.type === 'progress') ui.setProgress(progressText(data), data.totalAll ? data.doneAll / data.totalAll : null);
+					else if (data.type === 'done') resolve(data);
+					else if (data.type === 'error') reject(Object.assign(new Error(data.message), { kind: data.kind }));
+				};
+				worker.onerror = (event) => reject(new Error(event?.message || 'the worker failed'));
+				worker.postMessage({ type: 'download', manifest: raw, manifestUrl, names });
+			});
+			ui.setProgress(result.fetched.length ? `Downloaded ${result.fetched.length} ${result.fetched.length === 1 ? 'map' : 'maps'}. The maps are ready: press Play.` : 'Nothing new to download.', null);
+		} catch (error) {
+			ui.setProgress(messageFor(error), null);
+		} finally {
+			worker?.terminate();
+			worker = null;
+			rejectRun = null;
+			await release?.();
+			await look();
+			busy = false;
+			ui.setBusy(false);
+			if (ran) {
+				try {
+					await refresh();
+				} catch (error) {
+					log(`the launcher could not look at the maps again: ${error?.message ?? error}`);
+				}
+			}
+			paint();
+		}
+	};
+
+	await look();
+	ui.reveal();
+	ui.onChoose(paint);
+	// the list follows the launcher: Delete data takes the maps and an import brings them without this module knowing, and the launcher's line says so (nothing is read while a download runs: its end reads)
+	watch(async () => {
+		if (busy) return;
+		await look();
+		if (!busy) paint();
+	});
+	ui.onDownload(() => run(filesToFetch(manifest, have, ui.chosen())));
+	ui.onNeeded(() => run(needsText(manifest, have, query).files));
+	// Stop: the worker ends the download after the chunk it is on.  A worker that waits for a connection that has gone quiet cannot see it, so after a while it is ended, and the browser
+	// closes the file it was writing with it; what was verified stays in the partial file.
+	const stop = () => {
+		const stopping = worker;
+		if (!stopping) return;
+		stopping.postMessage({ type: 'stop' });
+		setTimeout(() => {
+			if (worker === stopping && rejectRun) {
+				stopping.terminate();
+				rejectRun(Object.assign(new Error('stopped'), { kind: 'stopped' }));
+			}
+		}, stopGraceMs);
+	};
+	ui.onStop(stop);
+	paint();
+	return { stop };
+}
+
+// ---- the real adapter
+
+const GROUPS = { menus: 'Menus', multiplayer: 'Multiplayer', campaign: 'Campaign' };
+const BUSY_CONTROLS = ['image-input', 'folder-input', 'delete-data', 'play', 'download-start', 'download-needed-start'];
+const BUSY_LABELS = ['image-label', 'folder-label'];
+const PLAY_WAITS = 'The maps are still coming. Wait until they are ready, or press Stop.';
+
+/** The adapter over the page's elements (the ids are in index.html's download block and in the Ready to play panel). */
+export function domUi(document) {
+	const $ = (id) => document.getElementById(id);
+	const ticked = new Set();
+	const handlers = {};
+	let held = [];                       // what setBusy(true) disabled, to be given back
+	// the launcher enables Play again whenever it looks at the data (a joined server does, for one); a click then would only fail with its "Map storage is busy", so it is stopped here, and says why
+	const playWaits = (event) => {
+		if (!(event.target instanceof Element) || !event.target.closest('#play')) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		$('download-progress').hidden = false;
+		$('download-text').textContent = PLAY_WAITS;
+	};
+	const span = (className, text) => Object.assign(document.createElement('span'), { className, textContent: text });
+
+	$('download-start').addEventListener('click', () => handlers.download?.());
+	$('download-needed-start').addEventListener('click', () => handlers.needed?.());
+	$('download-stop').addEventListener('click', () => handlers.stop?.());
+
+	return {
+		reveal() { $('download-block').hidden = false; },
+		show(rows) {
+			const list = $('download-list');
+			list.replaceChildren();
+			let group = null;
+			for (const row of rows) {
+				if (row.group !== group) {
+					group = row.group;
+					list.append(Object.assign(document.createElement('li'), { className: 'group', textContent: GROUPS[group] }));
+				}
+				const item = Object.assign(document.createElement('li'), { className: row.state });
+				const label = document.createElement('label');
+				if (row.state === 'missing') {
+					const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: row.file, checked: ticked.has(row.file) });
+					box.addEventListener('change', () => {
+						if (box.checked) ticked.add(row.file);
+						else ticked.delete(row.file);
+						handlers.choose?.();
+					});
+					label.append(box);
+				} else {
+					ticked.delete(row.file);
+				}
+				label.append(span('map-name', row.label), span('map-size', row.size), span('map-state', row.state === 'ready' ? 'Ready' : ''));
+				item.append(label);
+				list.append(item);
+			}
+		},
+		chosen: () => [...ticked],
+		onChoose(fn) { handlers.choose = fn; },
+		onDownload(fn) { handlers.download = fn; },
+		onNeeded(fn) { handlers.needed = fn; },
+		onStop(fn) { handlers.stop = fn; },
+		setChosen(text, enabled) {
+			$('download-start').textContent = text;
+			$('download-start').disabled = !enabled;
+		},
+		setStatus(text) { $('download-status').textContent = text; },
+		setProgress(text, fraction) {
+			$('download-progress').hidden = text === null;
+			$('download-text').textContent = text ?? '';
+			$('download-bar').parentElement.hidden = fraction === null;
+			if (fraction !== null) $('download-bar').style.width = `${(100 * fraction).toFixed(1)}%`;
+		},
+		setBusy(on) {
+			$('download-stop').hidden = !on;
+			if (on) document.addEventListener('click', playWaits, true);
+			else document.removeEventListener('click', playWaits, true);
+			for (const box of $('download-list').querySelectorAll('input')) box.disabled = on;
+			if (on) {
+				held = [...BUSY_CONTROLS.map($), ...BUSY_LABELS.map($)].filter((element) => element && !element.disabled && !element.classList.contains('disabled'));
+				for (const element of held) {
+					if (element.tagName === 'LABEL') element.classList.add('disabled');
+					else element.disabled = true;
+				}
+			} else {
+				for (const element of held) {
+					if (element.tagName === 'LABEL') element.classList.remove('disabled');
+					else element.disabled = false;
+				}
+				held = [];
+			}
+		},
+		setNeeded(text) {
+			$('download-needed').hidden = text === null;
+			$('download-needed-start').textContent = text ?? '';
+		},
+	};
+}
