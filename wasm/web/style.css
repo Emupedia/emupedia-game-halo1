@@ -1,4 +1,4 @@
-/* The page's own style (index.html): the launcher of OpenCE's app.js in a plain blue-on-dark look with OpenCE's fonts, and the game's layers.  It comes after shell/style.css.
+/* The page's own style (index.html): the launcher of OpenCE's app.js in OpenCE's own look (its style sheet, port/web/site/style.css, with every rule under #launcher), and the game's layers.  It comes after shell/style.css.
  *
  * The shell's game bar and settings panel look the same in every game, so nothing here may reach them: every rule of the launcher is under #launcher, the layers that the page puts over the game
  * (the sheets, the banner, the invite, the toolbar, the touch controls, the spinner) are classes of its own that set their own font, and html and body get no font, colour or size, which
@@ -27,67 +27,129 @@
 
 html, body { background: var(--ground); }
 
-/* ---------- the launcher */
+/* ---------- the launcher: OpenCE's own style (port/web/site/style.css), each rule under #launcher so that nothing of it reaches the shell */
 
-#launcher { display: block; width: auto; margin: 0; min-height: 100vh; background: var(--ground); color: #fff; font: 17px/1.55 var(--label-font); }
-#launcher a { color: var(--edge-bright); }
-#launcher a:hover { color: #9fd6ff; }
+/* what OpenCE's style gives to *, html and body, and its variables that the shell has no use for, are the launcher's */
+#launcher, #launcher * { box-sizing: border-box; }
+#launcher { display: block; width: auto; margin: 0; min-height: 100vh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground); color: var(--text); font: 750 16px/1.5 var(--label-font); color-scheme: dark; --text: #ffffff; --glow: rgba(54, 175, 255, 0.45); }
 
+/* ---------- the masthead: the settings screens' header band */
 #launcher .masthead { background: linear-gradient(180deg, #0b3466 0%, #072852 45%, #041a35 100%); border-bottom: 1px solid var(--edge-bright); }
 #launcher .masthead-inner { max-width: 1180px; margin: 0 auto; padding: 28px 32px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 #launcher .masthead img { flex: none; border-radius: 14px; box-shadow: 0 0 0 2px var(--edge); }
-#launcher .masthead h1 { margin: 0; font: 400 52px/1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
+#launcher .masthead h1 { margin: 0; font: 400 60px/1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); text-shadow: 0 0 22px var(--glow); }
 #launcher .tagline { margin: 4px 0 0; color: var(--soft); }
 
-#launcher .stage { background: linear-gradient(180deg, #072852 0, #062247 320px, #031122 960px, var(--ground) 1500px); }
+/* ---------- the stage: the menu beside the screens */
+#launcher .stage { background: linear-gradient(180deg, #072852 0px, #062247 320px, #031122 960px, var(--ground) 1500px); }
 #launcher .layout { max-width: 1180px; margin: 0 auto; padding: 40px 32px 64px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px; }
-#launcher .menu { flex: 1 1 260px; max-width: 340px; display: flex; flex-direction: column; }
-#launcher .menu > a { padding: 12px 22px; color: #fff; text-decoration: none; font: 750 22px/1.2 var(--label-font); letter-spacing: 0.04em; text-transform: uppercase; border-radius: 12px 0 0 12px; }
-#launcher .menu > a:hover, #launcher .menu > a:focus-visible, #launcher .menu > a.menu-current { background: var(--navy); box-shadow: inset 2px 0 0 var(--edge-bright); }
-#launcher .menu-note { margin: 18px 22px 0; font-size: 14px; color: var(--soft); }
+/* the main menu's list: each item its words, the current one the redraws'
+   selected list item (a rounded left end, open on the right) */
+#launcher .menu { flex: 1 1 260px; max-width: 340px; display: flex; flex-direction: column; gap: 6px; }
+@media (min-width: 939px) {
+  #launcher .menu { position: sticky; top: 20px; }
+}
+#launcher .menu > a { display: block; padding: 12px 22px; border: 2px solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
+#launcher .menu > a:hover, #launcher .menu > a:focus-visible, #launcher .menu > a.menu-current { border-color: var(--edge); background: var(--navy-deep); color: var(--text); text-shadow: 0 0 12px rgba(54, 175, 255, 0.8); outline: none; }
+#launcher .menu-note { margin: 18px 22px 0; font-size: 14px; line-height: 1.55; color: var(--soft); }
 #launcher .screens { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 36px; }
-
+/* a screen: a title, its rows, its help and its button bar, between the
+   settings screens' bright rule and the button bar's */
 #launcher .screen { background: rgba(0, 10, 24, 0.55); border-top: 1px solid var(--edge-bright); border-bottom: 1px solid var(--label); scroll-margin-top: 16px; }
-#launcher .screen h2 { margin: 0; padding: 22px 28px 14px; font: 400 34px/1.1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
+#launcher .screen h2 { margin: 0; padding: 22px 28px 14px; font: 400 36px/1.1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 #launcher .rows { margin: 0; padding: 0 28px; display: flex; flex-direction: column; gap: 8px; }
 #launcher .help { margin: 0; padding: 16px 28px 0; }
 #launcher .screen h2 + .help { padding-top: 0; }
-#launcher .note, #launcher .help.note { color: var(--soft); font-size: 14px; }
+#launcher .help.note { color: var(--soft); font-size: 14px; }
 #launcher .help:empty, #launcher .note:empty { display: none; }
+/* (a screen without a button bar ends its rows as the bar would) */
 #launcher .screen.no-bar { padding-bottom: 24px; }
 #launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: 1px solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
-#launcher input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: inherit; }
-
-#launcher .row, #launcher .checks li, #launcher .mods li, #launcher .servers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 8px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+/* a row: the unselected option's translucent bar, a selected one the
+   redraws' panel with the blue edge; its label in blue, its value white */
+#launcher .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 8px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
 #launcher .row.selected { border-color: var(--edge); background: var(--navy); }
 #launcher .row-label { margin: 0; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .row-value { margin: 0; text-align: right; overflow-wrap: anywhere; text-transform: uppercase; }
-#launcher .row.good { border-color: var(--edge-dim); }
+/* (a tick: the bright blue's) */
+#launcher .row.good .row-value, #launcher .checks li.good::after { padding-left: 24px; background: left center / 16px 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2336afff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E"); }
 #launcher .row.bad, #launcher .checks li.bad { border-color: var(--bad); background: var(--bad-ground); }
+#launcher .row.bad .row-label, #launcher .checks li.bad { color: #ffb46e; }
 #launcher .row.bad .row-value { color: var(--bad-text); }
 #launcher .status { color: var(--soft); text-transform: uppercase; letter-spacing: 0.03em; }
-#launcher .facts dd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; text-transform: none; }
-
-#launcher .checks, #launcher .mods, #launcher .servers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#launcher .mods:empty, #launcher .servers:empty { display: none; }
-#launcher .checks li, #launcher .mods li { color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
-#launcher .checks li::after { order: 2; margin-left: auto; color: #fff; }
+/* the browser's checks (app.js's addCheck: a class good, bad or warn, its
+   words, and a detail): rows, the label's words in blue and a mark at the end */
+#launcher .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#launcher .checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 8px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
+#launcher .checks li::after { order: 2; margin-left: auto; color: var(--text); }
 #launcher .checks li.good::after { content: "Yes"; }
 #launcher .checks li.bad::after { content: "Missing"; color: var(--bad-text); }
 #launcher .checks li.warn { border-color: var(--edge-dim); }
 #launcher .checks li.warn::after { content: "Maybe"; color: var(--soft); }
-#launcher .detail { color: var(--soft); font-size: 14px; text-transform: none; letter-spacing: 0; }
-#launcher .checks .detail { order: 3; flex-basis: 100%; }
+#launcher .checks .detail { order: 3; flex-basis: 100%; color: var(--soft); font-size: 14px; text-transform: none; letter-spacing: 0; }
+/* the mods (app.js: a name with its folder, and Remove): rows */
+#launcher .mods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#launcher .mods:empty { display: none; }
+#launcher .mods li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
+#launcher .mods .detail { color: var(--soft); font-size: 14px; text-transform: none; letter-spacing: 0; }
+#launcher .mods button { min-height: 36px; padding: 0 16px; font-size: 13px; }
+/* the servers (servers.js: a name, its game, and Play here): rows, a
+   dedicated server's with the blue edge */
+#launcher .servers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#launcher .servers:empty { display: none; }
+#launcher .servers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
 #launcher .servers li.dedicated { border-color: var(--edge-dim); }
 #launcher .servers .name { display: block; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
-#launcher .servers .detail { display: block; }
-#launcher .mods button, #launcher .servers button { min-height: 36px; padding: 0 16px; font-size: 13px; }
-
+#launcher .servers .detail { display: block; color: var(--soft); font-size: 14px; }
+#launcher .servers button { min-height: 36px; padding: 0 16px; font-size: 13px; }
+/* the copy of the maps: a meter in a row */
 #launcher .progress { flex-direction: column; align-items: stretch; }
 #launcher .progress-bar { height: 10px; border-radius: 5px; background: var(--navy-deep); box-shadow: inset 0 0 0 1px var(--edge-dim); overflow: hidden; }
-#launcher .progress-bar > div { height: 100%; width: 0; border-radius: 5px; background: var(--edge); transition: width 0.2s; }
-#launcher .progress .note { margin: 0; }
+#launcher .progress-bar > div { height: 100%; width: 0; border-radius: 5px; background: var(--edge); box-shadow: 0 0 10px rgba(54, 175, 255, 0.6); transition: width 0.2s; }
+#launcher .progress .note { margin: 0; color: var(--soft); font-size: 14px; }
+#launcher .facts dd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; text-transform: none; }
+
+/* ---------- buttons: the redraws' text button, the default one glowing */
+#launcher button, #launcher .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: var(--text); font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.sheet button, .banner button, .invite button, .toolbar button, #map-progress button, .toolbar .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: #ffffff; font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+#launcher button:hover:not(:disabled), #launcher .button:hover { border-color: var(--edge-bright); box-shadow: 0 0 12px var(--glow); }
+.sheet button:hover:not(:disabled), .banner button:hover:not(:disabled), .invite button:hover:not(:disabled), .toolbar button:hover:not(:disabled), #map-progress button:hover:not(:disabled), .toolbar .button:hover { border-color: var(--edge-bright); box-shadow: 0 0 12px rgba(54, 175, 255, 0.45); }
+#launcher button:focus-visible, #launcher .button:focus-within { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
+.sheet button:focus-visible, .banner button:focus-visible, .invite button:focus-visible, .toolbar button:focus-visible, #map-progress button:focus-visible, .toolbar .button:focus-within { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
+#launcher button:disabled, #launcher .button.disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+.sheet button:disabled, .banner button:disabled, .invite button:disabled, .toolbar button:disabled, #map-progress button:disabled, .toolbar .button.disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+#launcher button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px var(--glow); }
+.sheet button.primary, .banner button.primary, .invite button.primary, .toolbar button.primary, #map-progress button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px rgba(54, 175, 255, 0.45); }
+#launcher button.play { min-height: 52px; min-width: 220px; padding: 0 36px; font-size: 22px; letter-spacing: 0.08em; }
+#launcher button.danger { border-color: var(--bad); background: var(--bad-ground); color: var(--bad-text); }
+#launcher button.danger:hover:not(:disabled) { border-color: #ffb46e; box-shadow: 0 0 12px rgba(255, 155, 66, 0.4); }
+#launcher .note { color: var(--soft); font-size: 14px; }
+#launcher .site-footer { background: #000000; border-top: 1px solid var(--label); }
+#launcher .site-footer p { max-width: 1180px; margin: 0 auto; padding: 24px 32px 32px; color: #a9bfdc; font-size: 13px; line-height: 1.6; }
+@media (max-width: 640px) {
+  #launcher .masthead-inner { padding: 20px 16px; gap: 14px; }
+  #launcher .masthead img { width: 52px; height: 52px; }
+  #launcher .masthead h1 { font-size: 44px; }
+  #launcher .layout { padding: 24px 16px 48px; gap: 24px; }
+  #launcher .menu { max-width: none; }
+  #launcher .menu > a { font-size: 19px; padding: 10px 18px; }
+  #launcher .screen h2 { padding: 18px 16px 12px; font-size: 30px; }
+  #launcher .rows { padding: 0 16px; }
+  #launcher .help { padding: 14px 16px 0; }
+  #launcher .button-bar { padding: 14px 16px; }
+  #launcher .site-footer p { padding: 20px 16px 28px; }
+}
+
+/* the shell's style sheet (shell/style.css) has rules of its own for code, kbd and .status, which the launcher's page also has: what they set that OpenCE's launcher does not is undone here */
+#launcher code, #launcher kbd { font: inherit; font-family: monospace; background: none; border: 0; border-radius: 0; padding: 0; }
+#launcher code { font-size: 0.95em; }
+#launcher .status { text-align: start; }
+#launcher .status:not(.row) { margin: 0; min-height: 0; }
+
+/* the text field of the page's own forms */
+#launcher input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: inherit; }
+@media (max-width: 640px) { #launcher input[type="text"] { margin: 8px 16px 0; } }
 
 /* the maps that can be downloaded (map-download.js): a list with a check box for each map that is not there yet */
 #launcher #download-block h3 { margin: 0; padding: 24px 28px 0; font: 750 20px/1.2 var(--label-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
@@ -103,32 +165,6 @@ html, body { background: var(--ground); }
 #launcher .map-name { flex: 1; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 #launcher .map-size { color: var(--soft); font-size: 14px; }
 #launcher .map-state { min-width: 56px; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
-
-/* the buttons of OpenCE's page: the launcher's, and those of the layers that the page puts over the game (the sheets, the banner, the invite and OpenCE's toolbar).  The game bar's are the shell's. */
-#launcher button, #launcher .button, .sheet button, .banner button, .invite button, .toolbar button, .toolbar .button, #map-progress button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: #fff; font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
-#launcher button:hover:not(:disabled), #launcher .button:hover, .sheet button:hover, .banner button:hover, .invite button:hover, .toolbar button:hover, .toolbar .button:hover { border-color: var(--edge-bright); color: #fff; }
-#launcher button:focus-visible, #launcher .button:focus-within, .sheet button:focus-visible, .banner button:focus-visible, .invite button:focus-visible, .toolbar button:focus-visible { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
-#launcher button:disabled, #launcher .button.disabled { opacity: 0.4; cursor: not-allowed; }
-#launcher button.primary, .sheet button.primary { border-color: var(--edge-bright); font-weight: 900; }
-#launcher button.play { min-height: 52px; min-width: 220px; padding: 0 36px; font-size: 22px; letter-spacing: 0.08em; }
-#launcher button.danger { border-color: var(--bad); background: var(--bad-ground); color: var(--bad-text); }
-
-#launcher .site-footer { background: #000; border-top: 1px solid var(--label); }
-#launcher .site-footer p { max-width: 1180px; margin: 0 auto; padding: 24px 32px 32px; color: #a9bfdc; font-size: 13px; line-height: 1.6; }
-
-@media (max-width: 640px) {
-  #launcher .masthead-inner { padding: 20px 16px; gap: 14px; }
-  #launcher .masthead img { width: 52px; height: 52px; }
-  #launcher .masthead h1 { font-size: 36px; }
-  #launcher .layout { padding: 24px 16px 48px; gap: 24px; }
-  #launcher .menu { max-width: none; }
-  #launcher .screen h2 { padding: 18px 16px 12px; font-size: 28px; }
-  #launcher .rows { padding: 0 16px; }
-  #launcher .help { padding: 14px 16px 0; }
-  #launcher .button-bar { padding: 14px 16px; }
-  #launcher input[type="text"] { margin: 8px 16px 0; }
-  #launcher .site-footer p { padding: 20px 16px 28px; }
-}
 
 /* ---------- the game: the shell's stage fills the window (shell/style.css), and the page's layers are around it.  From the bottom: the stage and its game bar (z-index 20 inside it), the touch
    controls (10: under the bar, which stays in reach), the loading spinner, the invite of a hosted game, OpenCE's toolbar (while the shell is not there), the update banner and the sheets. */
