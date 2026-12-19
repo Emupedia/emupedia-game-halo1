@@ -3,11 +3,13 @@
 // two calls:
 //
 //   - at HaloP2P.attach the shell is built (createCanvasShell: its stage goes into #game, the canvas into its frame, before halo.js gives the canvas to the game's thread), OpenCE's own toolbar
-//     (Fullscreen, Quit) is hidden, and the options are wrapped so that the shell stops when the game ends (game-hooks.js);
+//     (Fullscreen, Quit) is hidden, the options are wrapped so that the shell stops when the game ends (game-hooks.js), and they get the handler for a map that the game asks for (haloMapDownload;
+//     port/web/src/web_map_download.h, map-download-game.js), which an engine that has none never calls;
 //   - at HaloNet.attach the game's module is kept, for the frame count that the FPS counter shows, and for the game's own settings and pause (settings-link.js): an engine that has the setting
 //     mailbox (port/web/src/web_settings.h; OpenCE's own build has none) gets their rows in the game bar (rows.js), and a game played alone is paused while the page is hidden (auto-pause.js).
 //
-// It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last.
+// It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last, and
+// the list of the maps that the site offers for download (map-download.js), for a player with no disc image.
 //
 // Whatever goes wrong here leaves OpenCE's page as it is: a shell that cannot be loaded means this module is not run at all (it imports it), and one that cannot be built is logged and
 // the game starts as it does on OpenCE's own page, with its toolbar.
@@ -19,6 +21,8 @@ import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
 import { autoPause } from './auto-pause.js';
 import { dataGuard } from './data-guard.js';
+import { domUi, mapDownload } from './map-download.js';
+import { domPanel, gameMapDownload } from './map-download-game.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -70,6 +74,61 @@ try {
 	console.error('the game data could not be watched:', error);
 }
 
+// the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no
+// block, and a failure here leaves the launcher as it is.
+try {
+	if (document.getElementById('download-block') && typeof globalThis.refreshData === 'function' && window.HaloMapStorage?.lock) {
+		mapDownload({
+			ui: domUi(document),
+			manifestUrl: new URL('maps.json', document.baseURI).href,
+			query: new URLSearchParams(location.search).get('map'),
+			loadManifest: async () => {
+				const response = await fetch('maps.json', { cache: 'no-cache' });
+				return response.ok ? response.json() : null;
+			},
+			getRoot: () => navigator.storage.getDirectory(),
+			lock: () => window.HaloMapStorage.lock(window.HaloMapStorage.GUARD),
+			persist: async () => {
+				try {
+					await navigator.storage?.persist?.();
+				} catch {
+					// (the browser keeps the maps or does not: the download goes on)
+				}
+			},
+			startWorker: () => new Worker('map-download-worker.js', { type: 'module' }),
+			refresh: () => globalThis.refreshData(),
+			// (the launcher's line about the data changes when Delete data takes the maps or an import brings them: the list reads the maps again)
+			watch: (fn) => {
+				const observer = new MutationObserver(fn);
+				observer.observe(document.getElementById('data-status'), { childList: true, characterData: true, subtree: true });
+				return () => observer.disconnect();
+			},
+		}).catch((error) => console.error('the map download could not be started:', error));
+	}
+} catch (error) {
+	console.error('the map download could not be started:', error);
+}
+
+// the maps that the game asks for while it runs (a lobby pick, a game that is joined) and whose files are not in the storage (map-download-game.js): the handler goes on the game's options at
+// HaloP2P.attach, below.  The progress is shown in a panel of the page's own (#map-progress: a bar, the line and Cancel).  A failure here leaves the game as it is.
+let mapsForGame = null;
+try {
+	if (window.HaloMapStorage?.lock) {
+		mapsForGame = gameMapDownload({
+			manifestUrl: new URL('maps.json', document.baseURI).href,
+			loadManifest: async () => {
+				const response = await fetch('maps.json', { cache: 'no-cache' });
+				return response.ok ? response.json() : null;
+			},
+			lock: () => window.HaloMapStorage.lock('opence-map-download'),
+			startWorker: () => new Worker('map-download-worker.js', { type: 'module' }),
+			panel: domPanel(document),
+		});
+	}
+} catch (error) {
+	console.error('the maps that the game asks for could not be downloaded:', error);
+}
+
 const p2p = window.HaloP2P;
 if (p2p && typeof p2p.attach === 'function') {
 	const attach = p2p.attach.bind(p2p);
@@ -81,6 +140,9 @@ if (p2p && typeof p2p.attach === 'function') {
 				console.error('the game bar could not be built; the game starts without it:', error);
 			}
 		}
+		// (the engine asks the page for the map of a level named at start-up in its first moments, which can be before createHalo has answered and HaloNet.attach, below, has run: the handler is on
+		// the options that become the game's module, which are given here, before the game is made, and is there when it asks; port/web/src/web_map_download.h)
+		if (mapsForGame) options.haloMapDownload = (name, report, ahead) => mapsForGame.request(name, report, ahead);
 		return attach(options);
 	};
 } else {
