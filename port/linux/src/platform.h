@@ -139,6 +139,8 @@ the window opens, or between frames), with `count` buttons (3 at most: Android's
 when it cannot ask */
 int platform_ask(const char *title, const char *text, const char *const *labels, int count, int default_index);
 const char *platform_save_root(void);
+/* ends the game as the player asked (the menus' Quit, the exit to the dashboard); on the web the page starts again first */
+void platform_exit_as_asked(void) __attribute__((noreturn));
 
 /* ---------- contiguous ("physical") memory
 

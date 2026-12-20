@@ -659,6 +659,39 @@ async function main() {
 				same(dialogs, [], 'questions before the page was left');
 				playing.on = false;
 			}],
+			['quit-in-the-menus: the game\'s own Quit ends the game and the page starts again, and nothing asks', async () => {
+				// the engine's own Quit, not the message that the case above sends in its place: the game opens on the menus' Quit screen ("Are you sure you wish to exit Halo?"), and Enter answers OK
+				await load(site.url + 'version.json');
+				await forgetInit();
+				await load(`${site.url}${QUERY}${QUERY ? '&' : '?'}set=HALO_MENU_OPEN=main_menu/quit_select/quit_screen`);
+				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 90000, 'the page and its data');
+				playing.on = false;
+				playing.error = null;
+				await startGame();
+				await sleep(2000);
+				await mouseClick('#canvas');
+				dialogs.length = 0;
+				await chrome.evaluate(`window.__before = true`);
+				// (the screen starts with BACK chosen: Left chooses OK, and Enter answers it)
+				const press = async (key, code, windowsVirtualKeyCode) => {
+					await chrome.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+					await sleep(100);
+					await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+					await sleep(400);
+				};
+				await press('ArrowLeft', 'ArrowLeft', 37);
+				await press('Enter', 'Enter', 13);
+				try {
+					await chrome.waitFor(`window.__before === undefined && document.readyState === 'complete'`, 60000, 'the page to start again after the game quit');
+				} catch (error) {
+					// (what the page logged lately, for whoever reads the failure)
+					throw new Error(`${error.message}: ${chrome.logs.slice(-40).filter((line) => /menu|quit|clos|exit|widget/i.test(line)).slice(-6).join(' | ').slice(0, 700)}`);
+				}
+				same(dialogs, [], 'questions before the page was left');
+				same(await chrome.evaluate(`document.getElementById('launcher').hidden`), false, 'the launcher after the game quit');
+				playing.on = false;
+				await forgetInit();
+			}],
 			['a level played alone is paused while the page is hidden, and a click takes up that pause only', async () => {
 				// the page's own way into a level, with no menus (?map=, app.js's init.txt): the campaign's first, which the maps have
 				await load(site.url + 'version.json');
