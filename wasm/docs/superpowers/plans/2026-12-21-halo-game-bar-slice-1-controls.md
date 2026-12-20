@@ -45,7 +45,7 @@
   - `every name is one that SDL has`: when SDL's source is found (`process.env.SDL_KEYMAP_C`, else under `process.env.EMSDK`'s `upstream/emscripten/cache/ports/halo_sdl3/*/src/events/SDL_keymap.c`), parse `SDL_scancode_names[]` and assert every name that `engineKey` can answer is in it (except `Comma`, which the engine names itself); skip with a message when the file is not there.
   - `refusal`: `Escape` says it is the pause menu's; `F5`, `F11`, `F12`, `MetaLeft`, `MetaRight`, `ContextMenu` say the browser or the system keeps them; `KeyW` is `null`; `engineKey('Escape')` is `null`.
   - `labels and pictures`: `keyLabel('Mouse Left')` → `Left mouse button`; `Wheel Up` → `Mouse wheel up`; `Return` → `Enter`; `Up` → `Up arrow`; `Left Ctrl` → `Left Ctrl`; `W` → `W`; `codeOf('W')` → `KeyW`, `codeOf('Left Ctrl')` → `ControlLeft`, `codeOf('Return')` → `Enter`, `codeOf('Mouse Left')` → `''`.
-  - `the mouse's buttons`: seven, in the engine's names (`Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel Up`, `Wheel Down`).
+  - `the mouse's buttons`: eight, in the engine's names (`Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel`, `Wheel Up`, `Wheel Down`).
 - [ ] **Step 2: Run:** `node --test wasm/test/halo-keys.test.mjs`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** the exports above in `halo-keys.js`. `engineKey` is one table from `KeyboardEvent.code` to SDL's name (letters, digits, F1 to F24, the arrows, the keypad, the punctuation, the modifiers' left and right); `codeOf` is its inverse. One line on why the table is by place: config.toml names a key by its place on a US keyboard.
 - [ ] **Step 4: Run again.** Expected: PASS.
