@@ -168,3 +168,11 @@ test('boot.js gives the game\'s module the handler for the maps that the game as
 	assert.match(wrapper, /options\.haloMapDownload = \(name, report, ahead\) => mapsForGame\.request\(name, report, ahead\);[\s\S]*return attach\(options\);/);
 	assert.doesNotMatch(boot, /module\.haloMapDownload/);
 });
+
+test('boot.js gives the shell the game\'s key provider, made on the link that the rows use, and says when a key could not be saved', () => {
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ haloKeys \} from '\.\/halo-keys\.js';/);
+	const build = /function buildShell\(options\) \{[\s\S]*?\n\}/.exec(boot)?.[0] ?? '';
+	assert.match(build, /const link = settingsLink\(\(\) => game\);[\s\S]*const keys = haloKeys\(\{ link, onNotKept: [^}]*could not be saved[^}]*\}\);/);
+	assert.match(build, /createCanvasShell\(haloShell\(\{ canvas, mount: document\.getElementById\('game'\), frames, stamp, rows, keys \}\)\)/);
+});

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { aboutHtml, haloShell, moveLayers, webFrames } from '../web/shell-config.js';
+import { aboutHtml, haloHowTo, haloShell, moveLayers, webFrames } from '../web/shell-config.js';
 
 const STAMP = { version: 'abc', build: 534, flavor: 'release', commit: 'd75a850e1342ecfa7365fec55d383773cc3d4b30', network_version: 44 };
 
@@ -93,4 +93,54 @@ test('haloShell with the rows of the game gives them as the bar\'s menu and keep
 	assert.deepEqual(Object.keys(options.bar).sort(), ['about', 'menu']);
 	assert.equal(options.effects, false);
 	assert.equal(options.sdl, true);
+});
+
+test('haloShell with the key provider gives it to the shell, and How to play with the menu of the rows; without it the menu is the rows\' own', () => {
+	const rows = { menu: { sound() {}, video() {}, mouse: { rows() {} }, gamepad: { rows() {} }, touch: { rows() {} } } };
+	const keys = { actions: [] };
+	const options = haloShell({ canvas: {}, mount: {}, frames: () => 0, stamp: STAMP, rows, keys });
+	assert.equal(options.keys, keys);
+	assert.equal(options.bar.menu.howTo, haloHowTo);
+	for (const name of Object.keys(rows.menu)) assert.equal(options.bar.menu[name], rows.menu[name], name);
+	assert.equal(rows.menu.howTo, undefined, 'the menu of the rows is not changed');
+	const without = haloShell({ canvas: {}, mount: {}, frames: () => 0, stamp: STAMP, rows });
+	assert.equal(without.keys, undefined);
+	assert.equal(without.bar.menu, rows.menu);
+});
+
+/** The shell's kit for How to play, as text: what the page asks it to draw, and for which keys. */
+function fakeKit(bindings = {}, { touchOff = false } = {}) {
+	const picture = (pair) => (pair ? `${pair[1]}` : '-');
+	return {
+		touchOff,
+		keysOf: (action) => bindings[action] ?? [],
+		caps: (pairs) => `CAPS(${pairs.filter(Boolean).map(picture).join(' ')})`,
+		cluster: (places) => `CLUSTER(${['up', 'down', 'left', 'right'].map((place) => picture(places[place])).join(' ')})`,
+		row: (caps, text) => `ROW[${caps} | ${text}]`,
+		capCode: (code, label) => `CODE(${code} ${label})`,
+		capText: (text) => `TEXT(${text})`,
+	};
+}
+const WASD = { 'controls.move_forward': ['W'], 'controls.move_backward': ['S'], 'controls.strafe_left': ['A'], 'controls.strafe_right': ['D'], 'controls.jump': ['Space'], 'controls.crouch': ['C'] };
+
+test('How to play draws WASD as the keys of a keyboard, and Jump and Crouch beside it', () => {
+	const html = haloHowTo.keyboard(fakeKit(WASD));
+	assert.equal(html, 'ROW[CLUSTER(W S A D) | Move forward and back, and strafe left and right]ROW[CAPS(Space C) | Jump and crouch]');
+});
+
+test('How to play draws the arrow keys as a second cluster, when an action has them, and keeps a mouse button out of a cluster', () => {
+	const html = haloHowTo.keyboard(fakeKit({ ...WASD, 'controls.move_forward': ['W', 'Up'], 'controls.move_backward': ['Mouse Middle', 'Down'], 'controls.jump': [], 'controls.crouch': ['Left Ctrl'] }));
+	assert.equal(html, 'ROW[CLUSTER(W - A D) | Move forward and back, and strafe left and right]ROW[CLUSTER(Up Down - -) | Move forward and back]ROW[CAPS(Left Ctrl) | Jump and crouch]');
+});
+
+test('How to play says nothing of a keyboard that has no movement keys, and nothing of Jump and Crouch with no key', () => {
+	assert.equal(haloHowTo.keyboard(fakeKit({})), '');
+	assert.equal(haloHowTo.keyboard(fakeKit({ 'controls.jump': ['Mouse 4'] })), '', 'a mouse button is for the Mouse section');
+});
+
+test('How to play has the touch screen unless the touch controls are never used, and a note under the mouse', () => {
+	assert.match(haloHowTo.more(fakeKit()), /<h3>Touch screen<\/h3>/);
+	assert.match(haloHowTo.more(fakeKit()), /stick on the left/);
+	assert.equal(haloHowTo.more(fakeKit({}, { touchOff: true })), '');
+	assert.match(haloHowTo.mouseNote, /Move the mouse to look around/);
 });

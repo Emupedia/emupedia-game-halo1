@@ -1,6 +1,8 @@
 // What the page tells the shell (wasm/shell, createCanvasShell in its web/canvas-shell.js) about the game: its name and About, that it draws in a worker (so no screen effects, and its
 // own count of frames), that it locks the pointer and plays through SDL, and the keys to ask the browser for in fullscreen.
 
+import { MOUSE_BUTTONS } from './halo-keys.js';
+
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (text) => String(text).replace(/[&<>"']/g, (character) => ESCAPES[character]);
 
@@ -57,12 +59,44 @@ export function moveLayers(frame, doc = document) {
 	return moved;
 }
 
+const MOUSE_NAMES = new Set(MOUSE_BUTTONS.map(({ key }) => key));
+const ARROWS = new Set(['Up', 'Down', 'Left', 'Right']);
+
+// under the picture of the mouse in How to play
+const MOUSE_NOTE = 'Move the mouse to look around. A click on the game captures the mouse.';
+
+// where the touch controls are (touch.js, OpenCE's: a stick on the left, the controller's buttons, and the rest of the screen a swipe that turns the view), while Show controls, in Controls, lets them show
+const TOUCH = '<section class="how-sec"><h3>Touch screen</h3><p class="how-note">Drag the stick on the left to move, and swipe on the rest of the screen to look around. The buttons at the edges are the controller\'s, named for what they do: fire, jump, reload, melee and the others.</p></section>';
+
+/**
+ * How to play, the game's own part (the shell's `bar.menu.howTo`; its `kit` is described in wasm/shell/README.md): the movement keys as the keys of a keyboard, WASD and the arrows each as a
+ * cluster of its own (a mouse button is the Mouse section's), then Jump and Crouch beside them; the shell lists the rest of the actions by their groups below.  What the player has bound is what is drawn.
+ */
+export const haloHowTo = {
+	keyboard(kit) {
+		const key = (action, arrows) => {
+			const name = kit.keysOf(action).find((other) => !MOUSE_NAMES.has(other) && (arrows === undefined || ARROWS.has(other) === arrows));
+			return name ? [action, name] : null;
+		};
+		const movement = (arrows) => {
+			const at = { up: key('controls.move_forward', arrows), down: key('controls.move_backward', arrows), left: key('controls.strafe_left', arrows), right: key('controls.strafe_right', arrows) };
+			if (!Object.values(at).some(Boolean)) return '';
+			return kit.row(kit.cluster(at), at.left || at.right ? 'Move forward and back, and strafe left and right' : 'Move forward and back');
+		};
+		const jumps = [key('controls.jump'), key('controls.crouch')];
+		return movement(false) + movement(true) + (jumps.some(Boolean) ? kit.row(kit.caps(jumps), 'Jump and crouch') : '');
+	},
+	mouseNote: MOUSE_NOTE,
+	more: (kit) => (kit.touchOff ? '' : TOUCH),
+};
+
 /**
  * The options of createCanvasShell for the page: canvas, mount (where the stage goes: #game), frames (webFrames) and stamp (OpenCE's version.json, or null).  effects: false, because the game draws in a
  * worker and the page cannot copy its canvas.  rows is the game's own settings as rows of the bar (haloRows in rows.js), or none: the bar is then the shell's own, which is all that an engine without
- * the setting mailbox (OpenCE's own build) can have.
+ * the setting mailbox (OpenCE's own build) can have.  keys is the provider of the game's key bindings (haloKeys in halo-keys.js) for the key screens and How to play, or none.
  */
-export function haloShell({ canvas, mount, frames, stamp, rows = null }) {
+export function haloShell({ canvas, mount, frames, stamp, rows = null, keys = null }) {
+	const menu = rows && keys ? { ...rows.menu, howTo: haloHowTo } : rows?.menu;
 	return {
 		id: 'halo',
 		canvas,
@@ -73,6 +107,7 @@ export function haloShell({ canvas, mount, frames, stamp, rows = null }) {
 		capture: true,
 		fullscreenKeys: ['Escape'],
 		stage: { label: 'Halo: Combat Evolved', about: aboutHtml(stamp) },
-		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' }, ...(rows ? { menu: rows.menu } : {}) },
+		...(keys ? { keys } : {}),
+		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' }, ...(rows ? { menu } : {}) },
 	};
 }
