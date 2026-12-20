@@ -56,15 +56,18 @@ const START = {
 	'input.mouse_sensitivity': '1.5', 'input.mouse_vertical_sensitivity': '0.0', 'input.invert_mouse': 'false', 'input.touch_controls': 'auto', 'input.touch_aim_assist': 'true',
 };
 
+// what the shell has in the Video section before the game's rows are added: Brightness, which the shell makes, and the separator that it puts after it for a game with rows of its own
+const SHELL_VIDEO = [{ kind: 'range', label: 'Brightness' }, { kind: 'sep' }];
+
 /** The rows of one menu, with the clock and link that built them. */
 function menus(values = START, options = {}) {
 	const link = fakeLink({ values: { ...values }, primed: options.primed !== false }), clock = fakeClock(), ui = fakeUi();
 	const rows = haloRows(link, { schedule: clock.schedule, now: clock.now, ...options });
-	const of = (build) => { const d = []; build(d, ui); return d; };
+	const of = (build, seed = []) => { const d = [...seed]; build(d, ui); return d; };
 	return {
 		link, clock, ui, rows,
 		sound: () => of(rows.menu.sound),
-		video: () => of(rows.menu.video),
+		video: () => of(rows.menu.video, SHELL_VIDEO),
 		mouse: () => of(rows.menu.mouse.rows),
 		touch: () => of(rows.menu.touch.rows),
 		gamepad: () => of(rows.menu.gamepad.rows),
@@ -100,6 +103,44 @@ test('Sound has Music and Sound FX, 0 to 100 in the game\'s tenths of 1', async 
 	effects.set(0);
 	await m.clock.advance(200);
 	assert.deepEqual(m.link.written.at(-1), ['audio.effects_volume', '0']);
+});
+
+test('Video is laid out as Half-Life\'s: what draws, frame rate, aspect ratio, scale, scaler and effects, then Brightness and the field of view, and Performance mode', () => {
+	const d = menus().video();
+	assert.deepEqual(d.filter((r) => r.kind !== 'sep' && r.kind !== 'note').map((r) => r.label),
+		['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Brightness', 'Field of view', 'Performance mode']);
+	const kinds = d.map((r) => r.kind);
+	assert.deepEqual(kinds.slice(kinds.indexOf('sep')), ['sep', 'toggle', 'note'], 'Performance mode and the note come after the separator');
+	assert.equal(d.indexOf(row(d, 'Field of view')), d.indexOf(row(d, 'Brightness')) + 1, 'the field of view is right under Brightness');
+});
+
+test('the rows that the game cannot have are grayed, each says why, and none does anything', () => {
+	const d = menus().video();
+	const grayed = d.filter((r) => r.disabled);
+	assert.deepEqual(grayed.map((r) => r.label), ['Renderer', 'Aspect ratio', 'Scaler', 'Effects', 'Performance mode']);
+	assert.deepEqual(grayed.map((r) => r.value), ['WebGL 2', 'Fill the window', '—', 'Off', 'Off']);
+	for (const r of grayed) {
+		assert.ok(r.help && r.help.length > 40, `${r.label} says nothing of why`);
+		r.act();
+	}
+	for (const label of ['Aspect ratio', 'Scaler', 'Effects', 'Performance mode']) assert.match(row(d, label).help, /cannot|no pixels|only|fills/, label);
+	assert.match(row(d, 'Effects').help, /thread of its own/);
+	for (const label of ['Frame rate', 'Scale', 'Field of view']) assert.ok(!row(d, label).disabled, `${label} works`);
+	assert.match(d.find((r) => r.kind === 'note').label, /thread of its own/);
+});
+
+test('Video keeps the shell\'s own rows where they are, and works on a list that has no Brightness', () => {
+	const m = menus();
+	const brightness = { kind: 'range', label: 'Brightness' }, separator = { kind: 'sep' };
+	const seeded = [brightness, separator];
+	m.rows.menu.video(seeded, m.ui);
+	assert.equal(seeded[0].label, 'Renderer');
+	assert.equal(seeded[6], brightness, 'the shell\'s Brightness is the one in the list, not a copy');
+	assert.equal(seeded[8], separator, 'and so is its separator');
+	const bare = [];
+	m.rows.menu.video(bare, m.ui);
+	assert.deepEqual(bare.filter((r) => r.kind !== 'sep' && r.kind !== 'note').map((r) => r.label),
+		['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Field of view', 'Performance mode']);
 });
 
 test('Frame rate is the display\'s, or 30, 60, 120, 144 and 240 with the display\'s wait off', async () => {

@@ -1,4 +1,4 @@
-// The game's own settings, as rows of the game bar: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity, Invert mouse, Aim assist and
+// The game's own settings, as rows of the game bar: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video, laid out as Half-Life's is, with the rows the game cannot have grayed); Mouse sensitivity, Vertical sensitivity, Invert mouse, Aim assist and
 // Instant aim (Controls, Mouse controls); Controller navigation, Auto button detection and the sticks' dead zones (Controls, Gamepad controls); Show controls and Aim assist (Controls, Touch
 // controls).  The keys and mouse buttons are the key screens' (halo-keys.js), but they are read here too, so that the game's own Controls Setup screen moves them.  Each is a setting of the game's (config.toml), read and set through the mailbox (settings-link.js), the ones that the
 // game's own Settings screens show, with the values that those screens offer (tools/port_settings.py), so that the two agree.  The rows keep the shell's own: this adds to its lists.
@@ -34,6 +34,11 @@ const HELP = {
 	frameRate: 'The most frames a second the game draws. Display rate waits for the screen instead, which is as fast as the screen is.',
 	scale: 'How much of the screen\'s own resolution the game draws at. Native is all of it; 75% to 25% draw less and are lighter on the graphics card; Original is the Xbox\'s 480 lines.',
 	fov: 'How wide the view is on foot, in degrees, at 16:9. Default keeps the game\'s own view.',
+	renderer: 'What draws the picture. The game chose it when it started; it cannot be changed here.',
+	aspect: 'The shape of the picture in the window. The game fills its window, and the page cannot ask it to draw at another shape.',
+	scaler: 'How a picture smaller than the window is enlarged to it. The page cannot do that for this game: it gets no pixels from the game, which draws on a thread of its own. Scale, above, is how large the game draws.',
+	screenEffects: 'Screen effects (CRT, LCD and handheld looks) are drawn over a copy of the game\'s picture. The page gets no pixels from the game, which draws on a thread of its own, so there is nothing to draw them over.',
+	performance: 'Turns off what copies the game\'s picture on every frame: the screen effects and the Scaler. The page cannot copy this game\'s picture, so neither is here to turn off.',
 	sensitivity: 'How far the view turns for each movement of the mouse. The game starts at 1.',
 	vertical: 'How far the view turns up and down for each movement of the mouse. Same follows the sensitivity above.',
 	invert: 'Move the mouse back to look up, and forward to look down, as a flight stick does.',
@@ -46,7 +51,9 @@ const HELP = {
 	leftStick: 'How far the left stick moves before you move. Default is the game\'s own, about 27%.',
 	rightStick: 'How far the right stick moves before the view turns. Default is the game\'s own, about 27%.',
 };
-export const GAMEPAD_HELP = 'The controller: its menu shortcuts, which buttons the game shows, and how far each stick moves before it does anything.';
+// under the grayed rows of Video, which say why when the pointer is on them
+const GRAYED_NOTE = 'Grayed rows need the page to copy or resize the game\'s picture, which it cannot while the game draws on a thread of its own.';
+export const GAMEPAD_HELP ='The controller: its menu shortcuts, which buttons the game shows, and how far each stick moves before it does anything.';
 export const TOUCH_HELP = 'The touch controls for phones and tablets: when they show, and whether a swipe gets the aim assist.';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -185,15 +192,18 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 			d.push(volume('Music', 'audio.music_volume', HELP.music), volume('Sound FX', 'audio.effects_volume', HELP.effects));
 			return d;
 		},
+		// The Video section is laid out as Half-Life's is: what draws, the frame rate, the shape and size of the picture, the Scaler and the Effects, then Brightness, and Performance mode.  The shell has put
+		// Brightness (and a separator) in `d` before this runs; the rows go around it.  The ones that the game cannot have are grayed, and say why: the game draws on a thread of its own and gives the page
+		// no pixels (shell options `effects: false`), so what needs a copy of its picture, or a size that the page chooses, is not there.
 		video(d, ui) {
 			if (!link.available()) return d;
+			const grayed = (label, value, help) => ({ kind: 'go', label, value, help, disabled: true, act() {} });
 			const current = () => frameRateChoice(link.cached('display.vsync'), link.cached('display.max_fps'));
-			d.push(ui.choiceRow({
+			const frameRate = ui.choiceRow({
 				label: 'Frame rate', help: HELP.frameRate, value: current() ?? '',
 				choices: () => FRAME_RATES.map((rate) => ({ label: rate, checked: rate === current(), set: () => writeAll(frameRateSettings(rate), ui) })),
-			}));
-			d.push(words(ui, 'Scale', HELP.scale, 'display.resolution_scaling', SCALES));
-			d.push({
+			});
+			const fov = {
 				kind: 'range', label: 'Field of view', ...FOV, live: true, help: HELP.fov, fmt: (value) => (value === FOV.min ? 'Default' : `${Number(Number(value).toFixed(1))}°`),
 				get: () => held('display.fov', () => {
 					const value = number(link.cached('display.fov'));
@@ -203,7 +213,18 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 					return clamp(Math.round(value / FOV.step) * FOV.step, FOV.min, FOV.max);
 				}),
 				set: (value) => send('display.fov', value, value <= FOV.min ? '0' : String(Math.round(value))),
-			});
+			};
+			const above = [
+				grayed('Renderer', 'WebGL 2', HELP.renderer), frameRate, grayed('Aspect ratio', 'Fill the window', HELP.aspect),
+				words(ui, 'Scale', HELP.scale, 'display.resolution_scaling', SCALES), grayed('Scaler', '—', HELP.scaler), grayed('Effects', 'Off', HELP.screenEffects),
+			];
+			const at = d.findIndex((item) => item.label === 'Brightness');
+			const brightness = at < 0 ? d.length : at;
+			d.splice(brightness, 0, ...above);
+			d.splice(brightness + above.length + 1, 0, fov);                    // (under Brightness, where Half-Life has Gamma)
+			if (d.at(-1)?.kind !== 'sep') d.push({ kind: 'sep' });
+			d.push({ kind: 'toggle', label: 'Performance mode', value: 'Off', help: HELP.performance, disabled: true, act() {} });
+			d.push({ kind: 'note', info: true, label: GRAYED_NOTE });
 			return d;
 		},
 		mouse: {
