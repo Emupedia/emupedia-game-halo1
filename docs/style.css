@@ -171,6 +171,26 @@ html, body { background: var(--ground); }
 #launcher .map-state { min-width: 56px; padding-top: 0.22em; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .downloads button { min-height: 28px; padding: 0 12px; margin-left: 12px; font-size: 12px; letter-spacing: 0.06em; }
 
+/* ---------- scrollbars: the launcher's page and each list in it that scrolls (the maps) have a dark track with the dim edge and a rounded blue thumb that brightens under the pointer, no arrows.
+   Chromium and Safari take the ::-webkit-scrollbar rules; Firefox takes the standard properties (a browser that has both would use the standard ones and lose the rounded thumb, so only a browser
+   without the pseudo-elements is given them).  The page's own scrollbar is the launcher's only while the launcher is on the screen; each rule for it is its own, so that a browser that lacks :has()
+   still has the others. */
+#launcher *::-webkit-scrollbar { width: 14px; height: 14px; }
+#launcher *::-webkit-scrollbar-track { background: var(--navy-deep); border-radius: 7px; box-shadow: inset 0 0 0 1px var(--edge-dim); }
+#launcher *::-webkit-scrollbar-thumb { background: var(--edge); border: 3px solid var(--navy-deep); border-radius: 7px; }
+#launcher *::-webkit-scrollbar-thumb:hover { background: var(--edge-bright); }
+#launcher *::-webkit-scrollbar-button { display: none; }
+#launcher *::-webkit-scrollbar-corner { background: var(--navy-deep); }
+html:has(#launcher:not([hidden]))::-webkit-scrollbar { width: 14px; height: 14px; }
+html:has(#launcher:not([hidden]))::-webkit-scrollbar-track { background: var(--navy-deep); box-shadow: inset 1px 0 0 var(--edge-dim); }
+html:has(#launcher:not([hidden]))::-webkit-scrollbar-thumb { background: var(--edge); border: 3px solid var(--navy-deep); border-radius: 7px; }
+html:has(#launcher:not([hidden]))::-webkit-scrollbar-thumb:hover { background: var(--edge-bright); }
+html:has(#launcher:not([hidden]))::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+  #launcher, #launcher * { scrollbar-width: thin; scrollbar-color: var(--edge) var(--navy-deep); }
+  html:has(#launcher:not([hidden])) { scrollbar-width: thin; scrollbar-color: var(--edge) var(--navy-deep); }
+}
+
 /* ---------- the game: the shell's stage fills the window (shell/style.css), and the page's layers are around it.  From the bottom: the stage and its game bar (z-index 20 inside it), the touch
    controls (10: under the bar, which stays in reach), the loading spinner, the invite of a hosted game, OpenCE's toolbar (while the shell is not there), the update banner and the sheets. */
 
