@@ -463,7 +463,18 @@ async function main() {
 				const screens = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
 					await panelOpen();
 					const screens = {};
-					for (const section of ['Sound', 'Video']) { await enter(section); screens[section] = rowsOf(); await leave(); }
+					for (const section of ['Sound', 'Video']) {
+						await enter(section); screens[section] = rowsOf();
+						if (section === 'Video') {
+							// (what the page cannot do for this game is grayed: it says why in its bubble, and a click on it opens nothing)
+							screens.grayed = [...document.querySelectorAll('#bar-panel [aria-disabled="true"]')].map((e) => e.querySelector('.rl').textContent.trim());
+							screens.effectsHelp = rowOf('Effects').dataset.help;
+							rowOf('Effects').click(); await wait(400);
+							screens.afterEffects = title();
+							screens.note = [...document.querySelectorAll('#bar-panel .note')].map((e) => e.textContent);
+						}
+						await leave();
+					}
 					await enter('Controls');
 					await enter('Mouse controls'); screens.Mouse = rowsOf(); await leave();
 					if (rowOf('Touch controls')) { await enter('Touch controls'); screens.Touch = rowsOf(); await leave(); }
@@ -473,10 +484,14 @@ async function main() {
 				})()`);
 				const has = (screen, wanted) => { assert(screens[screen], `the panel has no ${screen} screen`); for (const label of wanted) assert(screens[screen].includes(label), `${screen} has no ${label}: ${screens[screen]}`); };
 				has('Sound', ['Music', 'Sound FX']);
-				has('Video', ['Frame rate', 'Scale', 'Field of view', 'Brightness']);
 				has('Mouse', ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Raw input']);
 				has('Touch', ['Show controls', 'Aim assist']);
-				for (const unwanted of ['Effects', 'Scaler']) assert(!screens.Video.includes(unwanted), `Video has ${unwanted}: ${screens.Video}`);
+				// (Half-Life's order, with the game's own Field of view under Brightness)
+				same(screens.Video, ['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Brightness', 'Field of view', 'Performance mode'], 'the rows of Video');
+				same(screens.grayed, ['Renderer', 'Aspect ratio', 'Scaler', 'Effects', 'Performance mode'], 'the grayed rows of Video');
+				assert(/thread of its own/.test(screens.effectsHelp), `the bubble of Effects does not say why: ${screens.effectsHelp}`);
+				same(screens.afterEffects, 'Video', 'the screen after a click on the grayed Effects');
+				assert(screens.note.some((text) => /thread of its own/.test(text)), `Video has no note about the grayed rows: ${screens.note}`);
 			}],
 			['every row sets its setting, and the game says so', async () => {
 				await startGame();
@@ -568,9 +583,11 @@ async function main() {
 				say(`sections of the panel: ${sections.join(', ')}`);
 				for (const wanted of ['Controls', 'Video', 'User Interface', 'About']) assert(sections.includes(wanted), `the panel has no ${wanted}: ${sections}`);
 				assert(!sections.includes('Game'), 'the panel has a Game section');
-				const video = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Video'); const rows = rowsOf(); await leave(); return rows; })()`);
+				const screen = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Video'); const rows = rowsOf(), grayed = [...document.querySelectorAll('#bar-panel [aria-disabled="true"]')].map((e) => e.querySelector('.rl').textContent.trim()); await leave(); return { rows, grayed }; })()`);
+				const video = screen.rows;
 				assert(video.includes('Brightness'), `Video has no Brightness: ${video}`);
-				for (const unwanted of ['Effects', 'Scaler']) assert(!video.includes(unwanted), `Video has ${unwanted}: ${video}`);
+				// (the game's picture cannot be copied: the rows for what needs that are there, grayed, and none of them works)
+				for (const unwanted of ['Effects', 'Scaler']) assert(!video.includes(unwanted) || screen.grayed.includes(unwanted), `Video has ${unwanted} and it is not grayed: ${video}`);
 				const mouse = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Controls'); await enter('Mouse controls'); const rows = rowsOf(); await leave(); await leave(); return rows; })()`);
 				for (const wanted of ['Raw input', 'Capture mouse on click']) assert(mouse.includes(wanted), `Mouse controls has no ${wanted}: ${mouse}`);
 				await chrome.evaluate(`document.querySelector('#b-settings').click()`);              // (the panel closed again)
@@ -822,7 +839,7 @@ async function main() {
 					document.querySelector('#b-settings').click();
 					return screens;
 				})()`);
-				for (const label of ['Music', 'Sound FX', 'Frame rate', 'Scale', 'Field of view', 'Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Show controls', 'Aim assist'])
+				for (const label of ['Music', 'Sound FX', 'Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Performance mode', 'Field of view', 'Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Show controls', 'Aim assist'])
 					for (const [screen, rows] of Object.entries(screens)) assert(!rows.includes(label), `${screen} has ${label} with an engine that has no mailbox: ${rows}`);
 				assert(screens.Video.includes('Brightness'), `Video has no Brightness: ${screens.Video}`);
 				const before = await frames();
