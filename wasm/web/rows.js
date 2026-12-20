@@ -1,14 +1,22 @@
-// The game's own settings, as rows of the game bar: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity and Invert mouse (Controls,
-// Mouse controls); Show controls and Aim assist (Controls, Touch controls).  Each is a setting of the game's (config.toml), read and set through the mailbox (settings-link.js), the ones that the
+// The game's own settings, as rows of the game bar: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity, Invert mouse, Aim assist and
+// Instant aim (Controls, Mouse controls); Controller navigation, Auto button detection and the sticks' dead zones (Controls, Gamepad controls); Show controls and Aim assist (Controls, Touch
+// controls).  The keys and mouse buttons are the key screens' (halo-keys.js), but they are read here too, so that the game's own Controls Setup screen moves them.  Each is a setting of the game's (config.toml), read and set through the mailbox (settings-link.js), the ones that the
 // game's own Settings screens show, with the values that those screens offer (tools/port_settings.py), so that the two agree.  The rows keep the shell's own: this adds to its lists.
 //
 // The shell asks a row for its value at once, so the rows read what the link has cached; `watch` keeps that current, and says when the game's own Settings screens changed something.
 
+import { ACTIONS } from './halo-keys.js';
+
 // the settings that the rows show: read when the game starts, and again when the game says one changed
 export const SETTINGS = [
 	'audio.music_volume', 'audio.effects_volume', 'display.vsync', 'display.max_fps', 'display.resolution_scaling', 'display.fov',
-	'input.mouse_sensitivity', 'input.mouse_vertical_sensitivity', 'input.invert_mouse', 'input.touch_controls', 'input.touch_aim_assist',
+	'input.mouse_sensitivity', 'input.mouse_vertical_sensitivity', 'input.invert_mouse', 'input.mouse_aim_assist', 'display.direct_camera', 'input.touch_controls', 'input.touch_aim_assist',
+	'input.controller_navigation', 'input.auto_button_detection', 'input.left_stick_dead_zone', 'input.right_stick_dead_zone',
+	...ACTIONS.map((action) => action.id),
 ];
+
+// how far a stick moves before it does anything: the game's own (about 27%), then 0% to 50% in steps of 5, as the game's Stick Dead Zones screen has them (tools/port_settings.py)
+export const DEAD_ZONES = [['Default', '-1'], ...Array.from({ length: 11 }, (_, i) => [`${i * 5}%`, String(i * 5)])];
 
 // the rates of the game's Frame rate limit that the row offers: the display's own (vsync on), or a count of frames a second with it off (display.max_fps counts only then)
 export const FRAME_RATES = ['Display rate', '30', '60', '120', '144', '240'];
@@ -31,7 +39,14 @@ const HELP = {
 	invert: 'Move the mouse back to look up, and forward to look down, as a flight stick does.',
 	show: 'When the touch controls show: Auto while there is a touchscreen and no controller, On, or Off.',
 	assist: 'A swipe on the screen turns the view with the game\'s aim assist, as the stick does, so that the sights stay on a target.',
+	mouseAssist: 'Slow and drag the view along with a target while aiming with the mouse, as with a controller.',
+	instant: 'In first person, turn the view the moment the mouse moves, not up to two ticks later.',
+	navigation: 'Use the controller\'s buttons for shortcuts in the game\'s menus.',
+	buttons: 'Show the controller\'s buttons in the game while a pad is connected, and the keyboard\'s again when it is unplugged.',
+	leftStick: 'How far the left stick moves before you move. Default is the game\'s own, about 27%.',
+	rightStick: 'How far the right stick moves before the view turns. Default is the game\'s own, about 27%.',
 };
+export const GAMEPAD_HELP = 'The controller: its menu shortcuts, which buttons the game shows, and how far each stick moves before it does anything.';
 export const TOUCH_HELP = 'The touch controls for phones and tablets: when they show, and whether a swipe gets the aim assist.';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -150,9 +165,20 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		});
 	};
 
+	// a stick's dead zone: the row shows the percent that the game has, whether or not the list has it, and Default while it has not been read
+	const deadZone = (ui, label, name, help) => {
+		const cached = link.cached(name);
+		const shown = DEAD_ZONES.find(([, word]) => word === cached);
+		const percent = number(cached);
+		return ui.choiceRow({
+			label, help, value: shown ? shown[0] : percent === null ? DEAD_ZONES[0][0] : `${percent}%`,
+			choices: () => DEAD_ZONES.map(([text, word]) => ({ label: text, checked: link.cached(name) === word, set: () => writeAll([[name, word]], ui) })),
+		});
+	};
+
 	const menu = {
 		icons: {
-			Music: 'note', 'Sound FX': 'sparkles', 'Field of view': 'eye', 'Mouse sensitivity': 'gauge', 'Vertical sensitivity': 'vmove', 'Invert mouse': 'repeat', 'Aim assist': 'target',
+			Music: 'note', 'Sound FX': 'sparkles', 'Field of view': 'eye', 'Mouse sensitivity': 'gauge', 'Vertical sensitivity': 'vmove', 'Invert mouse': 'repeat', 'Aim assist': 'target', 'Instant aim': 'gauge',
 		},
 		sound(d) {
 			if (!link.available()) return d;
@@ -191,6 +217,19 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 				d.push(sensitivity('Mouse sensitivity', 'input.mouse_sensitivity', SENSITIVITY, HELP.sensitivity));
 				d.push(sensitivity('Vertical sensitivity', 'input.mouse_vertical_sensitivity', VERTICAL, HELP.vertical));
 				d.push(toggle(ui, 'Invert mouse', 'input.invert_mouse', false, HELP.invert));
+				d.push(toggle(ui, 'Aim assist', 'input.mouse_aim_assist', false, HELP.mouseAssist));
+				d.push(toggle(ui, 'Instant aim', 'display.direct_camera', true, HELP.instant));
+				return d;
+			},
+		},
+		gamepad: {
+			help: GAMEPAD_HELP,
+			rows(d, ui) {
+				if (!link.available()) return d;
+				d.push(toggle(ui, 'Controller navigation', 'input.controller_navigation', true, HELP.navigation));
+				d.push(toggle(ui, 'Auto button detection', 'input.auto_button_detection', true, HELP.buttons));
+				d.push(deadZone(ui, 'Left stick dead zone', 'input.left_stick_dead_zone', HELP.leftStick));
+				d.push(deadZone(ui, 'Right stick dead zone', 'input.right_stick_dead_zone', HELP.rightStick));
 				return d;
 			},
 		},

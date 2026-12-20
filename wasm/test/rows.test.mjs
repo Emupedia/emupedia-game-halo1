@@ -1,7 +1,11 @@
 // The game's own settings as rows of the game bar (wasm/web/rows.js), on a fake link and a fake shell.   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAME_RATES, SCALES, SETTINGS, frameRateChoice, frameRateSettings, haloRows, throttled } from '../web/rows.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ACTIONS } from '../web/halo-keys.js';
+import { DEAD_ZONES, FRAME_RATES, SCALES, SETTINGS, frameRateChoice, frameRateSettings, haloRows, throttled } from '../web/rows.js';
 
 /** A link whose game holds `values`; the link's cache holds them too (primed), or nothing until a get (a game just started). `written` is every set, in order; bump() is a setting that the game's own Settings screen changed. */
 function fakeLink({ available = true, values = {}, primed = true } = {}) {
@@ -63,6 +67,7 @@ function menus(values = START, options = {}) {
 		video: () => of(rows.menu.video),
 		mouse: () => of(rows.menu.mouse.rows),
 		touch: () => of(rows.menu.touch.rows),
+		gamepad: () => of(rows.menu.gamepad.rows),
 	};
 }
 // (the chain of promises of a write is over by the next turn of the real timers)
@@ -73,7 +78,7 @@ const labels = (d) => d.map((r) => r.label);
 test('an engine with no mailbox gets no rows', () => {
 	const link = fakeLink({ available: false });
 	const { menu } = haloRows(link);
-	for (const build of [menu.sound, menu.video, menu.mouse.rows, menu.touch.rows]) {
+	for (const build of [menu.sound, menu.video, menu.mouse.rows, menu.touch.rows, menu.gamepad.rows]) {
 		const d = [];
 		assert.equal(build(d, fakeUi()), d);
 		assert.deepEqual(d, []);
@@ -161,10 +166,10 @@ test('Field of view starts at Default, which is 0, and goes from 80 to 150', asy
 	assert.equal(row(m.video(), 'Field of view').get(), 110);
 });
 
-test('Mouse controls have the two sensitivities and Invert mouse', async () => {
+test('Mouse controls have the two sensitivities, Invert mouse, Aim assist and Instant aim', async () => {
 	const m = menus();
 	const d = m.mouse();
-	assert.deepEqual(labels(d), ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse']);
+	assert.deepEqual(labels(d), ['Mouse sensitivity', 'Vertical sensitivity', 'Invert mouse', 'Aim assist', 'Instant aim']);
 	const [horizontal, vertical, invert] = d;
 	assert.deepEqual([horizontal.min, horizontal.max, horizontal.step, horizontal.dflt], [0.1, 4, 0.1, 1]);
 	assert.deepEqual([vertical.min, vertical.max, vertical.step, vertical.dflt], [0, 4, 0.1, 0]);
@@ -180,6 +185,19 @@ test('Mouse controls have the two sensitivities and Invert mouse', async () => {
 	await settle();
 	assert.deepEqual(m.link.written.at(-1), ['input.invert_mouse', 'true']);
 	assert.equal(row(m.mouse(), 'Invert mouse').value, 'On');
+});
+
+test('the mouse\'s Aim assist starts off and Instant aim on, as the game starts them, and each writes its own setting', async () => {
+	const m = menus();
+	const [assist, instant] = [row(m.mouse(), 'Aim assist'), row(m.mouse(), 'Instant aim')];
+	assert.deepEqual([assist.kind, assist.value, instant.kind, instant.value], ['toggle', 'Off', 'toggle', 'On']);
+	assist.act();
+	await settle();
+	instant.act();
+	await settle();
+	assert.deepEqual(m.link.written, [['input.mouse_aim_assist', 'true'], ['display.direct_camera', 'false']]);
+	assert.equal(row(m.mouse(), 'Aim assist').value, 'On');
+	assert.equal(row(m.mouse(), 'Instant aim').value, 'Off');
 });
 
 test('Touch controls have Show controls (Auto, On, Off) and Aim assist', async () => {
@@ -366,4 +384,65 @@ test('a rate that the game\'s own screens set stays a choice: the row offers the
 	frame.choices().find((c) => c.label === '60').set();
 	await settle();
 	assert.deepEqual(m.link.written, [['display.vsync', 'false'], ['display.max_fps', '60']]);
+});
+
+/** What the engine starts a setting with, from port_config.c. */
+function engineDefault(name) {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const text = fs.readFileSync(path.join(root, 'port/linux/src/port_config.c'), 'latin1');
+	return new RegExp(`\\{ "${name.replace('.', '\\.')}", _config_\\w+, "([^"]*)"`).exec(text)[1];
+}
+
+test('the settings that the rows follow are the 23 controls, the mouse\'s and the gamepad\'s', () => {
+	const names = ['input.mouse_aim_assist', 'display.direct_camera', 'input.controller_navigation', 'input.auto_button_detection', 'input.left_stick_dead_zone', 'input.right_stick_dead_zone'];
+	for (const name of [...ACTIONS.map((action) => action.id), ...names]) assert.ok(SETTINGS.includes(name), name);
+	assert.equal(new Set(SETTINGS).size, SETTINGS.length, 'no setting twice');
+});
+
+test('Gamepad controls have Controller navigation, Auto button detection and the two sticks\' dead zones, from the game\'s own screens', async () => {
+	const m = menus();
+	const d = m.gamepad();
+	assert.deepEqual(labels(d), ['Controller navigation', 'Auto button detection', 'Left stick dead zone', 'Right stick dead zone']);
+	assert.deepEqual([row(d, 'Controller navigation').value, row(d, 'Auto button detection').value], ['On', 'On']);
+	row(d, 'Auto button detection').act();
+	await settle();
+	assert.deepEqual(m.link.written, [['input.auto_button_detection', 'false']]);
+	const left = row(d, 'Left stick dead zone');
+	assert.equal(left.value, 'Default');
+	assert.deepEqual(left.choices().map((choice) => choice.label), ['Default', ...Array.from({ length: 11 }, (_, i) => `${i * 5}%`)]);
+	left.choices().find((choice) => choice.label === '25%').set();
+	await settle();
+	assert.deepEqual(m.link.written.at(-1), ['input.left_stick_dead_zone', '25']);
+	row(m.gamepad(), 'Right stick dead zone').choices().find((choice) => choice.label === 'Default').set();
+	await settle();
+	assert.deepEqual(m.link.written.at(-1), ['input.right_stick_dead_zone', '-1']);
+	assert.equal(row(m.gamepad(), 'Left stick dead zone').value, '25%');
+	assert.ok(m.rows.menu.gamepad.help.length > 0);
+});
+
+test('a dead zone that the game\'s own screens or config.toml set and the row has no place for is said as a percent, and is not changed by opening the panel', () => {
+	const m = menus({ ...START, 'input.left_stick_dead_zone': '27', 'input.right_stick_dead_zone': '5' });
+	const d = m.gamepad();
+	assert.equal(row(d, 'Left stick dead zone').value, '27%');
+	assert.equal(row(d, 'Right stick dead zone').value, '5%');
+	assert.deepEqual(m.link.written, []);
+});
+
+test('the rows show the game\'s own starts for what the game has not been asked yet, and they are the engine\'s', () => {
+	const m = menus(START, { primed: false });
+	const mouse = m.mouse(), pad = m.gamepad();
+	assert.equal(row(mouse, 'Aim assist').value, engineDefault('input.mouse_aim_assist') === 'true' ? 'On' : 'Off');
+	assert.equal(row(mouse, 'Instant aim').value, engineDefault('display.direct_camera') === 'true' ? 'On' : 'Off');
+	assert.equal(row(pad, 'Controller navigation').value, engineDefault('input.controller_navigation') === 'true' ? 'On' : 'Off');
+	assert.equal(row(pad, 'Auto button detection').value, engineDefault('input.auto_button_detection') === 'true' ? 'On' : 'Off');
+	assert.equal(engineDefault('input.left_stick_dead_zone'), '-1');
+	assert.equal(engineDefault('input.right_stick_dead_zone'), '-1');
+	assert.equal(row(pad, 'Left stick dead zone').value, 'Default');
+});
+
+test('the dead zones that the row offers are the game\'s own list (tools/port_settings.py)', () => {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const source = fs.readFileSync(path.join(root, 'tools/port_settings.py'), 'utf8');
+	assert.ok(source.includes('DEAD_ZONES = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]'), 'the game\'s list of dead zones is not the one that the row repeats');
+	assert.deepEqual(DEAD_ZONES, [['Default', '-1'], ...Array.from({ length: 11 }, (_, i) => [`${i * 5}%`, String(i * 5)])]);
 });
