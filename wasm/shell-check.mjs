@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, sleep } from './shell/tools/lib/chrome.mjs';
+import { ACTIONS, engineName, keyLabel, splitKeys } from './web/halo-keys.js';
 import { formatManifest, splitMaps } from './test/split-maps.mjs';
 
 const wasm = path.dirname(fileURLToPath(import.meta.url));
@@ -529,6 +530,132 @@ async function main() {
 					same(after['input.touch_aim_assist'], before['input.touch_aim_assist'] === 'true' ? 'false' : 'true', 'Aim assist');
 				} finally {
 					// (the profile of the check is its own, but the next run begins with what the game had)
+					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
+				}
+			}],
+			['keys-in-the-bar: the key screen has the game\'s 23 actions with the keys that the game has', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const shown = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					await panelOpen(); await enter('Controls'); await enter('Keyboard controls'); await enter('Redefine keyboard keys');
+					const rows = [...document.querySelectorAll('#bar-panel .prow')].filter((e) => !e.classList.contains('back')).map((e) => [e.querySelector('.rl')?.textContent.trim(), e.querySelector('.rv')?.textContent.trim()]);
+					await leave(); await leave(); await leave();
+					document.querySelector('#b-settings').click();
+					return rows;
+				})()`);
+				const byLabel = (a, b) => a.toLowerCase().localeCompare(b.toLowerCase());
+				for (const action of ACTIONS) {
+					const keys = splitKeys(await get(action.id)).map(engineName).map(keyLabel).sort(byLabel);
+					const rows = shown.filter(([label]) => label === action.label || label.startsWith(`${action.label} (key `));
+					const got = rows.map(([, value]) => value).filter((value) => value && value !== '—').sort(byLabel);
+					same(got, keys, `the keys of ${action.label} on the screen, and the game's`);
+					assert(rows.length >= 2, `${action.label} has no empty row to add a key: ${JSON.stringify(rows)}`);
+				}
+				same(shown.filter(([label]) => ACTIONS.some((action) => action.label === label)).length, 23, 'the actions on the screen');
+			}],
+			['keys-in-the-bar: a key given in the bar is the game\'s setting, and a key that another action has moves', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const before = {};
+				for (const action of ACTIONS) before[action.id] = await get(action.id);
+				const press = async (key, code, windowsVirtualKeyCode) => {
+					await chrome.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+					await sleep(100);
+					await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+					await sleep(1200);
+				};
+				const click = (label) => chrome.evaluate(`(async () => { ${PANEL} ${ROWS} rowOf(${JSON.stringify(label)}).click(); await wait(300); return rowOf(${JSON.stringify(label)})?.querySelector('.rv')?.textContent.trim(); })()`);
+				try {
+					await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await panelOpen(); await enter('Controls'); await enter('Keyboard controls'); await enter('Redefine keyboard keys'); })()`);
+					// a key that nothing has, for the second place of Jump
+					same(await click('Jump (key 2)'), 'Press a key…', 'the row, waiting');
+					await press('b', 'KeyB', 66);
+					same(await get('controls.jump'), 'Space, B', 'controls.jump after B');
+					// the key that Crouch has, for the second place of Reload: Crouch loses it (a key does one thing)
+					const crouch = splitKeys(before['controls.crouch']).map(engineName);
+					assert(crouch.length >= 1 && /^[A-Z]$/.test(crouch.at(-1)), `Crouch starts with a letter key: ${before['controls.crouch']}`);
+					const letter = crouch.at(-1);
+					await click('Reload (key 2)');
+					await press(letter.toLowerCase(), `Key${letter}`, letter.charCodeAt(0));
+					same(splitKeys(await get('controls.reload')).map(engineName), [...splitKeys(before['controls.reload']).map(engineName), letter], 'controls.reload after the key of Crouch');
+					same(splitKeys(await get('controls.crouch')).map(engineName), crouch.filter((name) => name !== letter), 'controls.crouch after it lost the key');
+					// a key that the browser keeps is refused, and nothing is written
+					await click('Jump (key 2)');
+					await press('F5', 'F5', 116);
+					same(await get('controls.jump'), 'Space, B', 'controls.jump after F5 (refused)');
+					await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await leave(); await leave(); await leave(); document.querySelector('#b-settings').click(); })()`);
+				} finally {
+					// (the profile of the check is its own, but the next run begins with what the game had)
+					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
+				}
+			}],
+			['keys-in-the-bar: Reset the keys puts the game\'s own keys back', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const before = {};
+				for (const action of ACTIONS) before[action.id] = await get(action.id);
+				const set = (name, value) => chrome.evaluate(`window.emupediaHalo.link.set(${JSON.stringify(name)}, ${JSON.stringify(value)}).then((answer) => answer.status)`);
+				try {
+					same(await set('controls.jump', 'B'), 'done', 'set jump');
+					same(await set('controls.fire', 'Mouse Right, Mouse Left'), 'done', 'set fire');
+					same(await set('controls.chat', ''), 'done', 'set chat');
+					await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await panelOpen(); await enter('Controls'); await enter('Keyboard controls'); await enter('Redefine keyboard keys'); rowOf('Reset the keys').click(); await wait(4000); await leave(); await leave(); await leave(); document.querySelector('#b-settings').click(); })()`);
+					const names = (text) => splitKeys(text).map(engineName).sort();
+					for (const action of ACTIONS) same(names(await get(action.id)), names(action.dflt), `${action.label} after Reset the keys`);
+				} finally {
+					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
+				}
+			}],
+			['keys-in-the-bar: a key set another way is on the screen, and How to play has the keys now', async () => {
+				await startGame();
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const before = await get('controls.jump');
+				try {
+					// as the game's own Controls Setup screen sets a binding: the game's setting, not a row of the bar
+					same(await chrome.evaluate(`window.emupediaHalo.link.set('controls.jump', 'Left Shift').then((answer) => answer.status)`), 'done', 'set jump');
+					await sleep(1500);
+					const screens = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+						await panelOpen(); await enter('Controls'); await enter('Keyboard controls'); await enter('Redefine keyboard keys');
+						const jump = rowOf('Jump')?.querySelector('.rv')?.textContent.trim();
+						await leave(); await leave(); await leave();
+						await enter('How to play');
+						const how = document.getElementById('bar-panel').innerText.replace(/\\s+/g, ' ');
+						await leave();
+						document.querySelector('#b-settings').click();
+						return { jump, how };
+					})()`);
+					same(screens.jump, 'Left Shift', 'Jump on the key screen');
+					for (const text of ['MOUSE', 'Left mouse button', 'Fire', 'KEYBOARD', 'Move forward and back, and strafe left and right', 'Jump and crouch', 'WEAPONS', 'COMMUNICATION', 'Pause menu', 'Touch screen']) {
+						assert(new RegExp(text, 'i').test(screens.how), `How to play has no ${text}: ${screens.how.slice(0, 400)}`);
+					}
+				} finally {
+					await chrome.evaluate(`window.emupediaHalo.link.set('controls.jump', ${JSON.stringify(before)})`);
+				}
+			}],
+			['keys-in-the-bar: the mouse\'s and the gamepad\'s rows set the game\'s settings', async () => {
+				await startGame();
+				const names = ['input.mouse_aim_assist', 'display.direct_camera', 'input.controller_navigation', 'input.auto_button_detection', 'input.left_stick_dead_zone', 'input.right_stick_dead_zone'];
+				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
+				const before = {};
+				for (const name of names) before[name] = await get(name);
+				const flipped = (name) => (before[name] === 'true' ? 'false' : 'true');
+				try {
+					await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+						await panelOpen(); await enter('Controls');
+						await enter('Mouse controls'); flip('Aim assist'); flip('Instant aim'); await wait(500); await leave();
+						await enter('Gamepad controls');
+						flip('Controller navigation'); flip('Auto button detection'); await wait(500);
+						await choose('Left stick dead zone', '25%'); await choose('Right stick dead zone', 'Default');
+						await leave(); await leave();
+						document.querySelector('#b-settings').click();
+					})()`);
+					same(await get('input.mouse_aim_assist'), flipped('input.mouse_aim_assist'), 'Aim assist (mouse)');
+					same(await get('display.direct_camera'), flipped('display.direct_camera'), 'Instant aim');
+					same(await get('input.controller_navigation'), flipped('input.controller_navigation'), 'Controller navigation');
+					same(await get('input.auto_button_detection'), flipped('input.auto_button_detection'), 'Auto button detection');
+					same(await get('input.left_stick_dead_zone'), '25', 'Left stick dead zone');
+					same(await get('input.right_stick_dead_zone'), '-1', 'Right stick dead zone');
+				} finally {
 					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
 				}
 			}],

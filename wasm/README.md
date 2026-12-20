@@ -19,23 +19,28 @@ OpenCE's own documents are in `opence-docs/` on this branch (upstream calls the 
 ## What the game bar has
 
 Fullscreen, Capture mouse, master volume and mute, the frame rate (the game's own count), and a settings panel with Video (Brightness), Sound, Controls (Mouse controls: Raw input and
-Capture mouse on click), User Interface (UI scale, bar position, minimal bar, Ask before closing, the frame rate counter) and About. Rebinding keys, How to play, Gamepad, Aspect ratio and
-saved games in the bar are the next steps of the design.
+Capture mouse on click), User Interface (UI scale, bar position, minimal bar, Ask before closing, the frame rate counter), How to play and About. Aspect ratio and saved games in the bar are the next steps of the design.
 
 With the engine of this repository (it has the setting mailbox, step 2) the panel also has the game's own settings, the ones of its Settings screens, with the values those screens offer, and they move with
-them when the player changes one there: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video); Mouse sensitivity, Vertical sensitivity and Invert mouse (Controls, Mouse controls); Show controls and
-Aim assist (Controls, Touch controls). A game played alone (a level on this machine: not the main menu, a network game, a film or a cinematic) is paused while the page is hidden, and says so ("Paused: click to
+them when the player changes one there: Music and Sound FX (Sound); Frame rate, Scale and Field of view (Video, in Half-Life's order; see below); Mouse sensitivity, Vertical sensitivity, Invert mouse, Aim assist and Instant aim (Controls, Mouse
+controls); Controller navigation, Auto button detection and the two stick dead zones (Controls, Gamepad controls); Show controls and Aim assist (Controls, Touch controls). A game played alone (a level on this machine: not the main menu, a network game, a film or a cinematic) is paused while the page is hidden, and says so ("Paused: click to
 continue") when the page is shown; a click on the game takes up that pause, and only that: a pause of the player's own is left as it is.
 
-There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
+The same engine gives the key screens (Controls, Keyboard controls, Redefine keyboard keys). They list the game's 23 actions, as its own Controls Setup screen groups them, with the two keys or mouse buttons that each
+has. A click on a row waits for a key; the key is written in the game's `controls.<action>` setting (`web/halo-keys.js`, through the same mailbox), the one that its own Controls Setup screen reads. A key that another action has is taken from that action first (a key does one thing). Esc (the game's pause menu) and the keys that the browser or the system keep (F5, F11, F12, the Windows
+key) are refused, with the reason. Reset the keys puts the game's own keys back, and How to play draws the keys that are bound now. The table of the actions and their start keys, and the names of the keys, are
+checked against the engine's sources (`test/halo-keys.test.mjs`: the Controls Setup table, the settings' defaults, the names of SDL's keys), so a change of the engine's shows as a failed test.
+
+Video has the rows of Half-Life's, in its order: Renderer, Frame rate, Aspect ratio, Scale, Scaler, Effects, Brightness, Field of view (where Half-Life has Gamma) and Performance mode. Renderer, Aspect ratio,
+Scaler, Effects and Performance mode are grayed, and each says why when the pointer is on it, with a note under them. There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
 the page cannot read it (`drawImage`, `texImage2D` and `createImageBitmap` give transparent black, `captureStream` gives no frames): the effects would be drawn black over the game. Brightness,
-which is a filter of the canvas as it is shown, does work.
+which is a filter of the canvas as it is shown, does work. The rows are put in that order by `rows.js` after the shell has made its own (`menu.video` gets the list with Brightness in it), so the shell is as it is.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `auto-pause.js`), and the look at the game data (`data-guard.js`), and the maps that can be downloaded (`maps.json`, read by `map-manifest.js`; `map-download.js` for the launcher, `map-download-view.js` for its words, `map-download-core.js` and the worker `map-download-worker.js` for the download and the delete; `map-download-meter.js` for the speed and the time left; `map-download-game.js` for a map that the game asks for while it runs), the launcher's menu that follows the scroll (`menu-spy.js`), and the game's icon (`favicon.ico` and `halo-icon.png`, the Halo: Combat Evolved icon of EmuOS, for the tab, the touch icon and the About block of the game bar) |
+| `web/` | The page: `index.html`, `style.css`, `manifest.webmanifest`, and the modules that wire the shell in (`boot.js`, `shell-config.js`, `game-hooks.js`) and give it the game's own settings and pause (`settings-link.js`: the client of the engine's mailbox; `rows.js`: the rows; `halo-keys.js`: the game's key bindings for the key screens and How to play; `auto-pause.js`), and the look at the game data (`data-guard.js`), and the maps that can be downloaded (`maps.json`, read by `map-manifest.js`; `map-download.js` for the launcher, `map-download-view.js` for its words, `map-download-core.js` and the worker `map-download-worker.js` for the download and the delete; `map-download-meter.js` for the speed and the time left; `map-download-game.js` for a map that the game asks for while it runs), the launcher's menu that follows the scroll (`menu-spy.js`), and the game's icon (`favicon.ico` and `halo-icon.png`, the Halo: Combat Evolved icon of EmuOS, for the tab, the touch icon and the About block of the game bar) |
 | `shell/` | EmuShell, a git submodule of [emupedia-shell](https://github.com/Emupedia/emupedia-shell) |
 | `pack-web.mjs`, `pack/` | Turns a site that OpenCE built into the page's site (`dist/emupedia-halo/`), and checks OpenCE's files against `upstream.json`; `pack/not-found.mjs` makes `404.html`; `pack/build-folders.mjs` takes the folders of the machine that built OpenCE's site (`C:\Users\<name>\AppData\Local\Temp\...`) out of the two comment lines of `halo.js` that name a temporary file, the one change the pack makes to OpenCE's files |
 | `upstream.json` | The SHA-256 of each file of OpenCE's site that the page reuses or replaces, for the build it was last checked against (build 534) |
@@ -128,7 +133,8 @@ to the repository, so a build is committed when it is to be published, not on ev
   what the code does when the game fails in fullscreen is tested without a browser (`test/game-hooks.test.mjs`).
 - The pause when the page is hidden has been tried on the real engine with the page told that it is hidden (as above), not with a tab that Chrome hid itself: that is for a hand and a real Chrome.
 - A click on Play before `boot.js` has loaded the shell's modules starts the game as OpenCE's own page does, with no game bar (`boot.js` could not wrap `HaloP2P.attach` in time). A player does not click that fast, the check waits for it.
-- Key bindings are not in the game bar yet (step 2b): the game's own Settings screens have them. The rows of the game's settings and the pause of a hidden page need this repository's engine (see Use).
+- An action has two places for keys. The shell lists one empty row more than that for a game, and a key given there is refused with a message (nothing is written); a `maxKeys` option of the shell would hide that row.
+- Only the settings that are listed above are in the game bar: the game's own Settings screens have the rest. The rows of the game's settings, the key screens and the pause of a hidden page need this repository's engine (see Use).
 
 ## To try by hand
 
