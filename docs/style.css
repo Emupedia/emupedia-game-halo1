@@ -66,14 +66,18 @@ html, body { background: var(--ground); }
 #launcher .screen.no-bar { padding-bottom: 24px; }
 #launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: 1px solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
+#launcher .button-bar.links a { position: relative; top: 0.11em; }
 /* a row: the unselected option's translucent bar, a selected one the
-   redraws' panel with the blue edge; its label in blue, its value white */
-#launcher .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 8px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+   redraws' panel with the blue edge; its label in blue, its value white.  The padding is 8px at the 16px size, moved down by 0.11em (9.76px above, 6.24px below), the offset of the
+   label font's capitals (see the buttons' rule), so that the labels are in the middle; it is not written with calc(), which the design detector reads as no padding. */
+#launcher .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 0.61em 18px 0.39em; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
 #launcher .row.selected { border-color: var(--edge); background: var(--navy); }
 #launcher .row-label { margin: 0; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .row-value { margin: 0; text-align: right; overflow-wrap: anywhere; text-transform: uppercase; }
+/* (the value of an About row is in the monospace font, which was in the middle already: the row's shift is taken back) */
+#launcher .row dd.row-value { position: relative; top: -0.125em; }
 /* (a tick: the bright blue's) */
-#launcher .row.good .row-value, #launcher .checks li.good::after { padding-left: 24px; background: left center / 16px 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2336afff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E"); }
+#launcher .row.good .row-value, #launcher .checks li.good::after { padding-left: 24px; background: left calc(50% - 0.11em) / 16px 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2336afff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E"); }
 #launcher .row.bad, #launcher .checks li.bad { border-color: var(--bad); background: var(--bad-ground); }
 #launcher .row.bad .row-label, #launcher .checks li.bad { color: #ffb46e; }
 #launcher .row.bad .row-value { color: var(--bad-text); }
@@ -81,7 +85,7 @@ html, body { background: var(--ground); }
 /* the browser's checks (app.js's addCheck: a class good, bad or warn, its
    words, and a detail): rows, the label's words in blue and a mark at the end */
 #launcher .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#launcher .checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 8px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
+#launcher .checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 0.61em 18px 0.39em; border: 2px solid transparent; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .checks li::after { order: 2; margin-left: auto; color: var(--text); }
 #launcher .checks li.good::after { content: "Yes"; }
 #launcher .checks li.bad::after { content: "Missing"; color: var(--bad-text); }
@@ -162,9 +166,9 @@ html, body { background: var(--ground); }
 #launcher .downloads label { display: flex; flex: 1; align-items: center; gap: 12px; cursor: pointer; }
 #launcher .downloads li.ready label { cursor: default; }
 #launcher .downloads input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--edge-bright); }
-#launcher .map-name { flex: 1; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
-#launcher .map-size { color: var(--soft); font-size: 14px; }
-#launcher .map-state { min-width: 56px; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+#launcher .map-name { flex: 1; padding-top: 0.22em; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
+#launcher .map-size { padding-top: 0.22em; color: var(--soft); font-size: 14px; }
+#launcher .map-state { min-width: 56px; padding-top: 0.22em; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .downloads button { min-height: 28px; padding: 0 12px; margin-left: 12px; font-size: 12px; letter-spacing: 0.06em; }
 
 /* ---------- the game: the shell's stage fills the window (shell/style.css), and the page's layers are around it.  From the bottom: the stage and its game bar (z-index 20 inside it), the touch
