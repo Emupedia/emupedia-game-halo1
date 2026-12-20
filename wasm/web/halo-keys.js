@@ -88,3 +88,82 @@ export function keyLabel(name) {
 export function codeOf(name) {
 	return CODE_OF_NAME.get(name) ?? '';
 }
+
+// ---- the provider that the shell's key screens take (wasm/shell/web/gamekeys.js says what one is): the bindings are the game's settings, read from the link's cache and written through the link
+
+const KNOWN_NAMES = new Map([...new Set([...NAME_OF_CODE.values(), ...Object.values(ONLY_NAMED), ...MOUSE_BUTTONS.map(({ key }) => key)])].map((name) => [name.toLowerCase(), name]));
+
+/** The engine's own spelling of a name in config.toml (it reads them without regard to case), or the name as it is, trimmed, when the table does not have it. */
+export function engineName(text) {
+	const name = String(text ?? '').trim();
+	const mouse = /^mouse ([1-9])$/i.exec(name);
+	return mouse ? `Mouse ${mouse[1]}` : KNOWN_NAMES.get(name.toLowerCase()) ?? name;
+}
+
+const sameSet = (a, b) => a.length === b.length && a.every((name) => b.includes(name));
+
+/**
+ * The keys provider for createCanvasShell's `keys` option.  link: the settings link (settings-link.js: available(), cached(name), set(name, value)); onNotKept() is called when the game took a
+ * binding and could not write config.toml.  bind and reset answer promises that reject, with a sentence for the player, when the game did not take a write; the writes of calls made together
+ * go one after the other, in the order they were made.  What read answers is always what the game holds (the link's cache), never what was asked for.
+ */
+export function haloKeys({ link, onNotKept = () => {} }) {
+	const labelOf = new Map(ACTIONS.map((action) => [action.id, action.label]));
+	const startOf = new Map(ACTIONS.map((action) => [action.id, action.dflt]));
+	// (an action whose setting has not been read yet is at the start that the engine gives it)
+	const keysOf = (id) => splitKeys(link.cached(id) ?? startOf.get(id)).map(engineName);
+	const read = () => {
+		const bindings = {};
+		for (const action of ACTIONS) for (const name of keysOf(action.id)) if (!(name in bindings)) bindings[name] = action.id;
+		return bindings;
+	};
+	const write = async (id, keys, what) => {
+		const answer = await link.set(id, joinKeys(keys));
+		if (answer.status === 'notKept') onNotKept();
+		else if (answer.status !== 'done') throw new Error(`${what}: the game did not take it (${answer.status}).`);
+	};
+	let tail = Promise.resolve();
+	const enqueue = (job) => {
+		const run = tail.then(job);
+		tail = run.catch(() => {});
+		return run;
+	};
+
+	return {
+		actions: ACTIONS.map(({ id, label, group }) => ({ id, label, group })),
+		slots: 2,
+		live: true,
+		mouse: { buttons: MOUSE_BUTTONS },
+		available: () => link.available(),
+		label: keyLabel,
+		code: codeOf,
+
+		fromEvent(event) {
+			const why = refusal(event.code);
+			if (why) return { refused: why };
+			const key = engineKey(event.code);
+			if (key) return { key };
+			return { refused: `${event.key?.length === 1 ? event.key.toUpperCase() : event.code} cannot be used for the game.` };
+		},
+
+		read,
+
+		bind: (key, id) => enqueue(async () => {
+			const name = engineName(key);
+			const holder = read()[name];
+			if (holder === id || (id === null && holder === undefined)) return;
+			const mine = id === null ? null : keysOf(id);
+			// (checked before anything is written: a key taken from another action would stay taken)
+			if (mine && mine.length >= 2) throw new Error(`An action has two keys at most: take one of ${labelOf.get(id)}'s first.`);
+			if (holder !== undefined) await write(holder, keysOf(holder).filter((other) => other !== name), `${keyLabel(name)} could not be taken from ${labelOf.get(holder)}`);
+			if (mine) await write(id, [...mine, name], `${keyLabel(name)} could not be given to ${labelOf.get(id)}`);
+		}),
+
+		reset: () => enqueue(async () => {
+			for (const action of ACTIONS) {
+				const start = splitKeys(action.dflt).map(engineName);
+				if (!sameSet(keysOf(action.id), start)) await write(action.id, start, `The keys of ${action.label} could not be put back`);
+			}
+		}),
+	};
+}
