@@ -39,7 +39,7 @@ DWORD WINAPI XLaunchNewImageA(LPCSTR image_path, PLAUNCH_DATA launch_data)
 	(void)launch_data;
 	/* On the Xbox this reboots into another executable and never returns */
 	platform_log("XLaunchNewImage(\"%s\"): exiting", image_path ? image_path : "(dashboard)");
-	exit(EXIT_SUCCESS);
+	platform_exit_as_asked();
 }
 
 DWORD WINAPI XGetLanguage(void)

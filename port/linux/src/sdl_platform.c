@@ -2396,6 +2396,18 @@ void platform_request_quit(void)
 #endif
 }
 
+/* ends the game as the player asked (the menus' Quit, which comes to an SDL
+quit event; the Xbox menus' exit to the dashboard, XLaunchNewImage). On the
+web the page is told first, and starts again (OpenCE's page reloads), because
+a worker's exit does not end the page's game. */
+void platform_exit_as_asked(void)
+{
+#ifdef HALO_WEB
+	web_js_post(4, "quit");
+#endif
+	exit(EXIT_SUCCESS);
+}
+
 #ifndef HALO_ANDROID
 /* (under input_lock, on the event thread) the scoreboard's pointer on: the
 mouse freed, at the middle of the window's bottom edge (below the players'
@@ -2604,7 +2616,7 @@ void platform_pump_events(void)
 		case SDL_EVENT_QUIT:
 			pthread_mutex_unlock(&input_lock);
 			platform_log("window closed");
-			exit(EXIT_SUCCESS);
+			platform_exit_as_asked();
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
 			if (event.key.scancode < SDL_SCANCODE_COUNT)
