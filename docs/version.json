@@ -1,10 +1,11 @@
 {
- "version": "2a39cf70e7651eb1",
+ "version": "03d7c28ec956cbff",
  "release": "",
- "build": 567,
+ "build": 640,
  "flavor": "release",
- "commit": "c2e429bac623c0a0fd19f9daca1d6f0be261497c",
- "network_version": 45,
+ "commit": "cdf7cd16226b9452e9f0fd1c5c7c1f322dd0f08e",
+ "network_version": 46,
+ "network_version_min": 44,
  "files": [
   "app.js",
   "auto-pause.js",
