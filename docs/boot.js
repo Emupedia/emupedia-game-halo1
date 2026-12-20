@@ -6,7 +6,7 @@
 //     (Fullscreen, Quit) is hidden, the options are wrapped so that the shell stops when the game ends (game-hooks.js), and they get the handler for a map that the game asks for (haloMapDownload;
 //     port/web/src/web_map_download.h, map-download-game.js), which an engine that has none never calls;
 //   - at HaloNet.attach the game's module is kept, for the frame count that the FPS counter shows, and for the game's own settings and pause (settings-link.js): an engine that has the setting
-//     mailbox (port/web/src/web_settings.h; OpenCE's own build has none) gets their rows in the game bar (rows.js), and a game played alone is paused while the page is hidden (auto-pause.js).
+//     mailbox (port/web/src/web_settings.h; OpenCE's own build has none) gets their rows in the game bar (rows.js), its key and mouse screens and How to play (halo-keys.js), and a game played alone is paused while the page is hidden (auto-pause.js).
 //
 // It also has the launcher's line about the game data looked at against the files in the storage (data-guard.js), which the launcher takes on the word of a sign that the importer wrote last, and
 // the list of the maps that the site offers for download (map-download.js), for a player with no disc image.
@@ -19,6 +19,7 @@ import { endGame, wrapGameOptions } from './game-hooks.js';
 import { haloShell, moveLayers, webFrames } from './shell-config.js';
 import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
+import { haloKeys } from './halo-keys.js';
 import { autoPause } from './auto-pause.js';
 import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
@@ -44,7 +45,9 @@ function buildShell(options) {
 	const link = settingsLink(() => game);
 	let shell = null;
 	const rows = haloRows(link, { onNotKept: () => shell?.toast('That setting could not be saved: it stays for this session.', 3500) });
-	shell = createCanvasShell(haloShell({ canvas, mount: document.getElementById('game'), frames, stamp, rows }));
+	// (the key screens and How to play: the game's bindings are its settings, written through the same link)
+	const keys = haloKeys({ link, onNotKept: () => shell?.toast('That key could not be saved: it stays for this session.', 3500) });
+	shell = createCanvasShell(haloShell({ canvas, mount: document.getElementById('game'), frames, stamp, rows, keys }));
 	moveLayers(shell.el.frame);
 	shell.show();
 	shell.start();

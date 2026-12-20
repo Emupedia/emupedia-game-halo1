@@ -1,9 +1,9 @@
 {
- "version": "1e87a1369426fa95",
+ "version": "b1e16fe9d9282fff",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "052c808abf9812623f4f9c48e434805c4253a982",
+ "commit": "3815fa2771e8df2b0c1d33e77b4b71761e100d4c",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -18,6 +18,7 @@
   "fonts/Overpass-900.ttf",
   "game-hooks.js",
   "halo-icon.png",
+  "halo-keys.js",
   "halo.data",
   "halo.js",
   "halo.wasm",
