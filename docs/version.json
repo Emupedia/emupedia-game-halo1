@@ -1,9 +1,9 @@
 {
- "version": "8696e2c3b5a965ea",
+ "version": "1e87a1369426fa95",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "88b487daaf0fa4fe6553a9a1930f48414777b1bb",
+ "commit": "052c808abf9812623f4f9c48e434805c4253a982",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
