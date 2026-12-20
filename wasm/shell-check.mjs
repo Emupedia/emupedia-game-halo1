@@ -955,7 +955,9 @@ async function main() {
 					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the strip after the failure');
 					assert(!run.started(), 'the test game started without its map');
 					const said = chrome.logs.slice(run.logged);
-					assert(said.some((line) => /map download: leaving the game, no map .*404/.test(line)), `the game did not say why it left: ${said.filter((line) => /map|network/i.test(line)).slice(-6).join(' | ').slice(0, 600)}`);
+					// (the game's dialog has two short lines, so the reason in the game's line is the sentence for a failed connection; what the server answered is in the page's own line)
+					assert(said.some((line) => /map download: leaving the game, no map [\s\S]*The connection failed\./.test(line)), `the game did not say why it left: ${said.filter((line) => /map|network/i.test(line)).slice(-6).join(' | ').slice(0, 600)}`);
+					assert(said.some((line) => /the map \w+\.map could not be downloaded for the game: .*404/.test(line)), `the page did not log what the server answered: ${said.filter((line) => /could not be downloaded/i.test(line)).slice(-3).join(' | ').slice(0, 400)}`);
 					assert(!said.some((line) => /damaged|media/i.test(line)), 'the game went to the damaged disc error');
 					same(Object.keys(await run.stored()).filter((name) => name.endsWith('.map') && name !== 'ui.map'), [], 'a map that was not downloaded is not in maps/');
 					same(run.errors(), [], 'page errors of this case');
@@ -1030,9 +1032,11 @@ async function main() {
 			['a level whose map cannot be downloaded goes back to the menu and says why', async () => {
 				const run = await hostedWithUiMapOnly(['ui.map', 'bloodgulch.map'], { query: '?map=bloodgulch', broken: ['bloodgulch.map'] });
 				try {
-					const back = () => run.logged_since(/level map: back to the menu, the page could not download .*bloodgulch.*404/);
+					// (the game's line has the page's sentence for the dialog, two short lines; the 404 is in the page's own line)
+					const back = () => run.logged_since(/level map: back to the menu, the page could not download [\s\S]*bloodgulch[\s\S]*The connection failed\./);
 					for (let i = 0; i < 480 && !back().length; i++) await sleep(500);
 					assert(back().length === 1, `the game did not say once why it went back: ${run.logged_since(/level map|map download/i).slice(-6).join(' | ').slice(0, 600)}`);
+					assert(run.logged_since(/the map bloodgulch\.map could not be downloaded for the game: .*404/).length === 1, 'the page did not log what the server answered');
 					await sleep(3000);
 					assert(!run.loaded('bloodgulch') && !run.logged_since(/couldn't find map|damaged|media/i).length, 'the level started or the game went to the damaged disc error');
 					same(await chrome.evaluate(`document.getElementById('map-progress').hidden`), true, 'the panel after the failure');
