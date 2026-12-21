@@ -84,28 +84,29 @@
         <!-- Play together and Servers of OpenCE's page, in one screen: the ids of both stay, for its scripts and for the pack's check. -->
         <section class="screen" id="multiplayer-panel" aria-labelledby="multiplayer-title">
           <h2 id="multiplayer-title">Multiplayer</h2>
-          <div class="part" id="room-panel" aria-labelledby="room-title">
-            <h3 id="room-title">Play together</h3>
-            <p id="room-status" class="help">Play system link with friends in their browsers: create a room and send
-              them its link. Each of you then finds the others' games in the game's Multiplayer menu.</p>
-            <p class="help note">The browsers of a room connect to each other directly. They find each other through
-              public message brokers, which see nothing of the room: what they pass on is sealed with the link's
-              secret. The Linux, Windows and Android builds cannot join a room yet.</p>
-            <div class="button-bar">
-              <button id="room-create">Create a room</button>
-              <button id="room-copy" hidden>Copy the room's link</button>
-              <button id="room-leave" hidden>Leave the room</button>
-            </div>
-          </div>
           <div class="part" id="servers-panel" aria-labelledby="servers-title">
-            <h3 id="servers-title">Servers</h3>
+            <!-- The title, and at its right the buttons of OpenCE's Play together (its room): Create server, or once a room is made, its link and Leave (app.js shows the one set and hides the other). -->
+            <div class="part-head" id="servers-head">
+              <h3 id="servers-title">Servers</h3>
+              <div class="part-actions" id="room-panel" aria-labelledby="room-title">
+                <span id="room-title" class="sr">Your own server</span>
+                <button id="room-create">Create server</button>
+                <button id="room-copy" hidden>Copy the room's link</button>
+                <button id="room-leave" hidden>Leave the room</button>
+              </div>
+            </div>
+            <p id="room-status" class="help">Play system link with friends in their browsers: create a server and send
+              them its link. Each of you then finds the others' games in the game's Multiplayer menu.</p>
             <p id="servers-status" class="help">Looking…</p>
             <div class="rows">
               <ul id="servers-list" class="servers"></ul>
             </div>
+            <p class="help note">A server made here is a room of browsers that connect to each other directly. They find
+              each other through public message brokers, which see nothing of the room: what they pass on is sealed with
+              the link's secret. The Linux, Windows and Android builds cannot join one yet.</p>
             <p class="help note">The official master servers list dedicated servers and the games players host for the
               internet. Each list is signed, and this page checks it before it shows a game. The listed servers are not
-              contacted: Play here starts the game and joins the one you choose.</p>
+              contacted: Join server starts the game and joins the one you choose.</p>
             <div class="button-bar">
               <button id="servers-refresh">Refresh</button>
             </div>

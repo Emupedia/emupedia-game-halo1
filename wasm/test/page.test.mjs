@@ -96,8 +96,32 @@ test('the menu has one Multiplayer item right after Play, for Play together and 
 	for (const id of ['room-panel', 'room-title', 'room-status', 'room-create', 'room-copy', 'room-leave', 'servers-panel', 'servers-title', 'servers-status', 'servers-list', 'servers-refresh']) assert.ok(inside.includes(id), `#${id} is in the Multiplayer screen`);
 	assert.ok(page.indexOf('id="play-panel"') < page.indexOf('id="multiplayer-panel"') && page.indexOf('id="multiplayer-panel"') < page.indexOf('id="data-panel"'), 'the screen is after Play and before Game data');
 	assert.match(page, /<h2 id="multiplayer-title">Multiplayer<\/h2>/);
-	assert.match(page, /<h3 id="room-title">Play together<\/h3>/);
 	assert.match(page, /<h3 id="servers-title">Servers<\/h3>/);
+});
+
+test('Create server is at the right end of the Servers title, with the buttons that OpenCE\'s script shows once a room is made, and Play here stays at the right of each server', () => {
+	// (the row of the title: Servers at the left and, at the right, the one button that the page shows at a time: Create server, then the room's link and Leave)
+	const head = /<div class="part-head" id="servers-head">([\s\S]*?)<\/div>\s*<\/div>\s*<p id="room-status"/.exec(page)?.[1] ?? '';
+	assert.ok(head.indexOf('id="servers-title"') >= 0 && head.indexOf('id="servers-title"') < head.indexOf('id="room-create"'), 'the title comes first');
+	assert.match(head, /<button id="room-create">Create server<\/button>/);
+	assert.match(head, /<button id="room-copy" hidden>/);
+	assert.match(head, /<button id="room-leave" hidden>/);
+	const shown = page.replace(/<!--[\s\S]*?-->/g, '');
+	assert.doesNotMatch(shown, /Play together|Create a room|Play here/, 'nothing that is shown is called by the old names');
+	assert.match(shown, /Join server starts the game and joins the one you choose/);
+	// (OpenCE's servers.js writes Play here on each button it makes, and it stays as OpenCE wrote it: servers-labels.js says Join server instead, as the list is drawn)
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ serverLabels \} from '\.\/servers-labels\.js';/);
+	assert.match(boot, /try \{\s*serverLabels\(document\);\s*\} catch/);
+	const inside = idsInside(page, 'servers-head');
+	for (const id of ['servers-title', 'room-panel', 'room-title', 'room-create', 'room-copy', 'room-leave']) assert.ok(inside.includes(id), `#${id} is in the title row`);
+	assert.match(page, /<p id="room-status" class="help">[^<]*create a server/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:>*]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.match(rule('#launcher .part-head'), /display:\s*flex[^;]*;[^}]*justify-content:\s*space-between/);
+	assert.match(rule('#launcher .servers li'), /flex-wrap:\s*nowrap/, 'the button does not wrap under the words');
+	assert.match(rule('#launcher .servers li > span'), /flex:\s*1 1 0/);
+	assert.match(rule('#launcher .servers button'), /flex:\s*none[^;]*;[^}]*margin-left:\s*auto/);
 });
 
 test('This browser is a row of Ready to play with an arrow, which opens the browser\'s checks under it; it has no item in the menu, and the checks keep OpenCE\'s ids', () => {

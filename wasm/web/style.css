@@ -78,11 +78,11 @@ html, body { background: var(--ground); }
 #launcher .fold-body .help { padding: 10px 0 0; }
 /* (a heading that only a screen reader needs) */
 #launcher .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-/* a screen of two parts (Multiplayer: Play together, then Servers): each has a title of its own, like the block of maps in Game data, and a rule between them */
+/* a part of a screen (Multiplayer: Servers): a title of its own, like the block of maps in Game data, with its buttons at the right of it (the part-head: the title at the left and the buttons at the right) */
 #launcher .part h3 { margin: 0; padding: 4px 28px 0; font: 750 20px/1.2 var(--label-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
-#launcher .part + .part { margin-top: 28px; border-top: 1px solid var(--edge-dim); }
-#launcher .part + .part h3 { padding-top: 24px; }
-#launcher .part h3 + .help { padding-top: 10px; }
+#launcher .part-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-right: 28px; }
+#launcher .part-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+#launcher .part-head + .help { padding-top: 10px; }
 #launcher .help:empty, #launcher .note:empty { display: none; }
 /* (a screen without a button bar ends its rows as the bar would) */
 #launcher .screen.no-bar { padding-bottom: 24px; }
@@ -120,15 +120,17 @@ html, body { background: var(--ground); }
 #launcher .mods li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .mods .detail { color: var(--soft); font-size: 14px; text-transform: none; letter-spacing: 0; }
 #launcher .mods button { min-height: 36px; padding: 0 16px; font-size: 13px; }
-/* the servers (servers.js: a name, its game, and Play here): rows, a
+/* the servers (servers.js: a name, its game, and Play here, which servers-labels.js says Join server): rows, a
    dedicated server's with the blue edge */
 #launcher .servers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #launcher .servers:empty { display: none; }
-#launcher .servers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+/* (the words take the room that the button leaves and wrap within it, so that the button is at the right of its server whatever the length of the words) */
+#launcher .servers li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+#launcher .servers li > span { flex: 1 1 0; min-width: 0; }
 #launcher .servers li.dedicated { border-color: var(--edge-dim); }
 #launcher .servers .name { display: block; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
-#launcher .servers .detail { display: block; color: var(--soft); font-size: 14px; }
-#launcher .servers button { min-height: 36px; padding: 0 16px; font-size: 13px; }
+#launcher .servers .detail { display: block; color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
+#launcher .servers button { flex: none; margin-left: auto; min-height: 36px; padding: 0 16px; font-size: 13px; }
 /* the copy of the maps: a meter in a row */
 #launcher .progress { flex-direction: column; align-items: stretch; }
 #launcher .progress-bar { height: 10px; border-radius: 5px; background: var(--navy-deep); box-shadow: inset 0 0 0 1px var(--edge-dim); overflow: hidden; }
@@ -161,7 +163,8 @@ html, body { background: var(--ground); }
   #launcher .menu { max-width: none; }
   #launcher .menu > a { font-size: 19px; padding: calc(10px + 0.11em) 18px calc(10px - 0.11em); }
   #launcher .screen h2 { padding: 18px 16px 12px; font-size: 30px; }
-  #launcher .part h3 { padding-left: 16px; padding-right: 16px; }
+  #launcher .part h3 { padding-left: 16px; padding-right: 0; }
+  #launcher .part-head { padding-right: 16px; }
   #launcher .rows { padding: 0 16px; }
   #launcher .help { padding: 14px 16px 0; }
   #launcher .button-bar { padding: 14px 16px; }
