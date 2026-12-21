@@ -1,9 +1,9 @@
 {
- "version": "b83689c6b7d23961",
+ "version": "236655ac216266bd",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "adeee7a84d2af959c86ed487b669cfa176872983",
+ "commit": "b571e5a099fa97cc00218a7c397ebf367e2b1bca",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -17,6 +17,7 @@
   "fonts/OpenCE-Regular.ttf",
   "fonts/Overpass-750.ttf",
   "fonts/Overpass-900.ttf",
+  "framed-page.js",
   "game-hooks.js",
   "halo-icon.png",
   "halo-keys.js",
