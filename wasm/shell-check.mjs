@@ -1200,8 +1200,9 @@ async function main() {
 				await startGame();
 				const sections = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await panelOpen(); return rowsOf(); })()`);
 				say(`sections of the panel: ${sections.join(', ')}`);
-				for (const wanted of ['Controls', 'Video', 'User Interface', 'About']) assert(sections.includes(wanted), `the panel has no ${wanted}: ${sections}`);
-				assert(!sections.includes('Game'), 'the panel has a Game section');
+				// (Game is Halo's own section, first in the list as Half-Life's is: the HUD, the menus' look and the saved data)
+				for (const wanted of ['Game', 'Controls', 'Video', 'User Interface', 'About']) assert(sections.includes(wanted), `the panel has no ${wanted}: ${sections}`);
+				same(sections[0], 'Game', 'the first section of the panel');
 				const screen = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS} await enter('Video'); const rows = rowsOf(), grayed = [...document.querySelectorAll('#bar-panel [aria-disabled="true"]')].map((e) => e.querySelector('.rl').textContent.trim()); await leave(); return { rows, grayed }; })()`);
 				const video = screen.rows;
 				assert(video.includes('Brightness'), `Video has no Brightness: ${video}`);
