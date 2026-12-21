@@ -26,6 +26,7 @@ import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
 import { domPanel, gameMapDownload } from './map-download-game.js';
 import { menuSpy } from './menu-spy.js';
+import { menuToggle } from './menu-toggle.js';
 import { browserFold } from './browser-fold.js';
 import { serverLabels } from './servers-labels.js';
 import { launcherWords } from './launcher-words.js';
@@ -112,6 +113,13 @@ try {
 	menuSpy(document);
 } catch (error) {
 	console.error('the menu could not follow the scroll:', error);
+}
+
+// in a narrow window the menu is a list that the button in the masthead opens (menu-toggle.js); a failure here leaves the menu as it is
+try {
+	menuToggle(document);
+} catch (error) {
+	console.error('the button of the menu could not be started:', error);
 }
 
 // the row "This browser" of Ready to play opens the browser's checks under it, and has them open for a browser that cannot run the game (browser-fold.js); a failure here leaves the checks shut

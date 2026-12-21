@@ -1,9 +1,9 @@
 {
- "version": "b1766196bda789c7",
+ "version": "b83689c6b7d23961",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "88dccc49fb075f3adcb5dee6f0ba4cdf7c380874",
+ "commit": "adeee7a84d2af959c86ed487b669cfa176872983",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -45,6 +45,7 @@
   "masters.json",
   "mcc-import-worker.js",
   "menu-spy.js",
+  "menu-toggle.js",
   "mods-worker.js",
   "net.js",
   "p2p.js",

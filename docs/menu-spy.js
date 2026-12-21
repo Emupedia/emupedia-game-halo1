@@ -11,7 +11,7 @@ export const LINE = 160;
 export const BELOW_MASTHEAD = 48;       // more than the 40 that the top of the menu is under it, where a screen that a link took to the top stops (style.css: --layout-top)
 const PIN_MS = 900;
 const ENDS = ['--clear-top', '--clear-bottom'];       // what the current screen is told about its item (style.css)
-const STRIP_GAP = 24;    // pixels under a menu that is a strip, where a screen counts as reached: the strip stays under the masthead, and the screens go under it
+export const NARROW = '(max-width: 938px)';       // a window in which the menu is a list that a button opens, not a column beside the screens (style.css asks the same)
 const ROUNDING = 1;     // pixels: the places that the browser reports are rounded to a fraction of a pixel, and an item that is that much outside its screen is still beside it
 
 /**
@@ -84,38 +84,25 @@ export function menuSpy(document, window = document.defaultView) {
 			section.style.setProperty('--clear-bottom', `${Math.round(bottom)}px`);
 		}
 	};
-	// The items are a column beside the screens (a wide window), or chips in a row under the masthead (a narrow one: style.css): in a row no item is beside any screen
-	const onStrip = () => {
-		const first = items[0].link;
-		return items.length > 1 && typeof first.getBoundingClientRect === 'function' && items.every(({ link }) => typeof link.getBoundingClientRect === 'function' && Math.abs(link.getBoundingClientRect().top - first.getBoundingClientRect().top) < 2);
-	};
-	let shownId = null;
+	// The items are a column beside the screens (a wide window), or a list that a button opens over the page (a narrow one: style.css), shut or open: no item is beside any screen
+	const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
 	const show = (id) => {
 		for (const { link, section } of items) link.classList.toggle('menu-current', section.id === id);
-		const strip = onStrip();
-		connect(strip ? null : id);
-		// a strip goes along to the current chip, to the middle of the strip, when the current chip changes (never to the left of its start)
-		if (strip && id !== shownId && typeof menu.scrollTo === 'function') {
-			const link = items.find(({ section }) => section.id === id)?.link;
-			if (link && link.offsetWidth !== undefined) menu.scrollTo({ left: Math.max(0, Math.round(link.offsetLeft - (menu.clientWidth - link.offsetWidth) / 2)), behavior: 'smooth' });
-		}
-		shownId = id;
+		connect(narrow() ? null : id);
 	};
 	const update = () => {
 		// (the launcher is hidden while the game is on, and every screen has no place then)
 		if (launcher?.hidden) return;
-		let line = measure();
+		const line = measure();
 		reach();
-		const strip = onStrip();
-		// (a strip is stuck under the masthead: a screen is reached when its top is a little under the strip)
-		if (strip && typeof menu.getBoundingClientRect === 'function') line = menu.getBoundingClientRect().bottom + STRIP_GAP;
 		if (pinned) {
 			show(pinned);
 			return;
 		}
 		const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+		const beside = !narrow();
 		show(currentScreen(items.map(({ link, section }) => {
-			const box = section.getBoundingClientRect(), item = !strip && typeof link.getBoundingClientRect === 'function' ? link.getBoundingClientRect() : null;
+			const box = section.getBoundingClientRect(), item = beside && typeof link.getBoundingClientRect === 'function' ? link.getBoundingClientRect() : null;
 			return { id: section.id, top: box.top, bottom: box.bottom, itemTop: item?.top, itemBottom: item?.bottom };
 		}), { line, atBottom }));
 	};

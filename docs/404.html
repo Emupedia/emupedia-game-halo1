@@ -37,12 +37,15 @@
         <h1>Halo: Combat Evolved</h1>
         <p class="tagline">Halo: Combat Evolved in your browser</p>
       </div>
+      <!-- (in a narrow window the menu is a list that this button opens, and the dimmed page under it shuts: menu-toggle.js; a wide window shows neither) -->
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-controls="launcher-menu" aria-expanded="false" aria-label="Open the menu"></button>
     </div>
   </header>
+  <div class="menu-backdrop" id="menu-backdrop" aria-hidden="true"></div>
 
   <div class="stage">
     <div class="layout">
-      <nav class="menu" aria-label="Launcher">
+      <nav class="menu" id="launcher-menu" aria-label="Launcher">
         <a href="#play-panel" class="menu-current" title="Start the game, and see whether this browser can run it.">Play</a>
         <a href="#multiplayer-panel" title="Join a server, or make your own for friends to join.">Multiplayer</a>
         <a href="#data-panel" title="The maps the game plays on, and what this site keeps in this browser.">Game data</a>
