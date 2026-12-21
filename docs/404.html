@@ -81,6 +81,8 @@
           </div>
           <p class="help">The game starts in this tab. Its own menus, saved games and settings stay in this browser.</p>
           <p id="play-note" class="help note"></p>
+          <!-- A launcher that another page frames (EmuOS holds the game in a window that is an iframe) cannot start the game: framed-page.js shows this and gives the link the address of the page. -->
+          <p id="frame-note" class="help note" hidden>This page is inside another page, and the game cannot start in a frame: it needs threads, which a frame has only when the page around it has them. <a id="frame-link" href="" target="_blank" rel="noopener">Open it in a tab of its own.</a></p>
           <!-- What this address needs and the browser lacks (map-download.js): a button that downloads it. Play stays the launcher's. -->
           <div id="download-needed" class="rows" hidden>
             <div class="row"><span class="row-label">Maps</span>
