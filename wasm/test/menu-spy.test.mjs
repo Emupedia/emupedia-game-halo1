@@ -1,7 +1,7 @@
 // Which item of the launcher's menu is the current one as the page scrolls (wasm/web/menu-spy.js).   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentScreen, menuSpy } from '../web/menu-spy.js';
+import { BELOW_MASTHEAD, currentScreen, menuSpy } from '../web/menu-spy.js';
 
 const screens = (...tops) => tops.map((top, at) => ({ id: `s${at + 1}`, top }));
 
@@ -29,15 +29,20 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at) }) {
 	const classes = new Map();
+	const gaps = {};
 	const links = screenTops.map((top, at) => {
 		const id = `s${at + 1}-panel`;
 		const set = new Set(at === 0 ? ['menu-current'] : []);
 		classes.set(id, set);
-		return { id, getAttribute: () => `#${id}`, classList: { toggle: (name, on) => (on ? set.add(name) : set.delete(name)), contains: (name) => set.has(name) }, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } };
+		return { id, getAttribute: () => `#${id}`, classList: { toggle: (name, on) => (on ? set.add(name) : set.delete(name)), contains: (name) => set.has(name) }, getBoundingClientRect: () => ({ top: itemTops[at], bottom: itemTops[at] + 56 }), listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } };
 	});
-	const sections = Object.fromEntries(links.map((link, at) => [link.id, { id: link.id, getBoundingClientRect: () => ({ top: screenTops[at] }) }]));
+	// (a screen, with the style that the page puts the item's place on)
+	const sections = Object.fromEntries(links.map((link, at) => [link.id, {
+		id: link.id, getBoundingClientRect: () => ({ top: screenTops[at] }),
+		style: { setProperty: (name, value) => { (gaps[link.id] ??= {})[name] = value; }, removeProperty: (name) => { if (gaps[link.id]) delete gaps[link.id][name]; } },
+	}]));
 	const listeners = {};
 	const frames = [], timers = [];
 	const window = {
@@ -57,7 +62,7 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	const current = () => [...classes].filter(([, set]) => set.has('menu-current')).map(([id]) => id);
 	const frame = () => { while (frames.length) frames.shift()(); };
 	const runTimers = () => { while (timers.length) timers.shift()(); frame(); };
-	return { document, window, links, listeners, launcher, properties, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
+	return { document, window, links, listeners, launcher, properties, gaps, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
 }
 
 test('the menu is set once the page is up, and follows the scroll, a frame after each scroll event', () => {
@@ -124,6 +129,40 @@ test('the height of the masthead is measured again when the window changes size,
 	page.listeners.resize();
 	page.frame();
 	assert.equal(page.properties['--masthead-h'], '121px', 'rounded up');
+});
+
+test('the chosen item opens the left edge of its screen: the screen is told where the item is in the window, and the other screens are not', () => {
+	const tops = [-900, -100, 600, 1500];
+	const page = fakePage({ screenTops: tops, itemTops: [200, 262, 324, 386] });
+	menuSpy(page.document, page.window);
+	// (the current screen is the second: its top is above the line; the item is 262 down the window, where its edge is open: the opening is in the window's own places, as the item is, so that it
+	// does not move against the item while the page scrolls)
+	assert.deepEqual(page.gaps['s2-panel'], { '--gap-top': '262px', '--gap-bottom': '318px' });
+	assert.deepEqual(page.gaps['s1-panel'] ?? {}, {});
+	assert.deepEqual(page.gaps['s3-panel'] ?? {}, {});
+	// (the page scrolls: the screen moves and the item stays, so the opening stays; and when another screen is the current one the first has none)
+	page.setTops([-2000, -1200, -500, 100]);
+	page.listeners.scroll();
+	page.frame();
+	assert.deepEqual(page.gaps['s2-panel'], {}, 'the screen that is not the current one has no opening');
+	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' });
+	page.setTops([-2000, -1200, -500, 150]);
+	page.listeners.scroll();
+	page.frame();
+	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' }, 'the same while the screen moves');
+});
+
+test('a click on an item opens its screen at once, as the item makes itself the current one', () => {
+	const tops = [-900, -100, 600, 1500];
+	const page = fakePage({ screenTops: tops, itemTops: [200, 262, 324, 386] });
+	menuSpy(page.document, page.window);
+	page.links[3].listeners.click();
+	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' });
+	assert.deepEqual(page.gaps['s2-panel'], {}, 'and the one that was current has none');
+});
+
+test('the line is as far under the masthead as the screens stop when a link takes the reader to one: under the top of the menu, which is 40 px lower', () => {
+	assert.ok(BELOW_MASTHEAD >= 40, 'a screen that a link has taken to the top of the menu counts as reached');
 });
 
 test('a page with no menu is left as it is', () => {

@@ -561,6 +561,34 @@ async function main() {
 				const got = await chrome.evaluate(`(() => { window.scrollTo(0, 0); const menu = document.querySelector('#launcher .menu').getBoundingClientRect(), screens = document.querySelector('#launcher .screens').getBoundingClientRect(); return { gap: Math.round((screens.left - menu.right) * 10) / 10, side: menu.right <= screens.left + 0.5 && Math.abs(menu.top - screens.top) < 60 }; })()`);
 				same([got.gap, got.side], [0, true], 'the space between the menu and the screens (px), and whether they are side by side');
 			}],
+			['menu-connects: the chosen item of the menu opens the left edge of its screen where the item is, and a screen that a link has taken to the top stops level with the menu', async () => {
+				const got = await chrome.evaluate(`(async () => {
+					const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+					const read = () => {
+						const link = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(link.getAttribute('href').slice(1)), item = link.getBoundingClientRect(), box = screen.getBoundingClientRect();
+						const others = [...document.querySelectorAll('#launcher .screen')].filter((other) => other !== screen).map((other) => other.style.getPropertyValue('--gap-top') + other.style.getPropertyValue('--gap-bottom'));
+						// (the opening is in the window's own places, as the item is, and the line that it opens is a gradient fixed to the window: the screen moves, the opening stays)
+						return { name: link.textContent, gapTop: parseFloat(screen.style.getPropertyValue('--gap-top')), gapBottom: parseFloat(screen.style.getPropertyValue('--gap-bottom')), wantTop: item.top, wantBottom: item.bottom, level: box.top - document.querySelector('#launcher .menu').getBoundingClientRect().top, othersHave: others.filter(Boolean).length, attachment: getComputedStyle(screen, '::before').backgroundAttachment };
+					};
+					window.scrollTo(0, 0); await wait(400);
+					const first = read();
+					document.querySelector('#launcher .menu a[href="#data-panel"]').click(); await wait(1500);
+					const second = read();
+					// (scrolled a good way down inside the screen: the screen has moved by hundreds of pixels and the opening is where the item is)
+					const high = Math.round(document.getElementById('data-panel').getBoundingClientRect().top + scrollY);
+					window.scrollTo(0, high + 300); await wait(600);
+					const scrolled = read();
+					document.querySelector('#launcher .menu a[href="#play-panel"]').click(); await wait(1500);
+					return { first, second, scrolled, back: read() };
+				})()`);
+				for (const [name, state] of Object.entries(got)) {
+					assert(Math.abs(state.gapTop - state.wantTop) <= 1 && Math.abs(state.gapBottom - state.wantBottom) <= 1, `${name} (${state.name}): the opening is ${state.gapTop} to ${state.gapBottom}, the item is ${state.wantTop} to ${state.wantBottom}`);
+					same(state.othersHave, 0, `${name} (${state.name}): screens that have an opening besides the current one`);
+				}
+				same([got.first.name, got.second.name, got.scrolled.name, got.back.name], ['Play', 'Game data', 'Game data', 'Play'], 'the chosen items');
+				for (const name of ['second', 'back']) assert(Math.abs(got[name].level) <= 1, `a screen taken to the top is ${got[name].level} px from level with the menu (${name})`);
+				for (const [name, state] of Object.entries(got)) same(state.attachment, 'fixed', `${name}: the edge of the screen is laid on the window`);
+			}],
 			['launcher-background: the background is the blue of OpenCE\'s own page at the top of the window, over the same lengths, and it does not change as the page scrolls', async () => {
 				const read = (scroll) => chrome.evaluate(`(async () => { window.scrollTo(0, ${scroll}); await new Promise((resolve) => setTimeout(resolve, 250)); return [getComputedStyle(document.getElementById('launcher'), '::before').backgroundImage, Math.ceil(document.querySelector('#launcher .masthead').getBoundingClientRect().height)]; })()`);
 				const [top, height] = await read(0);
@@ -1203,7 +1231,8 @@ async function main() {
 					}
 					const left = await storageOf(`const maps = await root.getDirectoryHandle('maps').catch(() => null); if (!maps) return null; const names = []; for await (const [name] of maps.entries()) names.push(name); return names;`);
 					assert(left === null || left.length === 0, `maps/ after Delete data: ${JSON.stringify(left)}`);
-					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), "the launcher's line after Delete data");
+					// (the launcher writes "No game data yet: choose your disc image ..." and the page, which offers the maps for download, says it right)
+					same(await chrome.evaluate(`document.getElementById('data-status').textContent`), 'No maps in this browser yet.', "the launcher's line after Delete data");
 					// no maps again: Play is the way to get them, as at first, and the game starts by itself when they are whole (the shell's modules are in before it is pressed, as startGame waits for)
 					same(await chrome.evaluate(`[document.getElementById('summary-data-value').textContent, document.getElementById('play').disabled]`), ['Downloads on Play', false], 'the launcher after Delete data');
 					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
