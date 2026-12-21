@@ -963,6 +963,8 @@ async function main() {
 				} finally {
 					await new Promise((resolve) => { parent.closeAllConnections(); parent.close(resolve); });
 					await firstVisit(site.url, QUERY);
+					// (the page is whole when boot.js has put the shell in: a first visit returns when app.js has drawn the checks, and the case after this one finds the page as the cases before it leave it)
+					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
 				}
 			}],
 			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
