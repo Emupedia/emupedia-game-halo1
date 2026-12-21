@@ -297,7 +297,7 @@ export function domUi(document) {
 				label.append(span('map-name', row.label), span('map-size', row.size), span('map-state', row.state === 'ready' ? 'Ready' : ''));
 				item.append(label);
 				if (row.state === 'ready') {
-					const button = Object.assign(document.createElement('button'), { type: 'button', className: 'danger delete', textContent: 'Delete' });
+					const button = Object.assign(document.createElement('button'), { type: 'button', className: 'danger delete', textContent: 'Delete', title: 'Delete this map from this browser. It can be downloaded again.' });
 					button.setAttribute('aria-label', `Delete ${row.file}`);
 					button.addEventListener('click', () => handlers.remove?.(row.file));
 					item.append(button);

@@ -29,12 +29,12 @@
   <div class="stage">
     <div class="layout">
       <nav class="menu" aria-label="Launcher">
-        <a href="#play-panel" class="menu-current">Play</a>
-        <a href="#multiplayer-panel">Multiplayer</a>
-        <a href="#data-panel">Game data</a>
-        <a href="#maps-panel">Custom maps</a>
-        <a href="#mods-panel">Mods</a>
-        <a href="#about-panel">About</a>
+        <a href="#play-panel" class="menu-current" title="Start the game, and see whether this browser can run it.">Play</a>
+        <a href="#multiplayer-panel" title="Join a server, or make your own for friends to join.">Multiplayer</a>
+        <a href="#data-panel" title="The maps the game plays on, and what this site keeps in this browser.">Game data</a>
+        <a href="#maps-panel" title="Add your own Custom Edition or Master Chief Collection maps.">Custom maps</a>
+        <a href="#mods-panel" title="Folders of tag files that change the game's sounds, pictures and text, for you alone.">Mods</a>
+        <a href="#about-panel" title="What this page runs, and which build.">About</a>
         <p class="menu-note"><a href="https://discord.gg/emupedia-510149138491506688" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M19.54 5.34A16.3 16.3 0 0 0 15.44 4l-.5 1.03a15.2 15.2 0 0 0-5.86 0L8.56 4a16.5 16.5 0 0 0-4.11 1.35C1.85 9.22 1.15 13 1.5 16.72a16.7 16.7 0 0 0 5.03 2.55l1.22-1.67a10.7 10.7 0 0 1-1.92-.92l.47-.36c3.7 1.71 7.72 1.71 11.38 0l.48.36c-.62.36-1.27.67-1.93.92l1.22 1.67a16.6 16.6 0 0 0 5.03-2.55c.42-4.33-.72-8.08-2.94-11.38ZM8.5 14.5c-1.1 0-2-1.02-2-2.27s.88-2.28 2-2.28c1.13 0 2.03 1.03 2 2.28 0 1.25-.88 2.27-2 2.27Zm7 0c-1.1 0-2-1.02-2-2.27s.88-2.28 2-2.28c1.13 0 2.03 1.03 2 2.28 0 1.25-.87 2.27-2 2.27Z"></path></svg>Join us on Discord</a></p>
       </nav>
 
@@ -44,7 +44,7 @@
           <div class="rows">
             <!-- This browser: the row, with an arrow, opens the checks of OpenCE's This browser screen under it (browser-fold.js opens them for a browser that cannot run the game). -->
             <details class="fold" id="browser-fold">
-              <summary class="row" id="summary-browser">
+              <summary class="row" id="summary-browser" title="Whether this browser can run the game. Open it for the checks.">
                 <span class="row-label">This browser</span>
                 <span class="row-value" id="summary-browser-value">Looking…</span>
               </summary>
@@ -54,17 +54,19 @@
                 <p id="checks-note" class="help note" hidden></p>
               </div>
             </details>
-            <div class="row" id="summary-data"><span class="row-label">Game data</span>
-              <span class="row-value" id="summary-data-value">Looking…</span></div>
-            <div class="row" id="summary-mods"><span class="row-label">Mods</span>
-              <span class="row-value" id="summary-mods-value">None yet</span></div>
+            <a class="row" id="summary-data" href="#data-panel" title="What Play needs: the menus are downloaded when you press Play, and the other maps when the game asks for them. Click to see the maps.">
+              <span class="row-label">Game data</span>
+              <span class="row-value" id="summary-data-value">Looking…</span></a>
+            <a class="row" id="summary-mods" href="#mods-panel" title="The mods you have added. Each plays over the maps, for you alone. Click to add or remove them.">
+              <span class="row-label">Mods</span>
+              <span class="row-value" id="summary-mods-value">None yet</span></a>
           </div>
           <p class="help">The game starts in this tab. Its own menus, saved games and settings stay in this browser.</p>
           <p id="play-note" class="help note"></p>
           <!-- What this address needs and the browser lacks (map-download.js): a button that downloads it. Play stays the launcher's. -->
           <div id="download-needed" class="rows" hidden>
             <div class="row"><span class="row-label">Maps</span>
-              <button id="download-needed-start" type="button"></button></div>
+              <button id="download-needed-start" type="button" title="Download what this address needs, then press Play."></button></div>
           </div>
           <!-- What Play downloads while the browser has no menus (map-download.js): the bar, the line and a Stop beside Play. -->
           <div id="download-play-progress" class="rows" hidden>
@@ -74,8 +76,8 @@
             </div>
           </div>
           <div class="button-bar">
-            <button id="play" class="primary play" disabled>Play</button>
-            <button id="download-play-stop" type="button" hidden>Stop</button>
+            <button id="play" class="primary play" title="Start the game in this tab. If the browser has no menus yet, they are downloaded first." disabled>Play</button>
+            <button id="download-play-stop" type="button" title="Stop the download. Play goes on from where it stopped." hidden>Stop</button>
           </div>
         </section>
 
@@ -89,11 +91,11 @@
               <div class="part-actions">
                 <div id="room-panel" aria-labelledby="room-title">
                   <span id="room-title" class="sr">Your own server</span>
-                  <button id="room-create">Create server</button>
-                  <button id="room-copy" hidden>Copy the room's link</button>
-                  <button id="room-leave" hidden>Leave the room</button>
+                  <button id="room-create" title="Make a room that friends can join with a link. Their games show up in the game's Multiplayer menu.">Create server</button>
+                  <button id="room-copy" title="Copy the link of your room, to send to the friends who should join." hidden>Copy the room's link</button>
+                  <button id="room-leave" title="Leave the room and disconnect from the others in it." hidden>Leave the room</button>
                 </div>
-                <button id="servers-refresh">Refresh list</button>
+                <button id="servers-refresh" title="Ask the master servers for the list of games again.">Refresh list</button>
               </div>
             </div>
             <p id="room-status" class="help">Play system link with friends in their browsers: create a server and send
@@ -115,7 +117,7 @@
           <h2 id="data-title">Game data</h2>
           <div class="rows">
             <div class="row selected"><span class="row-label">Maps</span>
-              <span class="row-value" id="data-status">Looking…</span></div>
+              <span class="row-value" id="data-status" title="What this browser keeps of the game's maps.">Looking…</span></div>
             <div id="import-progress" class="row progress" hidden>
               <div class="progress-bar"><div id="import-bar"></div></div>
               <p id="import-text" class="note"></p>
@@ -146,8 +148,8 @@
               <p id="download-text" class="note" role="status"></p>
             </div>
             <div class="button-bar">
-              <button id="download-start" type="button" disabled>Nothing to download</button>
-              <button id="download-stop" type="button" hidden>Stop</button>
+              <button id="download-start" type="button" title="Download the maps that are ticked in the list." disabled>Nothing to download</button>
+              <button id="download-stop" type="button" title="Stop downloading. What is whole is kept, and the rest goes on when you start again." hidden>Stop</button>
             </div>
           </div>
           <!-- OpenCE's Settings and data screen, as a part of this one: its ids stay, for its scripts and for the pack's check. -->
@@ -155,15 +157,15 @@
             <h3 id="settings-title">Settings and data</h3>
             <div class="rows">
               <div class="row"><span class="row-label">This site</span>
-                <span class="row-value" id="storage-status"></span></div>
+                <span class="row-value" id="storage-status" title="How much this site keeps in this browser, of what the browser allows it."></span></div>
             </div>
             <p class="help">The game's own settings (Settings in its menus, and <code>config.toml</code>) travel with
               exported saved games.</p>
             <div class="button-bar">
-              <button id="persist">Keep this site's data</button>
-              <button id="export-saves">Export saved games</button>
-              <button id="download-log">Download the log</button>
-              <button id="delete-data" class="danger">Delete the game data</button>
+              <button id="persist" title="Ask the browser not to clear this site's data when space runs low.">Keep this site's data</button>
+              <button id="export-saves" title="Save your saved games and the game's settings in a ZIP file.">Export saved games</button>
+              <button id="download-log" title="Save the log of this page and the game as a text file, to send with a report of a problem.">Download the log</button>
+              <button id="delete-data" class="danger" title="Delete the maps from this browser. Saved games stay, and the maps can be downloaded again.">Delete the game data</button>
             </div>
           </div>
         </section>
@@ -176,20 +178,20 @@
             MCC package folders may include campaign metadata and previews; local map-only folders also work.</p>
           <p id="custom-maps-list" class="help">Looking…</p>
           <div class="button-bar">
-            <label class="button" id="ce-files-label">Add CE files…
+            <label class="button" id="ce-files-label" title="Add Custom Edition maps (.map files), with bitmaps.map, sounds.map and loc.map.">Add CE files…
               <input type="file" id="ce-files-input" accept=".map" multiple hidden>
             </label>
-            <label class="button" id="ce-folder-label">Add a CE folder…
+            <label class="button" id="ce-folder-label" title="Add the maps and resources of a Custom Edition folder.">Add a CE folder…
               <input type="file" id="ce-folder-input" webkitdirectory multiple hidden>
             </label>
           </div>
           <label class="help" for="mcc-package-name">MCC package name (optional; defaults to its Workshop ID or folder)</label>
           <input id="mcc-package-name" type="text" maxlength="40" autocomplete="off">
           <div class="button-bar">
-            <label class="button" id="mcc-folder-label">Add an MCC package folder…
+            <label class="button" id="mcc-folder-label" title="Add a Halo 1 Master Chief Collection package folder, with its campaign information and previews.">Add an MCC package folder…
               <input type="file" id="mcc-folder-input" webkitdirectory multiple hidden>
             </label>
-            <button id="map-import-cancel" hidden>Cancel import</button>
+            <button id="map-import-cancel" title="Stop adding files. What was added already is kept." hidden>Cancel import</button>
           </div>
           <p id="map-import-status" class="help" role="status">Existing files are never replaced. Quit games in other tabs before importing.</p>
           <p class="help note">Find imported maps in the game's Custom Edition or MCC menus. Campaign progression uses
@@ -206,7 +208,7 @@
             and text that play over the maps' for you alone. Each is played once added: the game's main menu's Mods
             turns them off and sets the order they load in.</p>
           <div class="button-bar">
-            <label class="button" id="mod-label">Add a mod folder…
+            <label class="button" id="mod-label" title="Add a mod: a folder with a mod.toml and a tags folder of Halo PC tag files.">Add a mod folder…
               <input type="file" id="mod-input" webkitdirectory multiple hidden>
             </label>
           </div>
@@ -217,16 +219,15 @@
           <p class="help">OpenCE is the Halo: Combat Evolved decompilation (Xbox build 01.01.14.2342), ported to
             Linux, Windows, Android and the web. It is not affiliated with Microsoft or Bungie.</p>
           <dl class="rows facts">
-            <div class="row"><dt class="row-label">Version</dt><dd class="row-value" id="about-build">–</dd></div>
-            <div class="row"><dt class="row-label">Commit</dt><dd class="row-value" id="about-commit">–</dd></div>
-            <div class="row"><dt class="row-label">Network version</dt>
+            <div class="row" title="The build of OpenCE that this page runs."><dt class="row-label">Version</dt><dd class="row-value" id="about-build">–</dd></div>
+            <div class="row" title="The commit of the source that this build was made from."><dt class="row-label">Commit</dt><dd class="row-value" id="about-commit">–</dd></div>
+            <div class="row" title="Games can only join others of a compatible network version."><dt class="row-label">Network version</dt>
               <dd class="row-value" id="about-network">–</dd></div>
           </dl>
           <div class="button-bar links">
-            <a href="https://discord.gg/emupedia-510149138491506688" rel="noopener">Discord</a>
-            <a href="https://github.com/Emupedia/emupedia-game-halo1" rel="noopener">Source</a>
-            <a href="https://github.com/Emupedia/emupedia-shell" rel="noopener">EmuShell</a>
-            <a href="licenses.txt">Licences</a>
+            <a href="https://discord.gg/emupedia-510149138491506688" rel="noopener" title="Our Discord, in a new tab.">Discord</a>
+            <a href="https://github.com/Emupedia/emupedia-game-halo1" rel="noopener" title="The source of this page, on GitHub.">Source</a>
+            <a href="licenses.txt" title="The licences of what this page uses.">Licences</a>
           </div>
         </section>
       </div>

@@ -103,11 +103,11 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	// (the row of the title: Servers at the left and, at the right, the one button that the page shows at a time: Create server, then the room's link and Leave)
 	const head = /<div class="part-head" id="servers-head">([\s\S]*?)<\/div>\s*<\/div>\s*<p id="room-status"/.exec(page)?.[1] ?? '';
 	assert.ok(head.indexOf('id="servers-title"') >= 0 && head.indexOf('id="servers-title"') < head.indexOf('id="room-create"'), 'the title comes first');
-	assert.match(head, /<button id="room-create">Create server<\/button>/);
-	assert.match(head, /<button id="room-copy" hidden>/);
-	assert.match(head, /<button id="room-leave" hidden>/);
+	assert.match(head, /<button id="room-create"[^>]*>Create server<\/button>/);
+	assert.match(head, /<button id="room-copy"[^>]* hidden>/);
+	assert.match(head, /<button id="room-leave"[^>]* hidden>/);
 	// (Refresh list is at the right of them, in the title's row: not in a bar of its own under the list)
-	assert.match(head, /<button id="servers-refresh">Refresh list<\/button>/);
+	assert.match(head, /<button id="servers-refresh"[^>]*>Refresh list<\/button>/);
 	assert.ok(head.indexOf('id="room-create"') < head.indexOf('id="servers-refresh"') && head.indexOf('id="room-leave"') < head.indexOf('id="servers-refresh"'), 'after the room\'s buttons');
 	assert.doesNotMatch(/<div class="part" id="servers-panel"[\s\S]*?<\/section>/.exec(page)?.[0] ?? '', /class="button-bar"/, 'no bar of buttons under the list');
 	const shown = page.replace(/<!--[\s\S]*?-->/g, '');
@@ -162,18 +162,18 @@ test('Settings and data is a part of the Game data screen, after the maps, with 
 test('This browser is a row of Ready to play with an arrow, which opens the browser\'s checks under it; it has no item in the menu, and the checks keep OpenCE\'s ids', () => {
 	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
 	assert.doesNotMatch(menu, /This browser|checks-panel/);
-	assert.match(page, /<details class="fold" id="browser-fold">\s*<summary class="row" id="summary-browser">\s*<span class="row-label">This browser<\/span>\s*<span class="row-value" id="summary-browser-value">/);
+	assert.match(page, /<details class="fold" id="browser-fold">\s*<summary class="row" id="summary-browser"[^>]*>\s*<span class="row-label">This browser<\/span>\s*<span class="row-value" id="summary-browser-value">/);
 	const inside = idsInside(page, 'browser-fold');
 	for (const id of ['summary-browser', 'summary-browser-value', 'checks-panel', 'checks-title', 'checks', 'checks-note']) assert.ok(inside.includes(id), `#${id} is in the fold`);
 	assert.ok(idsInside(page, 'play-panel').includes('browser-fold'), 'the fold is in Ready to play, with the other summary rows');
 	assert.ok(page.indexOf('id="summary-browser"') < page.indexOf('id="summary-data"'), 'above Game data');
 	assert.match(page, /<ul id="checks" class="checks"><\/ul>/);
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
-	assert.match(css, /#launcher \.fold > summary::after\s*\{[^}]*rotate\(45deg\)/, 'a right arrow at the end of the row');
+	assert.match(css, /#launcher \.fold > summary::after(?:, #launcher a\.row::after)?\s*\{[^}]*rotate\(45deg\)/, 'a right arrow at the end of the row');
 	assert.match(css, /#launcher \.fold\[open\] > summary::after\s*\{[^}]*rotate\(135deg\)/, 'and a down arrow while it is open');
 	// (the row's padding is uneven, to put its words in the middle, so the arrow is raised by the same 0.11em; and a chevron that points down has its two strokes below the middle of its square, so it is raised
 	// by their distance from it, 2.83px for a square of 8: the arrow is in the middle of the row in both places)
-	assert.match(css, /#launcher \.fold > summary::after\s*\{[^}]*position:\s*relative;[^}]*top:\s*-0\.11em/);
+	assert.match(css, /#launcher \.fold > summary::after(?:, #launcher a\.row::after)?\s*\{[^}]*position:\s*relative;[^}]*top:\s*-0\.11em/);
 	assert.match(css, /#launcher \.fold\[open\] > summary::after\s*\{[^}]*transform:\s*translateY\(-2\.83px\) rotate\(135deg\)/);
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
 	assert.match(boot, /import \{ browserFold \} from '\.\/browser-fold\.js';/);
@@ -223,7 +223,18 @@ test('every button of the page has an icon before its words, drawn by the style 
 		const declared = marks(selector);
 		assert.match(declared, /--ic:\s*""/, `${selector} has an icon`);
 		assert.ok(declared.includes(`--icon: var(--i-${name})`), `${selector} has the ${name} icon: ${declared}`);
+		assert.ok(declared.includes(`--icon-w: var(--i-${name}-w)`), `${selector} has the width of the ${name} icon`);
 	}
+	// (each drawing is cropped across to its own width, so that the drawing and the words are centred as they are seen: a play triangle has blank room on its left that a square box would keep, and
+	// the icon's width is a length of the same scale as its height, in em, kept with it)
+	for (const name of new Set(Object.values(icons))) {
+		const width = new RegExp(`--i-${name}-w:\\s*(\\d+(?:\\.\\d+)?)em;`).exec(css);
+		assert.ok(width, `the ${name} icon has its width`);
+		assert.ok(Number(width[1]) > 0.3 && Number(width[1]) <= 1.2, `the width of the ${name} icon is ${width[1]}em`);
+		const box = new RegExp(`--i-${name}:\\s*url\\("data:image/svg\\+xml,([^"]*)"`).exec(css)?.[1] ?? '';
+		assert.match(decodeURIComponent(box), /viewBox='-?[\d.]+ 0 [\d.]+ 24'/, `the ${name} icon is cropped across and whole down`);
+	}
+	assert.match(/#launcher button::before[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '', /width:\s*var\(--icon-w, 1\.2em\)/);
 	// (each icon is defined once, as a mask in the shape of a drawing that is as plain as the shell's: strokes of the colour of the words)
 	for (const name of new Set(Object.values(icons))) assert.equal([...css.matchAll(new RegExp(`--i-${name}:\\s*url\\("data:image/svg\\+xml,`, 'g'))].length, 1, `the ${name} icon is defined once`);
 	// the pseudo-element of every button is drawn only when the button has an icon, as a box of the colour of the words with the drawing as its mask
@@ -233,6 +244,42 @@ test('every button of the page has an icon before its words, drawn by the style 
 	assert.match(base, /mask:\s*var\(--icon\) center \/ contain no-repeat/);
 	assert.match(base, /flex:\s*none/);
 	assert.doesNotMatch(css, /--ic:\s*""[^}]*--ic:/, 'one declaration each');
+});
+
+test('what needs a word of explanation has a title, which the page\'s own tooltips show: every button, the menu\'s items, the rows of Ready to play and of About, and the links', () => {
+	const tagOf = (id) => new RegExp(`<[a-z]+\\b[^>]*\\bid="${id}"[^>]*>`).exec(page)?.[0] ?? '';
+	const titleOf = (tag) => /\btitle="([^"]*)"/.exec(tag)?.[1] ?? '';
+	const ids = ['summary-browser', 'summary-data', 'summary-mods', 'play', 'download-play-stop', 'download-needed-start', 'room-create', 'room-copy', 'room-leave', 'servers-refresh', 'data-status', 'download-start',
+		'download-stop', 'storage-status', 'persist', 'export-saves', 'download-log', 'delete-data', 'ce-files-label', 'ce-folder-label', 'mcc-folder-label', 'map-import-cancel', 'mod-label'];
+	for (const id of ids) {
+		const title = titleOf(tagOf(id));
+		assert.ok(title.length >= 20 && title.length <= 150, `#${id} has a title of a sentence or two: ${JSON.stringify(title)}`);
+		assert.match(title, /[.]$/, `#${id}: a title is a sentence`);
+	}
+	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
+	for (const [, tag] of menu.matchAll(/(<a href="#[^>]*>)(?:Play|Multiplayer|Game data|Custom maps|Mods|About)<\/a>/g)) assert.ok(titleOf(tag).length >= 20, `a menu item has a title: ${tag}`);
+	for (const row of ['Version', 'Commit', 'Network version']) assert.match(page, new RegExp(`<div class="row" title="[^"]{20,}"><dt class="row-label">${row}</dt>`), `the ${row} row has a title`);
+	for (const link of ['discord.gg/emupedia', 'emupedia-game-halo1"', 'licenses.txt']) assert.match(page, new RegExp(`<a href="[^"]*${link}[^>]*title="[^"]{10,}"`), `the link to ${link} has a title`);
+	// (what a script makes: the Delete of a map is made by map-download.js, which gives it one; a server's button has OpenCE's own, and the Remove of a mod has none)
+	assert.match(fs.readFileSync(path.join(repository, 'wasm', 'web', 'map-download.js'), 'utf8'), /className: 'danger delete', textContent: 'Delete', title: 'Delete this map from this browser\. It can be downloaded again\.'/);
+	// (a title is plain words: no markup, and no quote that would end it)
+	for (const [, title] of page.matchAll(/\btitle="([^"]*)"/g)) assert.doesNotMatch(title, /[<>]/, title);
+});
+
+test('About has no link to EmuShell, and the links that stay are the Discord, the source and the licences', () => {
+	const bar = /<div class="button-bar links">([\s\S]*?)<\/div>/.exec(page)?.[1] ?? '';
+	assert.deepEqual([...bar.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((match) => match[1]), ['Discord', 'Source', 'Licences']);
+	assert.doesNotMatch(page, /emupedia-shell/);
+});
+
+test('the rows Game data and Mods of Ready to play are links to their screens, with the arrow that This browser has, as the page\'s own jump: the page\'s ids and classes stay', () => {
+	assert.match(page, /<a class="row" id="summary-data" href="#data-panel" title="[^"]{20,}">\s*<span class="row-label">Game data<\/span>\s*<span class="row-value" id="summary-data-value">/);
+	assert.match(page, /<a class="row" id="summary-mods" href="#mods-panel" title="[^"]{20,}">\s*<span class="row-label">Mods<\/span>\s*<span class="row-value" id="summary-mods-value">/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.match(css, /#launcher \.fold > summary, #launcher a\.row \{[^}]*cursor:\s*pointer/, 'a row that is a link is pressed like the one that opens the checks');
+	assert.match(css, /#launcher a\.row \{[^}]*color:\s*inherit[^}]*text-decoration:\s*none|#launcher a\.row \{[^}]*text-decoration:\s*none[^}]*color:\s*inherit/, 'and is not drawn as a link');
+	assert.match(css, /#launcher \.fold > summary::after, #launcher a\.row::after \{[^}]*rotate\(45deg\)/, 'with the arrow at its end');
+	assert.match(css, /#launcher \.fold > summary \.row-value, #launcher a\.row \.row-value \{[^}]*margin-left:\s*auto/);
 });
 
 test('the page has tooltips of its own in the theme, for what has a title, and boot.js starts them; a disabled button with a title lets the pointer through to what is under it', () => {
@@ -264,7 +311,7 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.ok(css.indexOf(`:visited, #launcher .menu-note a:visited`) < css.indexOf(`:hover, #launcher .menu-note a:hover`), 'hover comes after visited, so that it wins');
 	assert.doesNotMatch(css, /#9e9eff|rgb\(158,\s*158,\s*255\)|purple|violet/i);
 	// (the menu's items are its own: they are links too, in the label blue, and are not changed here)
-	assert.doesNotMatch(css, /#launcher a\b[^{]*\{/, 'no rule for every link, which would take the menu\'s from it');
+	assert.doesNotMatch(css, /#launcher a(?:\s*[{,]|:)/, 'no rule for every link, which would take the menu\'s from it (a row that is a link, a.row, has its own)');
 });
 
 test('a screen is outlined as the game\'s panel is, and the chosen item of the menu opens the left edge of it where the item is: the item\'s lines run into the edge, and the edge has a gap between them', () => {
@@ -294,9 +341,18 @@ test('a screen and the chosen item of the menu are one shape: the same fill, and
 	assert.match(screen, /background:\s*var\(--panel-fill\)/);
 	for (const side of ['top', 'bottom', 'right']) assert.match(screen, new RegExp(`border-${side}:\\s*var\\(--edge-width\\) solid var\\(--edge\\);`), `the ${side} edge of a screen`);
 	assert.match(rule('#launcher .screen::before'), /var\(--edge\) var\(--gap-top/, 'and the left one');
-	const chosen = /#launcher \.menu > a:hover, #launcher \.menu > a:focus-visible, #launcher \.menu > a\.menu-current \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	const chosen = /#launcher \.menu > a\.menu-current \{([^}]*)\}/.exec(css)?.[1] ?? '';
 	assert.match(chosen, /border-color:\s*var\(--edge\)/);
 	assert.match(chosen, /background:\s*var\(--panel-fill\)/);
+	// (an item that the pointer is on, or that has the keyboard, is not the chosen one and does not look joined to a screen: no border, no fill of the screen's; it is lit, and has an outline for the keyboard)
+	const hover = /#launcher \.menu > a:hover \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(hover, /color:\s*var\(--text\)/);
+	assert.match(hover, /background:\s*rgba\(34, 153, 255, 0\.12\)/);
+	assert.doesNotMatch(hover, /border-color|--panel-fill|--edge\b/, 'no border, and not the screen\'s fill');
+	const focus = /#launcher \.menu > a:focus-visible \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(focus, /outline:\s*var\(--edge-width\) solid var\(--edge-bright\)/);
+	assert.doesNotMatch(focus, /border-color|--panel-fill/);
+	assert.doesNotMatch(css, /#launcher \.menu > a:hover, #launcher \.menu > a:focus-visible, #launcher \.menu > a\.menu-current/, 'the three states are not one rule');
 	// (the lines that meet the edges of a screen are the same colour: the band of buttons at its end, and the masthead above it)
 	assert.match(rule('#launcher .button-bar'), /border-top:\s*var\(--edge-width\) solid var\(--edge\)/);
 	assert.match(rule('#launcher .masthead'), /border-bottom:\s*var\(--edge-width\) solid var\(--edge\)/);
@@ -338,9 +394,26 @@ test('the masthead stays at the top of the window and the background stays where
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
 	// (the menu sticks where it already is: under the masthead by the layout's own top padding, so it never moves before it sticks)
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\) \+ var\(--layout-top\)\); \}/);
-	assert.match(rule('#launcher .layout'), /padding:\s*var\(--layout-top\) 32px 64px/);
+	assert.match(rule('#launcher .layout'), /padding:\s*var\(--layout-top\) 32px var\(--layout-bottom\)/);
 	assert.match(rule('#launcher'), /--layout-top:\s*40px/);
+	assert.match(rule('#launcher'), /--layout-bottom:\s*64px/);
 	assert.match(rule('#launcher'), /--masthead-h:\s*\d+px/, 'a height for it until the page has measured the masthead');
+});
+
+test('the screens are as far apart as the items of the menu are (one length, --menu-gap), so that the chosen item is always beside the whole of a screen, and the last screen is as tall as its item needs', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.match(rule('#launcher'), /--menu-gap:\s*6px/);
+	assert.match(rule('#launcher .menu'), /\bgap:\s*var\(--menu-gap\)/, 'the items');
+	assert.match(rule('#launcher .screens'), /\bgap:\s*var\(--menu-gap\)/, 'the screens: not further apart than the items, or there are places of the page where the chosen item is half in a gap');
+	assert.doesNotMatch(css, /#launcher \.screens \{[^}]*\bgap:\s*\d/, 'no length of its own');
+	// (the menu sticks and stands beside the screens from 939 px: there the last screen reaches down to its own item at the end of the page, in a window taller than the page needs; menu-spy.js says
+	// how far the last item is below the top of the menu)
+	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(wide, /#launcher \.screen:last-child \{ min-height: calc\(100vh - var\(--masthead-h\) - var\(--layout-top\) - var\(--menu-last-top, 0px\) - var\(--layout-bottom\)\); \}/);
+	assert.doesNotMatch(css.replace(wide, ''), /\.screen:last-child \{[^}]*min-height/, 'not on a narrow window, where the menu is above the screens and the last screen needs no more than its words');
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'menu-spy.js'), 'utf8');
+	assert.match(module, /'--menu-last-top'/, 'the page says the distance that the minimum height uses');
 });
 
 test('the notice that the project is unofficial is kept: in the launcher\'s About, and in full in the game bar\'s About block (the launcher has no footer of its own)', () => {
