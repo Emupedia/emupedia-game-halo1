@@ -125,3 +125,53 @@ test('a page without the elements of the launcher is left as it is', () => {
 	const page = fakePage();
 	assert.equal(framedPage({ getElementById: () => null, defaultView: page.window }, page.Observer, page.window), null);
 });
+
+// ---------- a page that runs the game without threads (coi-zero.js)
+
+/** A row as app.js writes a check that passed: a label and no detail; the page may append one. */
+function goodRow(label) {
+	const item = { className: 'good', firstChild: { nodeValue: label }, span: null };
+	item.querySelector = (selector) => (selector === '.detail' ? item.span : null);
+	item.append = (span) => { item.span = span; };
+	return item;
+}
+
+function noThreadsPage({ reason, framed = true, rows = [goodRow('A secure page (https)'), goodRow(THREADS), goodRow(MEMORY)] } = {}) {
+	const page = fakePage({ framed, isolated: true, rows });
+	page.window.haloNoThreads = true;
+	page.window.haloNoThreadsReason = reason;
+	page.document.createElement = () => ({ className: '', textContent: '' });
+	return page;
+}
+
+test('a page that runs the game without threads says so in the row of the threads, and offers no tab: the game starts there', () => {
+	const page = noThreadsPage({ reason: 'unavailable' });
+	assert.notEqual(start(page), null);
+	const [secure, threads, memory] = page.elements.checks.rows;
+	assert.equal(threads.span.className, 'detail');
+	assert.match(threads.span.textContent, /cannot have threads, so the game runs without them, which is slower/);
+	assert.match(threads.span.textContent, /a tab of its own has them/, 'in a frame, where a tab is a way to have them');
+	assert.equal(secure.span, null);
+	assert.equal(memory.span, null);
+	assert.equal(page.elements['frame-note'].hidden, true);
+	assert.equal(page.elements['summary-browser-value'].textContent, 'Cannot run the game', 'the launcher\'s own line is left');
+});
+
+test('the words of a page that asked for no threads say that it asked, and offer no tab', () => {
+	const page = noThreadsPage({ reason: 'asked' });
+	start(page);
+	assert.match(page.elements.checks.rows[1].span.textContent, /as the address asks \(\?coi=0\)/);
+	assert.doesNotMatch(page.elements.checks.rows[1].span.textContent, /tab of its own/);
+	const alone = noThreadsPage({ reason: 'unavailable', framed: false });
+	start(alone);
+	assert.doesNotMatch(alone.elements.checks.rows[1].span.textContent, /tab of its own/, 'a page that nothing frames is a tab of its own');
+});
+
+test('the row that app.js writes again is said again, once', () => {
+	const page = noThreadsPage({ reason: 'asked' });
+	start(page);
+	page.changed();
+	assert.equal(page.elements.checks.rows[1].span.textContent.match(/without threads/g).length, 1);
+	page.redraw([goodRow(THREADS)]);
+	assert.match(page.elements.checks.rows[0].span.textContent, /without threads/);
+});

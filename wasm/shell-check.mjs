@@ -237,6 +237,64 @@ async function main() {
 		// (the file is held open by the game that read it until its page is left: the removal waits for that)
 		// the init.txt that ?map= makes the game run at its start (app.js's prepareInit) stays in the page's storage after the game that read it: a case that wants the main menu takes it away
 		const forgetInit = () => chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); for (let i = 0; i < 40; i++) { try { await root.removeEntry('init.txt'); break; } catch (error) { if (error.name === 'NotFoundError') break; await new Promise((resolve) => setTimeout(resolve, 250)); } } localStorage.removeItem('opence-page-wrote-init'); })()`);
+			// The launcher in a frame of a page with no isolation headers (as EmuOS's window is), the game started in it by ?play: the build with no threads draws frames, with the reason that coi-zero.js gives for
+			// running it. fresh: no service worker has been registered yet (a first visit: the frame loads once more under the worker it registers, and then runs the build with no threads).
+			const gameInAFrame = async ({ query, reason, fresh }) => {
+				if (!fs.existsSync(path.join(served, 'halo-st.wasm'))) {
+					say('the site has no halo-st.wasm (node wasm/pack-web.mjs ... --st-site=<build/web_st/site>): this case is skipped');
+					return;
+				}
+				const parent = http.createServer((request, response) => {
+					response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+					response.end(`<!doctype html><title>a page that frames the game</title><iframe src="${site.url}${QUERY}${QUERY ? '&' : '?'}${query}" allow="autoplay; fullscreen; gamepad" style="width: 960px; height: 700px; border: 0"></iframe>`);
+				});
+				await new Promise((resolve) => parent.listen(PORT + 3, '127.0.0.1', resolve));
+				if (fresh) {
+					// (no worker, no copy of an earlier build, and no record of this tab having tried to isolate: a document of the site that has no script of its own, as firstVisit has it)
+					await load(`${site.url}version.json`);
+					await chrome.evaluate(`(async () => { sessionStorage.clear(); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); })()`);
+				} else {
+					await firstVisit(site.url, QUERY);
+				}
+				await seed(['ui.map']);
+				const contexts = new Map();
+				chrome.onEvent(({ method, params }) => {
+					if (method === 'Runtime.executionContextCreated' && params.context.auxData?.isDefault) contexts.set(params.context.auxData.frameId, params.context.id);
+					if (method === 'Runtime.executionContextDestroyed') for (const [frame, id] of contexts) if (id === params.executionContextId) contexts.delete(frame);
+				});
+				const inFrame = async (expression) => {
+					const tree = await chrome.send('Page.getFrameTree');
+					const contextId = contexts.get(tree.frameTree.childFrames?.[0]?.frame.id);
+					assert(contextId, 'the frame has no page yet');
+					const answer = await chrome.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
+					if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text);
+					return answer.result.value;
+				};
+				try {
+					await chrome.navigate(`http://localhost:${PORT + 3}/`);
+					let seen = '';
+					for (let tries = 0; ; tries++) {
+						assert(tries < 400, `the game in the frame drew no frames in 80 s: ${seen}`);
+						seen = await inFrame(`JSON.stringify({ shell: !!window.emupediaHalo, frames: window.emupediaHalo ? window.emupediaHalo.frames() : -1, starting: document.getElementById('starting').hidden ? '' : document.getElementById('starting-text').textContent,
+							fatal: document.getElementById('fatal').hidden ? '' : document.getElementById('fatal-text').textContent, summary: document.getElementById('summary-browser-value').textContent, play: document.getElementById('play-note').textContent, game: document.getElementById('game').hidden ? 'hidden' : 'shown' })`).catch((error) => `(${error.message})`);
+						if (/"frames":(\d+)/.test(seen) && Number(/"frames":(\d+)/.exec(seen)[1]) > 60) break;
+						await sleep(200);
+					}
+					const got = await inFrame(`(() => ({ framed: window !== window.top, noThreads: window.haloNoThreads === true, reason: window.haloNoThreadsReason, game: typeof window.createHalo, fatal: !document.getElementById('fatal').hidden,
+						rows: [...document.querySelectorAll('#checks li')].map((li) => li.className + ': ' + li.textContent) }))()`);
+					same([got.framed, got.noThreads, got.reason, got.fatal], [true, true, reason, false], 'the page in the frame [framed, the build with no threads, why, a fatal error shown]');
+					same(got.rows.filter((row) => row.startsWith('bad')), [], 'the checks of the launcher that failed');
+					assert(got.rows.some((row) => /^good: Threads \(cross-origin isolation\) .*runs without (?:threads|them)/.test(row)), `the row of the threads says that the game runs without them: ${got.rows.join(' | ')}`);
+					same(await chrome.evaluate(`[crossOriginIsolated, typeof SharedArrayBuffer]`), [false, 'undefined'], 'the page around the frame [isolated, SharedArrayBuffer]');
+					const before = await inFrame(`window.emupediaHalo.frames()`);
+					await sleep(1500);
+					assert(await inFrame(`window.emupediaHalo.frames()`) > before, 'the game in the frame goes on drawing frames');
+				} finally {
+					await new Promise((resolve) => { parent.closeAllConnections(); parent.close(resolve); });
+					await firstVisit(site.url, QUERY);
+					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
+				}
+			};
 		const playing = { on: false, error: null };
 		const startGame = async () => {
 			if (playing.on) return;
@@ -916,11 +974,11 @@ async function main() {
 				}
 				same(wrong, [], 'the widths at which the masthead is not one line of the height that it has [width: height, beside the icon, level with it, the right end of the title, the room of the window]');
 			}],
-			['framed-page: a launcher that a page with no isolation holds in a frame is not isolated, however often it loads, and says that the game needs a tab of its own, with a link to its own address; as a page of its own it is isolated', async () => {
+			['framed-page: with ?coi=1 (the threads wanted), a launcher that a page with no isolation holds in a frame is not isolated, however often it loads, and says that the game needs a tab of its own, with a link to its own address; as a page of its own it is isolated', async () => {
 				// (a parent on another port of the same site with no isolation headers, as EmuOS is: the frame is the page that the site's worker controls, and its parent is not isolated)
 				const parent = http.createServer((request, response) => {
 					response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-					response.end(`<!doctype html><title>a page that frames the game</title><iframe src="${site.url}" style="width: 960px; height: 700px; border: 0"></iframe>`);
+					response.end(`<!doctype html><title>a page that frames the game</title><iframe src="${site.url}?coi=1" style="width: 960px; height: 700px; border: 0"></iframe>`);
 				});
 				await new Promise((resolve) => parent.listen(PORT + 3, '127.0.0.1', resolve));
 				// (the worker that the profile kept from an earlier run holds that run's site: the first visit takes it away and has this site's worker in its place)
@@ -955,7 +1013,7 @@ async function main() {
 						'good: The site\'s private storage (OPFS)', 'good: Safe storage between tabs (Web Locks)', 'bad: Memory for the game (2.1 GB) needs threads, which a frame cannot have'], 'the checks in the frame');
 					same(got.play, '', 'the note under the rows (the launcher\'s blames the browser)');
 					same([got.note.shown, got.note.text.includes('Open it in a tab of its own.')], [true, true], 'the note of the frame [shown, offers a tab of its own]');
-					same(got.link, [site.url, '_blank', 'noopener'], 'the link of the note [address, target, rel]');
+					same(got.link, [`${site.url}?coi=1`, '_blank', 'noopener'], 'the link of the note [address, target, rel]');
 					// as a page of its own, at the address of the link, it is isolated and has no note of the frame
 					await chrome.navigate(got.link[0]);
 					await chrome.waitFor(`window.crossOriginIsolated && document.querySelectorAll('#checks li').length >= 5`, 60000, 'the page at the address of the link, isolated');
@@ -968,54 +1026,10 @@ async function main() {
 				}
 			}],
 			['coi-zero-frame: with ?coi=0 the launcher in a frame of a page with no isolation passes its checks, starts the build of the game with no threads, and the game draws frames; the page around it has no SharedArrayBuffer', async () => {
-				if (!fs.existsSync(path.join(served, 'halo-st.wasm'))) {
-					say('the site has no halo-st.wasm (node wasm/pack-web.mjs ... --st-site=<build/web_st/site>): this case is skipped');
-					return;
-				}
-				const parent = http.createServer((request, response) => {
-					response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-					response.end(`<!doctype html><title>a page that frames the game</title><iframe src="${site.url}${QUERY}${QUERY ? '&' : '?'}coi=0&play" allow="autoplay; fullscreen; gamepad" style="width: 960px; height: 700px; border: 0"></iframe>`);
-				});
-				await new Promise((resolve) => parent.listen(PORT + 3, '127.0.0.1', resolve));
-				await firstVisit(site.url, QUERY);
-				await seed(['ui.map']);
-				const contexts = new Map();
-				chrome.onEvent(({ method, params }) => {
-					if (method === 'Runtime.executionContextCreated' && params.context.auxData?.isDefault) contexts.set(params.context.auxData.frameId, params.context.id);
-					if (method === 'Runtime.executionContextDestroyed') for (const [frame, id] of contexts) if (id === params.executionContextId) contexts.delete(frame);
-				});
-				const inFrame = async (expression) => {
-					const tree = await chrome.send('Page.getFrameTree');
-					const contextId = contexts.get(tree.frameTree.childFrames?.[0]?.frame.id);
-					assert(contextId, 'the frame has no page yet');
-					const answer = await chrome.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
-					if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text);
-					return answer.result.value;
-				};
-				try {
-					await chrome.navigate(`http://localhost:${PORT + 3}/`);
-					// (the launcher starts the game by itself: ?play)
-					let seen = '';
-					for (let tries = 0; ; tries++) {
-						assert(tries < 400, `the game in the frame drew no frames in 80 s: ${seen}`);
-						seen = await inFrame(`JSON.stringify({ shell: !!window.emupediaHalo, frames: window.emupediaHalo ? window.emupediaHalo.frames() : -1, starting: document.getElementById('starting').hidden ? '' : document.getElementById('starting-text').textContent,
-							fatal: document.getElementById('fatal').hidden ? '' : document.getElementById('fatal-text').textContent, summary: document.getElementById('summary-browser-value').textContent, play: document.getElementById('play-note').textContent, game: document.getElementById('game').hidden ? 'hidden' : 'shown' })`).catch((error) => `(${error.message})`);
-						if (/"frames":(\d+)/.test(seen) && Number(/"frames":(\d+)/.exec(seen)[1]) > 60) break;
-						await sleep(200);
-					}
-					const got = await inFrame(`(() => ({ framed: window !== window.top, noThreads: window.haloNoThreads === true, game: typeof window.createHalo, fatal: !document.getElementById('fatal').hidden,
-						rows: [...document.querySelectorAll('#checks li')].map((li) => li.className) }))()`);
-					same([got.framed, got.noThreads, got.fatal], [true, true, false], 'the page in the frame [framed, the build with no threads, a fatal error shown]');
-					same(got.rows.includes('bad'), false, 'a check of the launcher that failed');
-					same(await chrome.evaluate(`[crossOriginIsolated, typeof SharedArrayBuffer]`), [false, 'undefined'], 'the page around the frame [isolated, SharedArrayBuffer]');
-					const before = await inFrame(`window.emupediaHalo.frames()`);
-					await sleep(1500);
-					assert(await inFrame(`window.emupediaHalo.frames()`) > before, 'the game in the frame goes on drawing frames');
-				} finally {
-					await new Promise((resolve) => { parent.closeAllConnections(); parent.close(resolve); });
-					await firstVisit(site.url, QUERY);
-					await chrome.waitFor(`!!window.HaloP2P && String(window.HaloP2P.attach).includes('buildShell')`, 120000, 'boot.js to have put the shell in');
-				}
+				await gameInAFrame({ query: 'coi=0&play', reason: 'asked', fresh: false });
+			}],
+			['coi-fallback-frame: a launcher in a frame of a page with no isolation, which no worker has isolated yet, loads once more and then runs the build with no threads by itself, with no ?coi at all', async () => {
+				await gameInAFrame({ query: 'play', reason: 'unavailable', fresh: true });
 			}],
 			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
 				const got = await chrome.evaluate(`(async () => {

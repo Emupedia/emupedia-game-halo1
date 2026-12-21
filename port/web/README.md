@@ -188,15 +188,23 @@ For testing, the page's address takes:
 | `?menu=<screen>` | Opens a menu screen (`debug.menu_open`). |
 | `?map=<level>` | Starts a level: `a10`, or `levels\test\bloodgulch\bloodgulch`. The page writes `init.txt` for it, and removes it at the next visit without `?map=`. |
 | `?play` | Starts the game at once (when the game data is there). |
-| `?coi=0` | Runs the build that has no threads (`halo-st.js`), for a page that cannot be cross-origin isolated: one inside another page, as a game window in a desktop that is a page of its own is. See "No threads". |
+| `?coi=0` | Runs the build that has no threads (`halo-st.js`), for a page that cannot be cross-origin isolated: one inside another page, as a game window in a desktop that is a page of its own is. The page does so by itself when it finds that it cannot have threads; `?coi=1` keeps the threads whatever it finds. See "No threads". |
 
 ## No threads (`?coi=0`)
 
 A page is cross-origin isolated, and so has `SharedArrayBuffer` and threads, only when every page above it
 is. A game window inside another page is not, and a site on GitHub Pages cannot send the headers that
 would make the page around it so; the game cannot start there (the launcher says that it needs a tab of
-its own). `?coi=0` is the other way: the launcher runs `halo-st.js`, a second build of the game that needs
-no threads, in the page's own thread. It is the same game and the same sources
+its own). The launcher then runs `halo-st.js`, a second build of the game that needs
+no threads, in the page's own thread: when the address has `?coi=0`, and by itself when the page is found
+not to be able to have threads, and in no other case. A page that is isolated keeps its threads, and so does
+one that may still be isolated by its one reload (a first visit, which the service worker isolates). The
+page cannot have threads when it is not a secure page or its browser has no service worker, when its worker
+cannot be registered (a private window of Firefox: the page loads once more and then runs the build with no
+threads), and when its worker serves it and it still is not isolated (the page around it is not).
+`?coi=1` keeps the threads whatever is found. A site packed without the build with no threads has no
+fallback (`pack-web.mjs --st-site` marks the page, `<meta name="halo-no-threads">`), and only `?coi=0` asks
+for it there. It is the same game and the same sources
 (`ninja web_st` compiles them again without `-pthread`, with `HALO_WEB_NOTHREADS`), and it plays the same
 maps from the same storage.
 
@@ -212,9 +220,11 @@ maps from the same storage.
   and Emscripten's stand-in rewrites a whole file for each write (a 4 MB piece of a 300 MB cache file took
   a quarter of a second). `opfs-worker.js` holds the handles instead, and each read, write and size is a
   message to it (`web_st_library.js`).
-- **The page.** `wasm/web/coi-zero.js` runs before OpenCE's scripts: with `?coi=0` it makes the
-  launcher's checks pass (isolation, a memory that need not be shared), loads `halo-st.js` where
-  `halo.js` was asked for, and does what `?play` asks after the game bar is in.
+- **The page.** `wasm/web/coi-zero.js` runs before OpenCE's scripts and decides as above: when the
+  build with no threads is to run it makes the launcher's checks pass (isolation, a memory that need not be
+  shared), loads `halo-st.js` where `halo.js` was asked for, and does what `?play` asks after the game bar
+  is in. The row of the threads in the launcher's checks says that the game runs without them
+  (`wasm/web/framed-page.js`).
 - **What it costs.** The wasm is about 27 MB (Asyncify), a second download for a visitor who uses it; the
   two builds cannot share objects. `version.json` does not name `halo-st.*`, so that the service worker
   keeps them for no one who has not asked.

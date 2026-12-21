@@ -32,7 +32,7 @@ function fixture(t, { siteFiles = {}, webFiles = {}, network = 44, commit = 'c'.
 	write(site, files);
 	write(site, { '.nojekyll': '' });
 	fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version: 'old', build: 534, flavor: 'release', commit, network_version: network, files: Object.keys(files) }));
-	write(web, { 'index.html': '<meta charset="utf-8"><main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
+	write(web, { 'index.html': '<head>\n<meta charset="utf-8">\n</head>\n<main id="launcher"><div id="game"><canvas id="canvas"></canvas></div></main><p id="more">', 'style.css': 'page css', 'manifest.webmanifest': '{"name":"Halo"}', 'boot.js': 'boot', ...webFiles });
 	write(shell, { 'canvas-shell.js': "import { a } from './a.js';\nexport const load = () => import('./b.js');\n", 'a.js': 'export const a = 1;', 'b.js': 'export const b = 2;', 'unused.js': 'x', 'style.css': 'shell css', 'keys/k.svg': '<svg/>' });
 	fs.writeFileSync(path.join(root, 'shell', 'LICENSE'), 'THE SHELL LICENCE\n');
 	return { root, site, web, shell, out, upstreamFile: path.join(root, 'upstream.json') };
@@ -201,6 +201,20 @@ test('the build with no threads arrives beside OpenCE\'s, and its game is not on
 	assert.ok(asked.asked[0].files.includes('opfs-worker.js'), 'the worker is small, and the game needs it');
 	for (const name of ['halo-st.js', 'halo-st.wasm', 'halo-st.data']) assert.ok(!asked.asked[0].files.includes(name), `${name} is not kept for every visitor`);
 	assert.ok(asked.asked[0].files.includes('halo.wasm'));
+});
+
+test('a site that has the build with no threads says so in its page and in its 404 page, for the launcher to fall back to it; one that has not does not say so', async (t) => {
+	const MARK = '<meta name="halo-no-threads" content="halo-st.js">';
+	const f = fixture(t);
+	await pack(f, { singleSite: singleFixture(f) });
+	for (const name of ['index.html', '404.html']) {
+		const text = fs.readFileSync(path.join(f.out, name), 'utf8');
+		assert.equal(text.split(MARK).length - 1, 1, name);
+		assert.ok(text.indexOf(MARK) < text.indexOf('</head>'), `${name}: in the head`);
+	}
+	const without = fixture(t);
+	await pack(without);
+	for (const name of ['index.html', '404.html']) assert.ok(!fs.readFileSync(path.join(without.out, name), 'utf8').includes('halo-no-threads'), name);
 });
 
 test('a pack without the build with no threads has none of its files, and one whose folder lacks its game is refused, with the name', async (t) => {

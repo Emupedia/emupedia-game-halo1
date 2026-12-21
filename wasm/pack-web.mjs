@@ -30,6 +30,8 @@ const BUILD_OUTPUTS = ['halo.js', 'halo.wasm', 'halo.data', 'licenses.txt', 'ver
 // the build with no threads (ninja web_st; port/web/src/web_fibers.c), for a page that is not cross-origin isolated (?coi=0, wasm/web/coi-zero.js): its files go beside OpenCE's, and the ones that
 // are the game itself stay out of the files that version.json names, which sw.js keeps for every visitor (a second game of 30 MB is not for a visitor who has threads)
 const SINGLE_GAME = ['halo-st.js', 'halo-st.wasm', 'halo-st.data'];
+// what tells the page (wasm/web/coi-zero.js) that the site has the build with no threads, to fall back to when the page cannot have threads: a site packed without it has none, and its page does not ask for it
+const SINGLE_MARKER = '<meta name="halo-no-threads" content="halo-st.js">';
 // 404.html is what GitHub Pages sends for an address that does not exist: the page, with the lines that find the site's root first in its head (pack/not-found.mjs).  Only Pages asks for it, so it is
 // not one of the build's files that version.json names and sw.js keeps.
 const NOT_FOUND = '404.html';
@@ -107,6 +109,10 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 		const names = filesUnder(singleSite);
 		for (const name of SINGLE_GAME) if (!names.includes(name)) throw new Error(`the build with no threads, ${singleSite}, lacks ${name}`);
 		for (const name of names) copy(path.join(singleSite, name), path.join(out, name));
+		const page = path.join(out, 'index.html');
+		const html = fs.readFileSync(page, 'utf8');
+		if (!html.includes('</head>')) throw new Error('the page has no </head> to put the mark of the build with no threads in');
+		fs.writeFileSync(page, html.replace('</head>', () => `${SINGLE_MARKER}\n</head>`));
 	}
 
 	// read and written as bytes (latin1), so that only the lines that name a folder of the build machine change
