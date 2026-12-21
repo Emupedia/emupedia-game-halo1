@@ -606,7 +606,8 @@ async function main() {
 					same([state.gaps, state.ring], [['', ''], 'none'], `${name} (${state.name}): what the screen has of an opening, and of a ring`);
 					same(state.othersHave, 0, `${name} (${state.name}): screens that are told their item's distances besides the current one`);
 					// (the corners of the screen are round, the left ones no rounder than the edge above and below the item is long: [top left, top right, bottom right, bottom left])
-					const round = (clear) => Math.min(18, Math.max(0, clear));
+					// (the distances are there while the item is beside the screen, and the corners are the screen's own, 18, while they are not)
+					const round = (clear) => (Number.isNaN(clear) ? 18 : Math.min(18, Math.max(0, clear)));
 					assert(Math.abs(state.radii[0] - round(state.clear[0])) <= 1 && Math.abs(state.radii[3] - round(state.clear[1])) <= 1 && state.radii[1] === 18 && state.radii[2] === 18, `${name} (${state.name}): the corners are ${state.radii}, the item is ${state.clear} from the ends of the screen`);
 				}
 				same([got.first.name, got.second.name, got.scrolled.name, got.back.name], ['Play', 'Game data', 'Game data', 'Play'], 'the chosen items');

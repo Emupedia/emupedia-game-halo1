@@ -257,9 +257,24 @@ test('a click on an item tells its screen at once, as the item makes itself the 
 	const page = fakePage({ screenTops: tops, itemTops: [200, 262, 324, 386] });
 	menuSpy(page.document, page.window);
 	page.links[3].listeners.click();
-	// (the screen is far below its item, which a click is about to scroll to: it is told so, and the style takes no corner from a negative length)
-	assert.deepEqual(page.gaps['s4-panel'], { '--clear-top': '-1114px', '--clear-bottom': '2058px' });
+	// (the screen is far below its item, which a click is about to scroll to: the item is not beside it, so it has its corners as any screen has, and is told nothing of the distances)
+	assert.deepEqual(page.gaps['s4-panel'] ?? {}, {});
 	assert.deepEqual(page.gaps['s2-panel'], {}, 'and the one that was current is told nothing');
+});
+
+test('the distances are told only while the item is beside the screen: with the item above the screen (a menu that is above the screens, in a narrow window) or below it, the screen has the corners that any screen has', () => {
+	// (the item at 200 to 256, the screen from 300: the item is 100 above its top)
+	const above = fakePage({ screenTops: [300, 1500], itemTops: [200, 262] });
+	menuSpy(above.document, above.window);
+	assert.deepEqual(above.gaps['s1-panel'] ?? {}, {}, 'above the screen');
+	// (the screen from -1100 to -100: the item at 200 is under the end of it)
+	const below = fakePage({ screenTops: [-1100, 1500], itemTops: [200, 262] });
+	menuSpy(below.document, below.window);
+	assert.deepEqual(below.gaps['s1-panel'] ?? {}, {}, 'below the screen');
+	// (a pixel outside either end, which the browser's rounding makes of an item that is flush with the screen, is still beside it)
+	const flush = fakePage({ screenTops: [200.6, 1500], itemTops: [200, 262] });
+	menuSpy(flush.document, flush.window);
+	assert.deepEqual(flush.gaps['s1-panel'], { '--clear-top': '-1px', '--clear-bottom': '945px' }, 'flush, to a pixel');
 });
 
 test('every screen is told how far the bottom of its own item is below the top of the menu, which it must be tall enough for: the screen that a link has taken to the top of the menu holds its item only if it is that tall', () => {
