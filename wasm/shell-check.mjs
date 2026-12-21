@@ -438,6 +438,36 @@ async function main() {
 				await sleep(300);
 				same((await state()).open, false, 'the fold after a second click');
 			}],
+			['multiplayer-layout: Create server is at the right of the Servers title, and Join server at the right of each server, whatever the length of its words', async () => {
+				const got = await chrome.evaluate(`(async () => {
+					const rect = (element) => element.getBoundingClientRect();
+					const title = rect(document.getElementById('servers-title')), create = document.getElementById('room-create'), head = document.getElementById('servers-head');
+					const list = document.getElementById('servers-list');
+					// (two servers as OpenCE's servers.js makes them, one with a few words and one with many: it writes Play here, which the page says again)
+					const make = (detail) => {
+						const item = document.createElement('li'), label = document.createElement('span'), name = document.createElement('span'), words = document.createElement('span'), button = document.createElement('button');
+						name.className = 'name'; name.textContent = 'A server'; words.className = 'detail'; words.textContent = detail; label.append(name, words);
+						button.textContent = 'Play here'; item.append(label, button);
+						return item;
+					};
+					const short = make('short'), long = make('a very long line of words that goes on and on '.repeat(8));
+					list.append(short, long);
+					await new Promise((resolve) => setTimeout(resolve, 300));
+					const servers = [short, long].map((item) => {
+						const box = rect(item), button = rect(item.querySelector('button')), words = rect(item.querySelector('span'));
+						return { text: item.querySelector('button').textContent, gapAtRight: Math.round(box.right - button.right), underWords: button.top >= words.bottom - 1, overWords: button.left < words.right - 1 };
+					});
+					short.remove(); long.remove();
+					const button = rect(create);
+					return { text: create.textContent, left: title.right <= button.left, sameRow: Math.abs((title.top + title.bottom) / 2 - (button.top + button.bottom) / 2) < 30, gapAtRight: Math.round(rect(head).right - button.right), servers };
+				})()`);
+				same([got.text, got.left, got.sameRow], ['Create server', true, true], 'the button of the title (words, at the right of the title, in its row)');
+				assert(got.gapAtRight >= 20 && got.gapAtRight <= 36, `Create server is ${got.gapAtRight} px from the right edge of the title's row`);
+				for (const server of got.servers) {
+					same([server.text, server.underWords, server.overWords], ['Join server', false, false], 'a server\'s button (words, under the words, over them)');
+					assert(server.gapAtRight >= 6 && server.gapAtRight <= 14, `a server's button is ${server.gapAtRight} px from the right edge of its row`);
+				}
+			}],
 			['Play starts the game inside the shell', async () => {
 				await startGame();
 				same(await chrome.evaluate(`!!document.querySelector('#stage #frame #canvas')`), true, 'the canvas is inside the stage\'s frame');

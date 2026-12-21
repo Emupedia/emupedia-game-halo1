@@ -26,6 +26,7 @@ import { domUi, mapDownload } from './map-download.js';
 import { domPanel, gameMapDownload } from './map-download-game.js';
 import { menuSpy } from './menu-spy.js';
 import { browserFold } from './browser-fold.js';
+import { serverLabels } from './servers-labels.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -91,6 +92,13 @@ try {
 	browserFold(document);
 } catch (error) {
 	console.error('the checks of This browser could not be watched:', error);
+}
+
+// the buttons of the Servers list say Join server, where OpenCE's servers.js writes Play here (servers-labels.js); a failure here leaves OpenCE's words
+try {
+	serverLabels(document);
+} catch (error) {
+	console.error('the buttons of the servers could not be renamed:', error);
 }
 
 // the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no
