@@ -604,6 +604,8 @@ test('on a phone the rows that open another place are two lines, the name over w
 	assert.match(rule(phone, '#launcher .button-bar.links'), /flex-direction:\s*row/, 'the links of About stay in a row');
 	assert.match(rule(phone, '#launcher .button-bar.links a'), /padding:\s*12px 6px/, 'and are tall enough to touch');
 	assert.match(rule(phone, '#launcher button.play'), /min-width:\s*0/);
+	assert.match(rule(phone, '#launcher .part h3'), /padding-left:\s*16px/, 'the title of a part (Settings and data) is where the rows and the words of its screen are, 16 px in');
+	assert.match(rule(phone, '#launcher .part-head h3'), /padding-left:\s*0/, 'but in the head, which has the 16 px itself, with the buttons under it that are as far in');
 	assert.match(rule(phone, '#launcher .part-head'), /flex-direction:\s*column[^}]*align-items:\s*stretch/, 'the title over its buttons');
 	assert.match(rule(phone, '#launcher .part-actions, #launcher .part-actions > #room-panel'), /flex-direction:\s*column[^}]*align-items:\s*stretch/);
 	assert.match(rule(phone, '#launcher .part-actions button'), /width:\s*100%[^}]*min-height:\s*48px/);

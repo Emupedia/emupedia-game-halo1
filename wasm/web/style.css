@@ -368,8 +368,9 @@ html, body { background: var(--ground); }
 }
 @media (max-width: 640px) {
   #launcher .screen h2 { padding: 18px 16px 12px; font-size: 30px; }
-  #launcher .part h3 { padding-left: 0; padding-right: 0; }
+  #launcher .part h3 { padding-left: 16px; padding-right: 0; }
   #launcher .part-head { flex-direction: column; align-items: stretch; padding: 0 16px; }
+  #launcher .part-head h3 { padding-left: 0; }
   #launcher .part-actions, #launcher .part-actions > #room-panel { flex-direction: column; align-items: stretch; }
   #launcher .part-actions button { width: 100%; min-height: 48px; }
   #launcher #download-block h3 { padding: 24px 16px 0; }
