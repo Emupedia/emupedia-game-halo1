@@ -84,6 +84,10 @@ html, body { background: var(--ground); }
 #launcher .part-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-right: 28px; }
 #launcher .part-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 #launcher .part-head + .help { padding-top: 10px; }
+/* (a part that comes after other things on its screen, Settings and data in Game data, has a rule above it, and its rows are under its title) */
+#launcher .part.later { margin-top: 28px; border-top: 1px solid var(--edge-dim); }
+#launcher .part.later h3 { padding-top: 24px; }
+#launcher .part h3 + .rows { margin-top: 12px; }
 #launcher .help:empty, #launcher .note:empty { display: none; }
 /* (a screen without a button bar ends its rows as the bar would) */
 #launcher .screen.no-bar { padding-bottom: 24px; }

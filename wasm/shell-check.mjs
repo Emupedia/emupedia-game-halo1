@@ -477,6 +477,17 @@ async function main() {
 				assert(tops.size === 1, `the menu's top moves: ${JSON.stringify(where)}`);
 				assert(where[0][1] - where[0][2] === 40, `the menu is ${where[0][1] - where[0][2]} px under the masthead: ${JSON.stringify(where)}`);
 			}],
+			['data-screen: Settings and data is a part of Game data, with its four buttons, and has no item in the menu', async () => {
+				const got = await chrome.evaluate(`(() => {
+					const part = document.getElementById('settings-panel'), screen = document.getElementById('data-panel');
+					const button = (id) => { const box = document.getElementById(id).getBoundingClientRect(); return box.width > 0 && box.height > 0; };
+					return { menu: [...document.querySelectorAll('#launcher .menu > a')].map((a) => a.textContent), inside: screen.contains(part), after: !!(document.getElementById('download-block').compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING),
+						buttons: ['persist', 'export-saves', 'download-log', 'delete-data'].map(button), site: document.getElementById('storage-status').textContent.length > 0 };
+				})()`);
+				assert(!got.menu.includes('Settings and data'), `the menu has Settings and data: ${got.menu}`);
+				same([got.inside, got.after, got.buttons], [true, true, [true, true, true, true]], 'the part (inside Game data, after the maps, its four buttons shown)');
+				assert(got.site, 'the storage line of the part is empty');
+			}],
 			['launcher-links: the links of the launcher are in the bright blue of the theme, not the browser\'s lavender', async () => {
 				// (a computed style never says a link is visited, so this is the colour of one that is not)
 				const colours = await chrome.evaluate(`[...document.querySelectorAll('#about-panel .button-bar.links a, #launcher .menu-note a')].map((a) => [a.textContent, getComputedStyle(a).color])`);

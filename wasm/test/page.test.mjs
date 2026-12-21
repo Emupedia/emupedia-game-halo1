@@ -88,7 +88,7 @@ test('the title of the page is the game\'s name, with nothing after it', () => {
 test('the menu has one Multiplayer item right after Play, for Play together and Servers, which are in one screen with their own ids and buttons', () => {
 	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
 	const items = [...menu.matchAll(/<a href="#([\w-]+)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]);
-	assert.deepEqual(items.map(([, label]) => label), ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'Settings and data', 'About']);
+	assert.deepEqual(items.map(([, label]) => label), ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'About']);
 	assert.equal(items[1][0], 'multiplayer-panel');
 	assert.doesNotMatch(menu, /Play together|Servers|room-panel|servers-panel/);
 	// (OpenCE's ids stay: its scripts and the pack look for them, in one screen now)
@@ -122,6 +122,20 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	assert.match(rule('#launcher .servers li'), /flex-wrap:\s*nowrap/, 'the button does not wrap under the words');
 	assert.match(rule('#launcher .servers li > span'), /flex:\s*1 1 0/);
 	assert.match(rule('#launcher .servers button'), /flex:\s*none[^;]*;[^}]*margin-left:\s*auto/);
+});
+
+test('Settings and data is a part of the Game data screen, after the maps, with its ids and buttons, and has no item in the menu', () => {
+	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
+	assert.doesNotMatch(menu, /Settings and data|settings-panel/);
+	assert.doesNotMatch(page, /<section[^>]*id="settings-panel"/, 'it is not a screen of its own');
+	const inside = idsInside(page, 'data-panel');
+	for (const id of ['download-block', 'settings-panel', 'settings-title', 'storage-status', 'persist', 'export-saves', 'download-log', 'delete-data']) assert.ok(inside.includes(id), `#${id} is in Game data`);
+	assert.ok(idsInside(page, 'settings-panel').includes('delete-data'), 'its buttons are in its part');
+	assert.ok(page.indexOf('id="download-block"') < page.indexOf('id="settings-panel"'), 'after the maps and their download');
+	assert.ok(page.indexOf('id="settings-panel"') < page.indexOf('id="maps-panel"'), 'before the screen of the custom maps');
+	assert.match(page, /<h3 id="settings-title">Settings and data<\/h3>/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /#launcher \.part\.later \{[^}]*border-top:/, 'a rule between it and what is above it');
 });
 
 test('This browser is a row of Ready to play with an arrow, which opens the browser\'s checks under it; it has no item in the menu, and the checks keep OpenCE\'s ids', () => {
