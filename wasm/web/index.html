@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Halo: Combat Evolved - Emupedia</title>
+<title>Halo: Combat Evolved</title>
 <meta name="description" content="Halo: Combat Evolved in your browser, from your own Xbox disc image: OpenCE, the decompilation's port, in Emupedia's game bar.">
 <meta name="theme-color" content="#072852">
 <link rel="manifest" href="manifest.webmanifest">
@@ -30,12 +30,10 @@
     <div class="layout">
       <nav class="menu" aria-label="Launcher">
         <a href="#play-panel" class="menu-current">Play</a>
+        <a href="#multiplayer-panel">Multiplayer</a>
         <a href="#data-panel">Game data</a>
         <a href="#maps-panel">Custom maps</a>
         <a href="#mods-panel">Mods</a>
-        <a href="#room-panel">Play together</a>
-        <a href="#servers-panel">Servers</a>
-        <a href="#checks-panel">This browser</a>
         <a href="#settings-panel">Settings and data</a>
         <a href="#about-panel">About</a>
         <p class="menu-note">Keyboard: as on the desktop, but crouch is C (Ctrl would close the tab).</p>
@@ -46,8 +44,18 @@
         <section class="screen" id="play-panel" aria-labelledby="play-title">
           <h2 id="play-title">Ready to play</h2>
           <div class="rows">
-            <div class="row" id="summary-browser"><span class="row-label">This browser</span>
-              <span class="row-value" id="summary-browser-value">Looking…</span></div>
+            <!-- This browser: the row, with an arrow, opens the checks of OpenCE's This browser screen under it (browser-fold.js opens them for a browser that cannot run the game). -->
+            <details class="fold" id="browser-fold">
+              <summary class="row" id="summary-browser">
+                <span class="row-label">This browser</span>
+                <span class="row-value" id="summary-browser-value">Looking…</span>
+              </summary>
+              <div id="checks-panel" class="fold-body" aria-labelledby="checks-title">
+                <h3 id="checks-title" class="sr">This browser</h3>
+                <ul id="checks" class="checks"></ul>
+                <p id="checks-note" class="help note" hidden></p>
+              </div>
+            </details>
             <div class="row" id="summary-data"><span class="row-label">Game data</span>
               <span class="row-value" id="summary-data-value">Looking…</span></div>
             <div class="row" id="summary-mods"><span class="row-label">Mods</span>
@@ -70,6 +78,37 @@
           <div class="button-bar">
             <button id="play" class="primary play" disabled>Play</button>
             <button id="download-play-stop" type="button" hidden>Stop</button>
+          </div>
+        </section>
+
+        <!-- Play together and Servers of OpenCE's page, in one screen: the ids of both stay, for its scripts and for the pack's check. -->
+        <section class="screen" id="multiplayer-panel" aria-labelledby="multiplayer-title">
+          <h2 id="multiplayer-title">Multiplayer</h2>
+          <div class="part" id="room-panel" aria-labelledby="room-title">
+            <h3 id="room-title">Play together</h3>
+            <p id="room-status" class="help">Play system link with friends in their browsers: create a room and send
+              them its link. Each of you then finds the others' games in the game's Multiplayer menu.</p>
+            <p class="help note">The browsers of a room connect to each other directly. They find each other through
+              public message brokers, which see nothing of the room: what they pass on is sealed with the link's
+              secret. The Linux, Windows and Android builds cannot join a room yet.</p>
+            <div class="button-bar">
+              <button id="room-create">Create a room</button>
+              <button id="room-copy" hidden>Copy the room's link</button>
+              <button id="room-leave" hidden>Leave the room</button>
+            </div>
+          </div>
+          <div class="part" id="servers-panel" aria-labelledby="servers-title">
+            <h3 id="servers-title">Servers</h3>
+            <p id="servers-status" class="help">Looking…</p>
+            <div class="rows">
+              <ul id="servers-list" class="servers"></ul>
+            </div>
+            <p class="help note">The official master servers list dedicated servers and the games players host for the
+              internet. Each list is signed, and this page checks it before it shows a game. The listed servers are not
+              contacted: Play here starts the game and joins the one you choose.</p>
+            <div class="button-bar">
+              <button id="servers-refresh">Refresh</button>
+            </div>
           </div>
         </section>
 
@@ -153,42 +192,6 @@
               <input type="file" id="mod-input" webkitdirectory multiple hidden>
             </label>
           </div>
-        </section>
-
-        <section class="screen" id="room-panel" aria-labelledby="room-title">
-          <h2 id="room-title">Play together</h2>
-          <p id="room-status" class="help">Play system link with friends in their browsers: create a room and send
-            them its link. Each of you then finds the others' games under Multiplayer.</p>
-          <p class="help note">The browsers of a room connect to each other directly. They find each other through
-            public message brokers, which see nothing of the room: what they pass on is sealed with the link's
-            secret. The Linux, Windows and Android builds cannot join a room yet.</p>
-          <div class="button-bar">
-            <button id="room-create">Create a room</button>
-            <button id="room-copy" hidden>Copy the room's link</button>
-            <button id="room-leave" hidden>Leave the room</button>
-          </div>
-        </section>
-
-        <section class="screen" id="servers-panel" aria-labelledby="servers-title">
-          <h2 id="servers-title">Servers</h2>
-          <p id="servers-status" class="help">Looking…</p>
-          <div class="rows">
-            <ul id="servers-list" class="servers"></ul>
-          </div>
-          <p class="help note">The official master servers list dedicated servers and the games players host for the
-            internet. Each list is signed, and this page checks it before it shows a game. The listed servers are not
-            contacted: Play here starts the game and joins the one you choose.</p>
-          <div class="button-bar">
-            <button id="servers-refresh">Refresh</button>
-          </div>
-        </section>
-
-        <section class="screen no-bar" id="checks-panel" aria-labelledby="checks-title">
-          <h2 id="checks-title">This browser</h2>
-          <div class="rows">
-            <ul id="checks" class="checks"></ul>
-          </div>
-          <p id="checks-note" class="help note" hidden></p>
         </section>
 
         <section class="screen" id="settings-panel" aria-labelledby="settings-title">

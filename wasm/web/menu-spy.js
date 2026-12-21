@@ -2,8 +2,10 @@
 // screens, says where the reader is.  OpenCE's launcher keeps Play current whatever is on the screen.  A click on an item makes it current at once, and the scroll that the browser makes to the screen
 // does not take that away (a short screen at the end of the page never reaches the top); the scroll rules again a moment after.
 
-/** How far down from the top of the viewport a screen's top is when its title counts as reached, in pixels (the menu itself begins 20 below the top). */
+/** How far down from the top of the viewport a screen's top is when its title counts as reached, in pixels, for a page with no masthead.  With one it is that far below the masthead's bottom
+ * (BELOW_MASTHEAD), because the masthead stays at the top of the window and the screens stop under it when a link takes the reader to one. */
 export const LINE = 160;
+export const BELOW_MASTHEAD = 24;
 const PIN_MS = 900;
 
 /**
@@ -27,18 +29,29 @@ export function menuSpy(document, window = document.defaultView) {
 		.filter((item) => item.section);
 	if (!items.length) return null;
 	let pinned = null, queued = false;
+	// the masthead stays at the top of the window (style.css): the page tells its height to the style, which keeps the menu and the screens clear of it, and the line of the screens is under it
+	const launcher = document.getElementById('launcher');
+	const masthead = document.querySelector('#launcher .masthead');
+	const measurable = !!masthead && typeof masthead.getBoundingClientRect === 'function';
+	const measure = () => {
+		if (!measurable) return LINE;
+		const box = masthead.getBoundingClientRect();
+		launcher?.style?.setProperty('--masthead-h', `${Math.ceil(box.height)}px`);
+		return box.bottom + BELOW_MASTHEAD;
+	};
 	const show = (id) => {
 		for (const { link, section } of items) link.classList.toggle('menu-current', section.id === id);
 	};
 	const update = () => {
 		// (the launcher is hidden while the game is on, and every screen has no place then)
-		if (document.getElementById('launcher')?.hidden) return;
+		if (launcher?.hidden) return;
+		const line = measure();
 		if (pinned) {
 			show(pinned);
 			return;
 		}
 		const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-		show(currentScreen(items.map(({ section }) => ({ id: section.id, top: section.getBoundingClientRect().top })), { atBottom }));
+		show(currentScreen(items.map(({ section }) => ({ id: section.id, top: section.getBoundingClientRect().top })), { line, atBottom }));
 	};
 	const request = () => {
 		if (queued) return;
@@ -60,6 +73,8 @@ export function menuSpy(document, window = document.defaultView) {
 	}
 	window.addEventListener('scroll', request, { passive: true });
 	window.addEventListener('resize', request);
+	// (the masthead is taller or shorter when its font has loaded, or its words wrap: nothing else says so)
+	if (measurable && typeof window.ResizeObserver === 'function') new window.ResizeObserver(() => { measure(); request(); }).observe(masthead);
 	update();
 	return { update };
 }

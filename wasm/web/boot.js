@@ -25,6 +25,7 @@ import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
 import { domPanel, gameMapDownload } from './map-download-game.js';
 import { menuSpy } from './menu-spy.js';
+import { browserFold } from './browser-fold.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -83,6 +84,13 @@ try {
 	menuSpy(document);
 } catch (error) {
 	console.error('the menu could not follow the scroll:', error);
+}
+
+// the row "This browser" of Ready to play opens the browser's checks under it, and has them open for a browser that cannot run the game (browser-fold.js); a failure here leaves the checks shut
+try {
+	browserFold(document);
+} catch (error) {
+	console.error('the checks of This browser could not be watched:', error);
 }
 
 // the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no

@@ -29,7 +29,7 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000 }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null }) {
 	const classes = new Map();
 	const links = screenTops.map((top, at) => {
 		const id = `s${at + 1}-panel`;
@@ -44,16 +44,20 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 		scrollY, innerHeight, addEventListener: (type, fn) => { listeners[type] = fn; }, requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
 		setTimeout: (fn) => { timers.push(fn); return timers.length; },
 	};
-	const launcher = { hidden: false };
+	const properties = {};
+	const launcher = { hidden: false, style: { setProperty: (name, value) => { properties[name] = value; } } };
+	// (the masthead, when the page has one: a box of the height it is given, at the top of the window)
+	const header = masthead === null ? null : { getBoundingClientRect: () => ({ top: 0, bottom: masthead.height, height: masthead.height }) };
+	const menu = { querySelectorAll: () => links };
 	const document = {
-		querySelector: () => ({ querySelectorAll: () => links }),
+		querySelector: (selector) => (/masthead/.test(selector) ? header : menu),
 		getElementById: (id) => (id === 'launcher' ? launcher : sections[id] ?? null),
 		documentElement: { scrollHeight },
 	};
 	const current = () => [...classes].filter(([, set]) => set.has('menu-current')).map(([id]) => id);
 	const frame = () => { while (frames.length) frames.shift()(); };
 	const runTimers = () => { while (timers.length) timers.shift()(); frame(); };
-	return { document, window, links, listeners, launcher, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
+	return { document, window, links, listeners, launcher, properties, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
 }
 
 test('the menu is set once the page is up, and follows the scroll, a frame after each scroll event', () => {
@@ -91,6 +95,35 @@ test('with the launcher hidden (the game is on) nothing is changed', () => {
 	page.listeners.scroll();
 	page.frame();
 	assert.deepEqual(page.current(), ['s2-panel']);
+});
+
+test('the line is under the masthead, which stays at the top: a screen counts as reached once its title is just below it, and the page says how tall the masthead is', () => {
+	// (the line is 24 px below the masthead's bottom: the same screen, at 240, is reached under a masthead of 250 and not yet under one of 142)
+	const tall = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 250 } });
+	menuSpy(tall.document, tall.window);
+	assert.deepEqual(tall.current(), ['s2-panel'], 'a screen at 240 is just under a masthead of 250 and 24 below its line');
+	assert.equal(tall.properties['--masthead-h'], '250px');
+	const short = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 142 } });
+	menuSpy(short.document, short.window);
+	assert.deepEqual(short.current(), ['s1-panel'], 'the same screen is not yet reached with a masthead of 142: its line is at 166');
+	assert.equal(short.properties['--masthead-h'], '142px');
+});
+
+test('the height of the masthead is measured again when the window changes size, and when the masthead itself does', () => {
+	const page = fakePage({ screenTops: [0, 700], masthead: { height: 140 } });
+	let observed = null;
+	page.window.ResizeObserver = class { constructor(fn) { this.fn = fn; observed = this; } observe(element) { this.element = element; } };
+	menuSpy(page.document, page.window);
+	assert.equal(page.properties['--masthead-h'], '140px');
+	assert.ok(observed && observed.element, 'the masthead is watched');
+	const header = page.document.querySelector('#launcher .masthead');
+	header.getBoundingClientRect = () => ({ top: 0, bottom: 96, height: 96 });
+	observed.fn();
+	assert.equal(page.properties['--masthead-h'], '96px');
+	header.getBoundingClientRect = () => ({ top: 0, bottom: 120.2, height: 120.2 });
+	page.listeners.resize();
+	page.frame();
+	assert.equal(page.properties['--masthead-h'], '121px', 'rounded up');
 });
 
 test('a page with no menu is left as it is', () => {
