@@ -887,6 +887,22 @@ async function main() {
 					await chrome.evaluate(`window.scrollTo(0, 0)`);
 				}
 			}],
+			['masthead-one-line: the icon and the title are on one line at every width of the window: the masthead is 144 px tall from 939 px, 60 px under it, and the title is beside the icon and inside the window', async () => {
+				const wrong = [];
+				try {
+					for (const width of [320, 390, 640, 768, 938, 939, 946, 975, 1000, 1001, 1280]) {
+						await chrome.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+						await sleep(500);
+						const got = await chrome.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), img = r('#launcher .masthead img'), block = r('#launcher .masthead-inner > div'), title = r('#launcher .masthead h1'), masthead = r('#launcher .masthead');
+							return { height: Math.round(masthead.height), beside: block.left >= img.right - 1, level: Math.abs((img.top + img.bottom) / 2 - (block.top + block.bottom) / 2) <= 1, titleRight: Math.round(title.right), room: document.documentElement.clientWidth }; })()`);
+						if (got.height !== (width >= 939 ? 144 : 60) || !got.beside || !got.level || got.titleRight > got.room) wrong.push(`${width}: ${JSON.stringify(got)}`);
+					}
+				} finally {
+					await chrome.send('Emulation.clearDeviceMetricsOverride', {});
+					await sleep(400);
+				}
+				same(wrong, [], 'the widths at which the masthead is not one line of the height that it has [width: height, beside the icon, level with it, the right end of the title, the room of the window]');
+			}],
 			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
 				const got = await chrome.evaluate(`(async () => {
 					const stamp = await (await fetch('version.json', { cache: 'no-cache' })).json();
