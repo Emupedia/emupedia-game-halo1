@@ -188,6 +188,39 @@ For testing, the page's address takes:
 | `?menu=<screen>` | Opens a menu screen (`debug.menu_open`). |
 | `?map=<level>` | Starts a level: `a10`, or `levels\test\bloodgulch\bloodgulch`. The page writes `init.txt` for it, and removes it at the next visit without `?map=`. |
 | `?play` | Starts the game at once (when the game data is there). |
+| `?coi=0` | Runs the build that has no threads (`halo-st.js`), for a page that cannot be cross-origin isolated: one inside another page, as a game window in a desktop that is a page of its own is. See "No threads". |
+
+## No threads (`?coi=0`)
+
+A page is cross-origin isolated, and so has `SharedArrayBuffer` and threads, only when every page above it
+is. A game window inside another page is not, and a site on GitHub Pages cannot send the headers that
+would make the page around it so; the game cannot start there (the launcher says that it needs a tab of
+its own). `?coi=0` is the other way: the launcher runs `halo-st.js`, a second build of the game that needs
+no threads, in the page's own thread. It is the same game and the same sources
+(`ninja web_st` compiles them again without `-pthread`, with `HALO_WEB_NOTHREADS`), and it plays the same
+maps from the same storage.
+
+- **The game's threads are fibers.** Emscripten's Asyncify suspends a stack and runs another; the cache
+  file thread, the decompression thread, the input thread, the renderer's vertical blank clock and the
+  others are such stacks (`web_fibers.c`), one running at a time, each when the one before it waits
+  (an event, a lock, a sleep, the page). The C library's `pthread_*`, `nanosleep` and `sched_yield` are
+  replaced at the link (`-Wl,--wrap`), so that the platform layer and the game's sources are as they are.
+  The main loop is the root fiber's own (the browser's timers would start an iteration while another fiber
+  waits for the page): it runs one iteration for each of the page's frames.
+- **The files are read and written as before, by another route.** WasmFS's OPFS backend works without
+  threads when its calls are awaited (Asyncify), but the page's thread cannot open a sync access handle,
+  and Emscripten's stand-in rewrites a whole file for each write (a 4 MB piece of a 300 MB cache file took
+  a quarter of a second). `opfs-worker.js` holds the handles instead, and each read, write and size is a
+  message to it (`web_st_library.js`).
+- **The page.** `wasm/web/coi-zero.js` runs before OpenCE's scripts: with `?coi=0` it makes the
+  launcher's checks pass (isolation, a memory that need not be shared), loads `halo-st.js` where
+  `halo.js` was asked for, and does what `?play` asks after the game bar is in.
+- **What it costs.** The wasm is about 27 MB (Asyncify), a second download for a visitor who uses it; the
+  two builds cannot share objects. `version.json` does not name `halo-st.*`, so that the service worker
+  keeps them for no one who has not asked.
+- **Limits.** Only one thing waits at a time: a call from the page into the game (a socket's frame, an
+  audio callback) must not wait, and a lock that a suspended fiber holds is not waited for there. Rooms
+  and internet play are untested on this build.
 
 ## Updates
 
@@ -231,6 +264,7 @@ Then, in the repository:
 ```sh
 python configure.py            # finds emcc on the PATH, else ~/emsdk's (--web-emcc PATH)
 ninja web                      # build/web/site/
+ninja web_st                   # build/web_st/site/: halo-st.js, the build for ?coi=0 ("No threads"), with its own objects
 python tools/web_serve.py      # http://localhost:8000/
 ```
 
@@ -602,6 +636,7 @@ jsDelivr).
 | `port/web/src/web_settings.h`, `web_settings.c` | The setting mailbox: the page's `set` and `get` of a setting, and its pause of a game played alone |
 | `port/web/src/web_map_download.h`, `web_map_download.c`, `web_map_download_library.js` | The request for a map that the game lacks: asked of the page, answered in words of memory |
 | `port/web/src/web_library.js`, `web_pre.js` | The JavaScript halves: messages to the page, the brokers' WebSockets, the workers' errors |
+| `port/web/src/web_fibers.c`, `web_fibers.h`, `web_st_library.js`, `port/web/site/opfs-worker.js` | The build with no threads (`ninja web_st`): the game's threads as fibers, its main loop, its files through a worker |
 | `port/web/site/` | The page (`index.html`, `app.js`, `style.css`), touch controls, rooms and WebRTC; separate Xbox, CE, MCC and mod importers; `map-import-storage.js` and `map-storage-worker.js` own browser transactions; service worker, manifest and icons |
 | `port/web/stamp_version.py`, `licenses.py` | `version.json` and `licenses.txt` |
 | `port/web/tests/` | The tests above |

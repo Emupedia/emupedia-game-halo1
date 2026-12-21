@@ -119,7 +119,27 @@ WEB_EXCLUDE = {
 
 # the web runtime's units that, like posix_*.c, are the C library's side of
 # the platform layer, with its own ABI
-WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c", "web_map_download.c"}
+WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c", "web_map_download.c", "web_fibers.c"}
+
+# The second build (ninja web_st, halo-st.js): the game for a page that has no
+# threads, which a page inside another page that is not cross-origin isolated
+# is (SharedArrayBuffer, and so threads, need every page above to be). Its
+# threads are fibers that Asyncify suspends (port/web/src/web_fibers.c), and
+# nothing else of the game differs: the sources are the same, compiled again
+# without -pthread and with HALO_WEB_NOTHREADS.
+SINGLE_SUFFIX = "-st"
+# units only the build with threads has no use for, and the other way about
+WEB_SINGLE_ONLY = {"web_fibers.c"}
+# the C library's threads and waits that web_fibers.c replaces, and the main
+# loop that it runs as the root fiber's own loop (the browser's timers would
+# start an iteration while another fiber waits for the page)
+WEB_FIBER_WRAPS = [
+    "pthread_create", "pthread_join", "pthread_detach", "pthread_exit",
+    "pthread_mutex_init", "pthread_mutex_lock", "pthread_mutex_trylock", "pthread_mutex_unlock", "pthread_mutex_destroy",
+    "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_signal", "pthread_cond_broadcast",
+    "sched_yield", "nanosleep", "clock_nanosleep", "usleep", "sleep",
+    "emscripten_set_main_loop", "emscripten_cancel_main_loop",
+]
 
 
 def find_emcc(sln: Any) -> Optional[str]:
@@ -150,17 +170,21 @@ def web_configure_inputs() -> List[Path]:
             *hud_configure_inputs()]
 
 
-def generate_web_build(n: Writer, sln: Any) -> None:
+def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
+    """The graph of the build with threads (ninja web), or, with single, of the build for a page
+    that has none (ninja web_st): its own objects and link, the rules and SDL's port are the first's"""
     if not PORT_CONFIG.is_file() or not (PORT_DIR / "src").is_dir():
         return
     emcc = find_emcc(sln)
     if not emcc:
-        n.comment("Web build: no Emscripten found (put emcc on the PATH, or pass --web-emcc)")
+        if not single:
+            n.comment("Web build: no Emscripten found (put emcc on the PATH, or pass --web-emcc)")
         return
     config: Dict[str, Any] = json.loads(PORT_CONFIG.read_text(encoding="utf-8"))
     release = getattr(sln, "port_release", False)
 
-    build_dir: Path = sln.build_dir / "web"
+    label = "web_st" if single else "web"
+    build_dir: Path = sln.build_dir / label
     obj_dir = build_dir / "obj"
     site_dir = build_dir / "site"
     semantics_header = sln.build_dir / "linux" / "halo_msvc_semantics.h"
@@ -168,31 +192,35 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     prefix_header = LINUX_DIR / "include" / "halo_linux_prefix.h"
     sdl_flag = f"--use-port={SDL_PORT}"
 
-    n.comment("Web build (ninja web); see port/web/README.md")
-    n.variable("web_emcc", quote_path(emcc))
-    n.rule(
-        name="web_cc",
-        command=f"{compile_launcher(sln)}$web_emcc -MMD -MF $out.d $cflags -c $in -o $out",
-        description="WEB CC $out",
-        depfile="$out.d",
-        deps="gcc",
-    )
     # SDL's headers come with its port, which emcc fetches and builds the
     # first time a unit asks for it: one unit does that first (pool console:
     # its download shows), so that the others do not race for it
     # (and its license, from its source, for licenses.txt)
-    sdl_stamp = build_dir / "sdl3.stamp"
-    sdl_license = build_dir / "SDL3-LICENSE.txt"
-    n.rule(
-        name="web_sdl3",
-        command=f'$python {BUILD_SUPPORT} sdl --emcc $web_emcc --port {SDL_PORT} '
-                f'--stamp $out --license {quote_path(sdl_license)} --tag {SDL_TAG}',
-        description="WEB SDL3 (Emscripten port, fetched and built once)",
-        pool="console",
-    )
-    n.build(outputs=sdl_stamp, implicit_outputs=[sdl_license], rule="web_sdl3", implicit=[SDL_PORT, BUILD_SUPPORT])
+    sdl_stamp = sln.build_dir / "web" / "sdl3.stamp"
+    sdl_license = sln.build_dir / "web" / "SDL3-LICENSE.txt"
+    if not single:
+        n.comment("Web build (ninja web); see port/web/README.md")
+        n.variable("web_emcc", quote_path(emcc))
+        n.rule(
+            name="web_cc",
+            command=f"{compile_launcher(sln)}$web_emcc -MMD -MF $out.d $cflags -c $in -o $out",
+            description="WEB CC $out",
+            depfile="$out.d",
+            deps="gcc",
+        )
+        n.rule(
+            name="web_sdl3",
+            command=f'$python {BUILD_SUPPORT} sdl --emcc $web_emcc --port {SDL_PORT} '
+                    f'--stamp $out --license {quote_path(sdl_license)} --tag {SDL_TAG}',
+            description="WEB SDL3 (Emscripten port, fetched and built once)",
+            pool="console",
+        )
+        n.build(outputs=sdl_stamp, implicit_outputs=[sdl_license], rule="web_sdl3", implicit=[SDL_PORT, BUILD_SUPPORT])
+    else:
+        n.comment("Web build for a page with no threads (ninja web_st); see port/web/README.md")
 
-    abi = " ".join(WEB_ABI_FLAGS + configuration_defines(sln))
+    abi_flags = [flag for flag in WEB_ABI_FLAGS if flag != "-pthread"] + ["-DHALO_WEB_NOTHREADS=1"] if single else WEB_ABI_FLAGS
+    abi = " ".join(abi_flags + configuration_defines(sln))
     code = " ".join(WEB_CODE_FLAGS)
     implicit_headers = [*xdk_headers(), prefix_header, semantics_header, platform_semantics_header, sdl_stamp]
     objects: List[Path] = []
@@ -248,9 +276,11 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         if source.name in WEB_EXCLUDE:
             continue
         add_object(source, posix_cflags if source.name.startswith("posix_") else platform_cflags)
-    for source in hud_assets_build(n, "web", build_dir / "generated" / "hud_hires_assets.c"):
+    for source in hud_assets_build(n, label, build_dir / "generated" / "hud_hires_assets.c"):
         add_object(source, platform_cflags)
     for source in sorted((PORT_DIR / "src").glob("*.c")):
+        if source.name in WEB_SINGLE_ONLY and not single:
+            continue
         add_object(source, posix_cflags if source.name in WEB_POSIX_SOURCES else platform_cflags)
     add_object(WATCH_HASH, " ".join([abi, "-std=gnu11", "-w"]))
 
@@ -264,23 +294,40 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     library_js = PORT_DIR / "src" / "web_library.js"
     mcc_library_js = PORT_DIR / "src" / "web_mcc_library.js"
     map_download_library_js = PORT_DIR / "src" / "web_map_download_library.js"
+    single_library_js = PORT_DIR / "src" / "web_st_library.js"
     pre_js = PORT_DIR / "src" / "web_pre.js"
-    halo_js = site_dir / "halo.js"
-    halo_wasm = site_dir / "halo.wasm"
-    halo_data = site_dir / "halo.data"
-    timer = talking_timer_pack.build(n, "web", build_dir)
+    suffix = SINGLE_SUFFIX if single else ""
+    halo_js = site_dir / f"halo{suffix}.js"
+    halo_wasm = site_dir / f"halo{suffix}.wasm"
+    halo_data = site_dir / f"halo{suffix}.data"
+    timer = talking_timer_pack.build(n, label, build_dir)
+    if single:
+        thread_flags = [
+            # no threads: the game's own, the file system's waits and the page's
+            # frames are stacks that Asyncify suspends, one running at a time
+            "-sASYNCIFY=1",
+            "-sASYNCIFY_STACK_SIZE=262144",
+            *[f"-Wl,--wrap={name}" for name in WEB_FIBER_WRAPS],
+        ]
+        # (the game's main loop and files wait for the page: the page's thread, not a worker's)
+        libraries = [library_js, mcc_library_js, map_download_library_js, single_library_js]
+    else:
+        thread_flags = [
+            # the game's main on a thread of its own, where it may block; the
+            # page's thread only passes events
+            "-sPROXY_TO_PTHREAD=1",
+            # (the game's threads, SDL's, the file system's: about ten at once)
+            "-sPTHREAD_POOL_SIZE=16",
+            "-sOFFSCREENCANVAS_SUPPORT=1",
+            "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas",
+        ]
+        libraries = [library_js, mcc_library_js, map_download_library_js]
     link_flags = [
-        "-O2", "-g2", "-pthread", sdl_flag,
+        "-O2", "-g2", *([] if single else ["-pthread"]), sdl_flag,
         # a call that does not match its callee's type is an error, not a
         # trap when it runs
         "-Wl,--fatal-warnings",
-        # the game's main on a thread of its own, where it may block; the
-        # page's thread only passes events
-        "-sPROXY_TO_PTHREAD=1",
-        # (the game's threads, SDL's, the file system's: about ten at once)
-        "-sPTHREAD_POOL_SIZE=16",
-        "-sOFFSCREENCANVAS_SUPPORT=1",
-        "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas",
+        *thread_flags,
         "-sMIN_WEBGL_VERSION=2",
         "-sMAX_WEBGL_VERSION=2",
         "-sGL_ENABLE_GET_PROC_ADDRESS=1",
@@ -294,7 +341,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         "-sABORTING_MALLOC=0",
         # (the game recurses deeply in places: scripts, the BSP's walks)
         "-sSTACK_SIZE=8MB",
-        "-sDEFAULT_PTHREAD_STACK_SIZE=2MB",
+        *([] if single else ["-sDEFAULT_PTHREAD_STACK_SIZE=2MB"]),
         "-sEXIT_RUNTIME=0",
         "-sENVIRONMENT=web,worker",
         "-sERROR_ON_UNDEFINED_SYMBOLS=1",
@@ -312,13 +359,12 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         f"-sASSERTIONS={0 if release else 1}",
         # function names in stack traces (the name section only)
         "--profiling-funcs",
-        f"--js-library {library_js}",
-        f"--js-library {mcc_library_js}",
-        f"--js-library {map_download_library_js}",
+        *[f"--js-library {library}" for library in libraries],
         f"--pre-js {pre_js}",
     ]
+    link_rule = "web_st_link" if single else "web_link"
     n.rule(
-        name="web_link",
+        name=link_rule,
         command="$web_emcc $ldflags -o $out @$out.rsp",
         description="WEB LINK $out",
         rspfile="$out.rsp",
@@ -327,11 +373,20 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         # separators and source directories containing spaces survive.
         rspfile_content=" ".join(f'"{obj.as_posix()}"' for obj in objects),
     )
-    n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule="web_link", inputs=objects,
-            implicit=[timer, library_js, mcc_library_js, map_download_library_js, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
+    n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule=link_rule, inputs=objects,
+            implicit=[timer, *libraries, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
 
     # ---------- the site: the page, its service worker and the importer
 
+    if single:
+        # the page is the build with threads' (the same page runs either); what this build
+        # adds is the worker that holds the game's files
+        n.rule(name="web_st_copy", command=f'$python {BUILD_SUPPORT} copy $in $out', description="WEB STAGE $out")
+        worker = site_dir / "opfs-worker.js"
+        n.build(outputs=worker, rule="web_st_copy", inputs=PORT_DIR / "site" / "opfs-worker.js", implicit=[BUILD_SUPPORT])
+        n.build(outputs="web_st", rule="phony", inputs=[halo_js, halo_wasm, halo_data, worker])
+        n.newline()
+        return
     n.rule(name="web_copy", command=f'$python {BUILD_SUPPORT} copy $in $out', description="WEB STAGE $out")
     site_files: List[Path] = [halo_data]
     for source in site_sources():

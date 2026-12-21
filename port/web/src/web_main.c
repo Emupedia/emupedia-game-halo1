@@ -17,6 +17,9 @@ game (shell_xbox.c's main, renamed halo_game_main by tools/web_build.py).
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef HALO_WEB_NOTHREADS
+#include "web_fibers.h"
+#endif
 #include "web_shared.h"
 #include "web_memory.h"
 #include "web_settings.h"
@@ -40,6 +43,11 @@ EMSCRIPTEN_KEEPALIVE volatile int32_t *web_state(void)
 void web_frame_shown(void)
 {
 	__atomic_add_fetch(&web_shared[_web_frames_shown], 1, __ATOMIC_RELAXED);
+#ifdef HALO_WEB_NOTHREADS
+	/* the game's other threads, which have no threads of their own here
+	(web_fibers.c) */
+	web_fibers_pump();
+#endif
 	/* the page's requests for a setting or a pause (web_settings.h) */
 	web_settings_poll();
 }

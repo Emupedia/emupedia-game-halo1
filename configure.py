@@ -180,6 +180,7 @@ if args.android != "off":
     generate_android_build(n, sln, required=args.android == "on")
 generate_windows_build(n, sln)
 generate_web_build(n, sln)
+generate_web_build(n, sln, single=True)
 
 n.comment("Reconfigure on change")
 n.rule(
