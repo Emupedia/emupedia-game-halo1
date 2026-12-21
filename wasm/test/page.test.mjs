@@ -81,6 +81,58 @@ test('boot.js starts the menu that follows the scroll, which has a screen for ea
 	assert.match(menu, /class="menu-current"/);
 });
 
+test('the title of the page is the game\'s name, with nothing after it', () => {
+	assert.match(page, /<title>Halo: Combat Evolved<\/title>/);
+});
+
+test('the menu has one Multiplayer item right after Play, for Play together and Servers, which are in one screen with their own ids and buttons', () => {
+	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
+	const items = [...menu.matchAll(/<a href="#([\w-]+)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]);
+	assert.deepEqual(items.map(([, label]) => label), ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'Settings and data', 'About']);
+	assert.equal(items[1][0], 'multiplayer-panel');
+	assert.doesNotMatch(menu, /Play together|Servers|room-panel|servers-panel/);
+	// (OpenCE's ids stay: its scripts and the pack look for them, in one screen now)
+	const inside = idsInside(page, 'multiplayer-panel');
+	for (const id of ['room-panel', 'room-title', 'room-status', 'room-create', 'room-copy', 'room-leave', 'servers-panel', 'servers-title', 'servers-status', 'servers-list', 'servers-refresh']) assert.ok(inside.includes(id), `#${id} is in the Multiplayer screen`);
+	assert.ok(page.indexOf('id="play-panel"') < page.indexOf('id="multiplayer-panel"') && page.indexOf('id="multiplayer-panel"') < page.indexOf('id="data-panel"'), 'the screen is after Play and before Game data');
+	assert.match(page, /<h2 id="multiplayer-title">Multiplayer<\/h2>/);
+	assert.match(page, /<h3 id="room-title">Play together<\/h3>/);
+	assert.match(page, /<h3 id="servers-title">Servers<\/h3>/);
+});
+
+test('This browser is a row of Ready to play with an arrow, which opens the browser\'s checks under it; it has no item in the menu, and the checks keep OpenCE\'s ids', () => {
+	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
+	assert.doesNotMatch(menu, /This browser|checks-panel/);
+	assert.match(page, /<details class="fold" id="browser-fold">\s*<summary class="row" id="summary-browser">\s*<span class="row-label">This browser<\/span>\s*<span class="row-value" id="summary-browser-value">/);
+	const inside = idsInside(page, 'browser-fold');
+	for (const id of ['summary-browser', 'summary-browser-value', 'checks-panel', 'checks-title', 'checks', 'checks-note']) assert.ok(inside.includes(id), `#${id} is in the fold`);
+	assert.ok(idsInside(page, 'play-panel').includes('browser-fold'), 'the fold is in Ready to play, with the other summary rows');
+	assert.ok(page.indexOf('id="summary-browser"') < page.indexOf('id="summary-data"'), 'above Game data');
+	assert.match(page, /<ul id="checks" class="checks"><\/ul>/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /#launcher \.fold > summary::after\s*\{[^}]*rotate\(45deg\)/, 'a right arrow at the end of the row');
+	assert.match(css, /#launcher \.fold\[open\] > summary::after\s*\{[^}]*rotate\(135deg\)/, 'and a down arrow while it is open');
+	// (the row's padding is uneven, to put its words in the middle, so the arrow is raised by the same 0.11em; and a chevron that points down has its two strokes below the middle of its square, so it is raised
+	// by their distance from it, 2.83px for a square of 8: the arrow is in the middle of the row in both places)
+	assert.match(css, /#launcher \.fold > summary::after\s*\{[^}]*position:\s*relative;[^}]*top:\s*-0\.11em/);
+	assert.match(css, /#launcher \.fold\[open\] > summary::after\s*\{[^}]*transform:\s*translateY\(-2\.83px\) rotate\(135deg\)/);
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ browserFold \} from '\.\/browser-fold\.js';/);
+	assert.match(boot, /try \{\s*browserFold\(document\);\s*\} catch/);
+});
+
+test('the masthead stays at the top of the window and the background stays where it is as the launcher scrolls, and the screens and the menu keep clear of the masthead', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.match(rule('#launcher .masthead'), /position:\s*sticky[^;]*;[^}]*top:\s*0\b/);
+	assert.match(rule('#launcher::before'), /position:\s*fixed/);
+	assert.match(rule('#launcher::before'), /linear-gradient/);
+	assert.doesNotMatch(rule('#launcher .stage'), /gradient/, 'a gradient on the stage would scroll with the page');
+	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\)/);
+	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
+	assert.match(rule('#launcher'), /--masthead-h:\s*\d+px/, 'a height for it until the page has measured the masthead');
+});
+
 test('the notice that the project is unofficial is kept: in the launcher\'s About, and in full in the game bar\'s About block (the launcher has no footer of its own)', () => {
 	assert.match(page.replace(/\s+/g, ' '), /not affiliated with Microsoft or Bungie/);
 	assert.doesNotMatch(page, /<footer\b/);

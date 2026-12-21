@@ -422,6 +422,22 @@ async function main() {
 				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
 				say(await chrome.evaluate(`document.getElementById('data-status').textContent`));
 			}],
+			['this-browser-row: This browser is a row of Ready to play whose arrow opens its checks, and has no item in the menu', async () => {
+				const state = () => chrome.evaluate(`(() => { const fold = document.getElementById('browser-fold'), first = document.querySelector('#checks li');
+					return { menu: [...document.querySelectorAll('#launcher .menu > a')].map((a) => a.textContent), open: fold.open, value: document.getElementById('summary-browser-value').textContent,
+						shown: !!first.checkVisibility?.({ contentVisibilityAuto: true, visibilityProperty: true }) && first.getBoundingClientRect().height > 0, count: document.querySelectorAll('#checks li').length }; })()`);
+				const before = await state();
+				assert(!before.menu.includes('This browser'), `the menu has This browser: ${before.menu}`);
+				assert(before.menu.includes('Multiplayer'), `the menu has no Multiplayer: ${before.menu}`);
+				same([before.open, before.shown, /runs the game/i.test(before.value), before.count >= 5], [false, false, true, true], 'the row before a click (open, checks shown, value, checks)');
+				await click('#summary-browser');
+				await sleep(300);
+				const after = await state();
+				same([after.open, after.shown], [true, true], 'the row after a click (open, checks shown)');
+				await click('#summary-browser');
+				await sleep(300);
+				same((await state()).open, false, 'the fold after a second click');
+			}],
 			['Play starts the game inside the shell', async () => {
 				await startGame();
 				same(await chrome.evaluate(`!!document.querySelector('#stage #frame #canvas')`), true, 'the canvas is inside the stage\'s frame');
