@@ -755,63 +755,84 @@ async function main() {
 				same([mods.tag, mods.href, mods.hash, mods.current, mods.beside, mods.seen, mods.arrow], ['A', '#mods-panel', '#mods-panel', 'Mods', true, true, '""'], 'the Mods row (the same)');
 				await chrome.evaluate(`window.scrollTo(0, 0)`);
 			}],
-			['phone-layout: on a phone the page does not scroll sideways, the masthead is one line, the six items are chips in one row that stays under it, a chip takes its screen to just under the two and the chosen chip follows the page, what a thumb touches is 44 px, and a phone on its side has no masthead', async () => {
+			['phone-layout: on a phone the page does not scroll sideways, the masthead is one line with a button that opens the menu as a list over the page, an item takes its screen to just under the masthead and shuts the list, the chosen item follows the page, what a thumb touches is 44 px, and a phone on its side and a tablet have the same', async () => {
 				const measure = (script) => chrome.evaluate(`(async () => { const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); ${script} })()`);
 				const phone = async (width, height) => {
 					await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenWidth: width, screenHeight: height });
 					await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 					await sleep(900);
 				};
-				// (a chip is clicked where it is, and the screen that it names is looked for: how far under the strip its top is, and which chip is chosen)
+				// (the menu is opened with its button, an item is clicked, and the screen that it names is looked for: how far under the masthead its top is, which item is chosen, and whether the list is shut)
 				const take = (label) => measure(`
 					window.scrollTo(0, 0); await wait(400);
-					const chip = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)});
-					chip.scrollIntoView({ inline: 'center', block: 'nearest' }); await wait(300);
-					chip.click();
+					document.getElementById('menu-toggle').click(); await wait(300);
+					const link = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)});
+					link.click();
 					await wait(1800);
-					const menu = document.querySelector('#launcher .menu'), now = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(chip.getAttribute('href').slice(1));
-					const at = now.getBoundingClientRect();
-					return { chosen: now.textContent, top: Math.round(screen.getBoundingClientRect().top - menu.getBoundingClientRect().bottom), inWindow: at.left >= 0 && at.right <= innerWidth, hash: location.hash, href: chip.getAttribute('href') };`);
+					const masthead = document.querySelector('#launcher .masthead').getBoundingClientRect(), now = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(link.getAttribute('href').slice(1));
+					return { chosen: now.textContent, top: Math.round(screen.getBoundingClientRect().top - masthead.bottom), shut: !document.getElementById('launcher').classList.contains('menu-open'), hash: location.hash, href: link.getAttribute('href') };`);
+				const centre = (selector) => chrome.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+				const tap = async ({ x, y }) => {
+					await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+					await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+					await sleep(900);
+				};
+				const isOpen = () => chrome.evaluate(`document.getElementById('launcher').classList.contains('menu-open')`);
 				const labels = ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'About'];
 				try {
 					await phone(390, 844);
 					const got = await measure(`
 						window.scrollTo(0, 0); await wait(500);
-						const rect = (e) => e.getBoundingClientRect(), menu = document.querySelector('#launcher .menu'), chips = [...menu.querySelectorAll(':scope > a')];
-						const out = { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), title: Math.round(rect(document.querySelector('#launcher .masthead h1')).height),
-							rows: [...new Set(chips.map((a) => Math.round(rect(a).top)))].length, shortest: Math.round(Math.min(...chips.map((a) => rect(a).height))), strip: [Math.round(rect(menu).top), Math.round(rect(menu).height)], note: getComputedStyle(document.querySelector('#launcher .menu-note')).display };
+						const rect = (e) => e.getBoundingClientRect(), masthead = document.querySelector('#launcher .masthead'), toggle = document.getElementById('menu-toggle'), menu = document.querySelector('#launcher .menu');
+						const out = { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(masthead).height), title: Math.round(rect(document.querySelector('#launcher .masthead h1')).height),
+							burger: [Math.round(rect(toggle).width), Math.round(rect(toggle).height), Math.round(innerWidth - rect(toggle).right)], shut: getComputedStyle(menu).display, label: toggle.getAttribute('aria-label') };
 						window.scrollTo(0, 3000); await wait(500);
-						out.stuck = [Math.round(rect(document.querySelector('#launcher .masthead')).top), Math.round(rect(menu).top)];
+						out.stuck = Math.round(rect(masthead).top);
+						toggle.click(); await wait(400);
+						const items = [...menu.querySelectorAll(':scope > a')], veil = document.getElementById('menu-backdrop');
+						out.open = { display: getComputedStyle(menu).display, top: Math.round(rect(menu).top - rect(masthead).bottom), width: Math.round(rect(menu).width), shortest: Math.round(Math.min(...items.map((a) => rect(a).height))), items: items.map((a) => a.textContent),
+							expanded: toggle.getAttribute('aria-expanded'), label: toggle.getAttribute('aria-label'), veil: [getComputedStyle(veil).display, Math.round(rect(veil).top - rect(masthead).bottom), Math.round(rect(veil).bottom)], fits: rect(menu).bottom <= innerHeight, note: !!menu.querySelector('.menu-note a') && rect(menu.querySelector('.menu-note a')).height > 0 };
+						toggle.click(); await wait(300);
+						out.after = getComputedStyle(menu).display;
 						window.scrollTo(0, 0); await wait(300);
 						return out;`);
 					same(got.sideways, [390, 390], 'the width of the page, and of the window: the page does not scroll sideways');
 					assert(got.masthead >= 56 && got.masthead <= 72, `the masthead is ${got.masthead} px tall`);
 					assert(got.title <= 32, `the name in the masthead is ${got.title} px tall: it is on more than one line`);
-					same([got.rows, got.strip, got.note], [1, [got.masthead, 56], 'none'], 'the rows of chips, the strip (top, height: under the masthead), and the note under the menu');
-					assert(got.shortest >= 44, `the shortest chip is ${got.shortest} px tall`);
-					same(got.stuck, [0, got.masthead], 'where the masthead and the strip are when the page is scrolled down (stuck, the one under the other)');
+					assert(got.burger[0] === 44 && got.burger[1] === 44 && got.burger[2] >= 8 && got.burger[2] <= 16, `the button is ${got.burger[0]} x ${got.burger[1]}, ${got.burger[2]} px from the right edge`);
+					same([got.shut, got.label, got.stuck], ['none', 'Open the menu', 0], 'the menu while it is shut (not there), the words of the button, and where the masthead is when the page is scrolled down (stuck at the top)');
+					same([got.open.display, got.open.top, got.open.width, got.open.items, got.open.expanded, got.open.label], ['flex', 0, 390, labels, 'true', 'Close the menu'], 'the open menu (shown, under the masthead, as wide as the window, its items, the button says so)');
+					assert(got.open.shortest >= 44, `the shortest item of the menu is ${got.open.shortest} px tall`);
+					same([got.open.veil, got.open.fits, got.open.note, got.after], [['block', 0, 844], true, true, 'none'], 'the dimmed page under the menu (shown, from the masthead to the bottom of the window), the menu inside the window, the link to Discord in it, and the menu once shut again');
 					for (const label of labels) {
 						const state = await take(label);
-						same([state.chosen, state.hash, state.inWindow], [label, state.href, true], `${label}: the chosen chip, where it went, the chip in view`);
-						assert(state.top >= 11 && (state.top <= 13 || label === 'Play' || label === 'About'), `${label}: the screen is ${state.top} px under the strip, a link takes it to 12`);
+						same([state.chosen, state.shut, state.hash], [label, true, state.href], `${label}: the chosen item, the menu shut, where it went`);
+						assert(state.top >= 11 && (state.top <= 13 || label === 'Play' || label === 'About'), `${label}: the screen is ${state.top} px under the masthead, a link takes it to 12`);
 					}
-					// (a thumb: a real tap on a chip of the strip)
+					// (a thumb: real taps on the button, on an item, on the dimmed page, and the keyboard's Escape)
 					await chrome.evaluate(`window.scrollTo(0, 0)`);
 					await sleep(500);
-					const place = await chrome.evaluate(`(() => { const a = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === 'Game data'); a.scrollIntoView({ inline: 'center', block: 'nearest' }); return new Promise((resolve) => setTimeout(() => { const r = a.getBoundingClientRect(); resolve({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); }, 500)); })()`);
-					await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: place.x, y: place.y }] });
-					await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-					await sleep(1800);
-					same(await chrome.evaluate(`[document.querySelector('#launcher .menu .menu-current').textContent, location.hash]`), ['Game data', '#data-panel'], 'a tap on the chip (the chosen chip, where it went)');
-					// (all the way down the page: the chosen chip is the last screen whose top has passed under the strip, and the last at the end of the page, and every chip is the chosen one somewhere)
+					await tap(await centre('#menu-toggle'));
+					assert(await isOpen(), 'a tap on the button does not open the menu');
+					await tap(await chrome.evaluate(`(() => { const r = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === 'Game data').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+					await sleep(900);
+					same([await isOpen(), await chrome.evaluate(`[document.querySelector('#launcher .menu .menu-current').textContent, location.hash]`)], [false, ['Game data', '#data-panel']], 'a tap on the item Game data (the menu open, the chosen item, where it went)');
+					await tap(await centre('#menu-toggle'));
+					assert(await isOpen(), 'the menu is not open again');
+					await tap({ x: 195, y: 820 });
+					assert(!(await isOpen()), 'a tap on the dimmed page does not shut the menu');
+					await tap(await centre('#menu-toggle'));
+					await chrome.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+					same([await isOpen(), await chrome.evaluate(`document.activeElement.id`)], [false, 'menu-toggle'], 'Escape (the menu open, what has the keyboard)');
+					// (all the way down the page: the chosen item is the last screen whose top has passed under the masthead, and the last at the end of the page, and every item is the chosen one somewhere)
 					const walk = await measure(`
 						const bad = [], chosen = [], screens = [...document.querySelectorAll('#launcher .screens .screen')];
 						window.scrollTo(0, 0); await wait(400);
 						for (let y = 0; ; y += 97) {
 							const max = document.documentElement.scrollHeight - innerHeight;
 							window.scrollTo(0, Math.min(y, max)); await wait(70);
-							const line = document.querySelector('#launcher .menu').getBoundingClientRect().bottom + 24, link = document.querySelector('#launcher .menu .menu-current');
-							const want = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? screens[screens.length - 1] : [...screens].reverse().find((s) => s.getBoundingClientRect().top <= line - 1) || screens[0];
+							const line = document.querySelector('#launcher .masthead').getBoundingClientRect().bottom + 48, link = document.querySelector('#launcher .menu .menu-current');
+							const want = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? screens[screens.length - 1] : [...screens].reverse().find((s) => s.getBoundingClientRect().top <= line) || screens[0];
 							const edge = screens.some((s) => Math.abs(s.getBoundingClientRect().top - line) <= 3);
 							if (chosen[chosen.length - 1] !== link.textContent) chosen.push(link.textContent);
 							if (!edge && link.getAttribute('href').slice(1) !== want.id) bad.push([Math.round(scrollY), link.textContent, want.id]);
@@ -819,8 +840,8 @@ async function main() {
 						}
 						window.scrollTo(0, 0);
 						return { bad, chosen };`);
-					same(walk.bad, [], 'the places where the chosen chip is not the screen that has passed under the strip: [scroll, chip, screen]');
-					same(walk.chosen, labels, 'the chips that are chosen as the page is scrolled to its end');
+					same(walk.bad, [], 'the places where the chosen item is not the screen that has passed under the masthead: [scroll, item, screen]');
+					same(walk.chosen, labels, 'the items that are chosen as the page is scrolled to its end');
 					// (what a thumb touches: every button, link and row that is on the screen is 44 px tall at least, a server's button is as wide as its row and under its words, a row that opens another place is two lines)
 					const taps = await measure(`
 						const list = document.getElementById('servers-list'), kept = [...list.childNodes];
@@ -829,7 +850,7 @@ async function main() {
 						label.append(name, detail); join.textContent = 'Play here'; item.append(label, join); list.replaceChildren(item);
 						await wait(300);
 						const small = [], seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-						for (const e of document.querySelectorAll('#launcher button, #launcher .button, #launcher a.row, #launcher summary.row, #launcher .menu > a, #launcher .button-bar.links a')) {
+						for (const e of document.querySelectorAll('#launcher button, #launcher .button, #launcher a.row, #launcher summary.row, #launcher .button-bar.links a')) {
 							if (!seen(e)) continue;
 							const r = e.getBoundingClientRect();
 							if (r.height < 44) small.push((e.id || e.textContent.trim().slice(0, 24)) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
@@ -841,15 +862,24 @@ async function main() {
 						return { small, join: [joinBox.width >= rowBox.width - 44, under], row: [look.display, Math.round(words.left) === Math.round(value.left), value.top >= words.bottom - 2], maps: [maps.maxHeight, maps.overflowY] };`);
 					same(taps.small, [], 'what is on the screen and is shorter than 44 px');
 					same([taps.join, taps.row, taps.maps], [[true, true], ['grid', true, true], ['none', 'visible']], 'a server\'s button (as wide as its row, under its words), a row that opens another place (a grid, the name and the value one under the other), the list of maps (no height of its own, no scroll of its own)');
-					// (a phone on its side: no masthead, the strip at the top of the window, a chip takes its screen to just under it)
+					// (a phone on its side, where the list is as tall as the window lets it be, and a tablet: the same masthead and the same button)
 					await phone(844, 390);
 					const side = await measure(`
 						window.scrollTo(0, 0); await wait(500);
 						const rect = (e) => e.getBoundingClientRect(), menu = document.querySelector('#launcher .menu');
-						return { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), strip: [Math.round(rect(menu).top), Math.round(rect(menu).height)] };`);
-					same(side, { sideways: [844, 844], masthead: 0, strip: [0, 56] }, 'a phone on its side (the width of the page and of the window, the masthead, the strip: top and height)');
+						document.getElementById('menu-toggle').click(); await wait(400);
+						const out = { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), fits: rect(menu).bottom <= innerHeight, scrolls: getComputedStyle(menu).overflowY };
+						document.getElementById('menu-toggle').click(); await wait(300);
+						return out;`);
+					same(side, { sideways: [844, 844], masthead: 60, fits: true, scrolls: 'auto' }, 'a phone on its side (the width of the page and of the window, the masthead, the open menu inside the window, how it scrolls)');
 					const landscape = await take('Mods');
-					same([landscape.chosen, landscape.top], ['Mods', 12], 'on its side: a click on Mods (the chosen chip, how far under the strip its screen is)');
+					same([landscape.chosen, landscape.shut, landscape.top], ['Mods', true, 12], 'on its side: an item (the chosen item, the menu shut, how far under the masthead its screen is)');
+					await phone(768, 1024);
+					const tablet = await measure(`
+						window.scrollTo(0, 0); await wait(500);
+						const rect = (e) => e.getBoundingClientRect();
+						return { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), burger: Math.round(rect(document.getElementById('menu-toggle')).width), menu: getComputedStyle(document.querySelector('#launcher .menu')).display };`);
+					same(tablet, { sideways: [768, 768], masthead: 60, burger: 44, menu: 'none' }, 'a tablet (the width of the page and of the window, the masthead, the button, the menu while it is shut)');
 				} finally {
 					await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 					await chrome.send('Emulation.clearDeviceMetricsOverride', {});
