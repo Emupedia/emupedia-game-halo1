@@ -34,7 +34,7 @@ html, body { background: var(--ground); }
 /* what OpenCE's style gives to *, html and body, and its variables that the shell has no use for, are the launcher's */
 #launcher, #launcher * { box-sizing: border-box; }
 /* (--masthead-h is the height of the masthead, which stays at the top of the window: menu-spy.js sets it to the height that the masthead has, 142px is about what it has until then; the menu and the screens keep clear of it) */
-#launcher { display: block; width: auto; margin: 0; min-height: 100vh; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground); color: var(--text); font: 750 16px/1.5 var(--label-font); color-scheme: dark; --text: #ffffff; --glow: rgba(54, 175, 255, 0.45); --masthead-h: 142px; --layout-top: 40px; --layout-bottom: 64px; --menu-gap: 6px; isolation: isolate; }
+#launcher { display: block; width: auto; margin: 0; min-height: 100vh; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground); color: var(--text); font: 750 16px/1.5 var(--label-font); color-scheme: dark; --text: #ffffff; --glow: rgba(54, 175, 255, 0.45); --masthead-h: 142px; --layout-top: 40px; --layout-bottom: 64px; --menu-gap: 6px; --screen-radius: 18px; isolation: isolate; }
 /* the background of the page, the stage's blue fading to the ground colour: fixed to the window (not to the page), so that scrolling does not take it away and show the ground colour under it.  Its
    colours and lengths are those of the stage in OpenCE's own page (#072852 at the top of the stage, which is under the masthead, to the ground colour 1500px lower), so that the top of the window
    is the blue that OpenCE's page has there; lengths of the window's, not of the page's, would crowd the fade into the height of the window and make it darker. */
@@ -55,9 +55,9 @@ html, body { background: var(--ground); }
 @media (min-width: 939px) {
   /* (it sticks where it already is, under the masthead by the layout's own top padding, so that it does not move at all before it sticks) */
   #launcher .menu { position: sticky; top: calc(var(--masthead-h) + var(--layout-top)); }
-  /* (the last screen reaches down to its own item at the end of the page, as far as the window needs: in a window taller than the page, its top would stop below its item and the item could never be the
-     chosen one; menu-spy.js says how far the last item is below the top of the menu.  A window that needs no more leaves the screen as tall as its words) */
-  #launcher .screen:last-child { min-height: calc(100vh - var(--masthead-h) - var(--layout-top) - var(--menu-last-top, 0px) - var(--layout-bottom)); }
+  /* (the box of the last screen reaches down far enough for the screen to reach its own item at the end of the page, in a window taller than the page needs: otherwise its top would stop below its item
+     and the item could never be the chosen one.  menu-spy.js says how far the last item is below the top of the menu.  The screen is as tall as its words: the room is below it, outside it) */
+  #launcher .screen-end { min-height: calc(100vh - var(--masthead-h) - var(--layout-top) - var(--menu-last-top, 0px) - var(--layout-bottom)); }
 }
 #launcher .menu > a { display: block; padding: calc(12px + 0.11em) 22px calc(12px - 0.11em); border: var(--edge-width) solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
 /* An item that the pointer is on is lit, and one that has the keyboard has an outline: neither looks joined to a screen, which only the chosen item does (it comes last, so that it keeps its look
@@ -70,14 +70,22 @@ html, body { background: var(--ground); }
 #launcher .screens { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--menu-gap); }
 /* a screen: a title, its rows, its help and its button bar, between the
    settings screens' bright rule and the button bar's */
-/* A screen is outlined as the game's panel is: its top and bottom lines, a right edge with rounded corners, and a left edge that the chosen item of the menu opens, where the item is (menu-spy.js
-   puts --gap-top and --gap-bottom, the item's top and bottom in the window, on the current screen: the item's own top and bottom lines run into the edge, and the opening is a gradient fixed to the window, so
-   that it stays where the item is while the screen scrolls under it).  A screen that a link has taken to the top stops level with
-   the top of the menu. */
-#launcher .screen { position: relative; background: var(--panel-fill); border-top: var(--edge-width) solid var(--edge); border-bottom: var(--edge-width) solid var(--edge); border-right: var(--edge-width) solid var(--edge); border-radius: 0 18px 18px 0; scroll-margin-top: calc(var(--masthead-h) + var(--layout-top)); }
-#launcher .screen::before { content: ""; position: absolute; left: 0; top: calc(-1 * var(--edge-width)); bottom: calc(-1 * var(--edge-width)); width: var(--edge-width); pointer-events: none; background: linear-gradient(180deg, var(--edge) var(--gap-top, 100%), transparent var(--gap-top, 100%), transparent var(--gap-bottom, 100%), var(--edge) var(--gap-bottom, 100%)) fixed; }
-/* (a band of buttons at the end of a screen keeps the corner of the screen round) */
-#launcher .screen > .button-bar:last-child, #launcher .screen > .part:last-child > .button-bar:last-child { border-bottom-right-radius: 16px; }
+/* A screen is outlined as the game's panel is: a line all round, rounded at every corner, and a left edge that the chosen item of the menu opens, where the item is.  The line is a ring (the ::before:
+   its box with the middle taken out), so that the corners are the ring's, and the opening is a gradient fixed to the window, so that it stays where the item is while the screen scrolls under it.  menu-spy.js
+   puts --gap-top and --gap-bottom on the current screen (the lines of the item run into the edge: the opening is from the bottom of the item's top line to the top of its bottom line), and --clear-top and
+   --clear-bottom, how far the item is from the ends of the screen: a left corner is no rounder than the edge above (or below) the item is long, so that it ends where the item begins, and a screen
+   that its item is level with the end of has a square corner there, where the item's line goes on into the screen's.  A screen that a link has taken to the top stops level with the top of the menu.
+   The ring has four layers: the top line from the corner on, the bottom line from the corner on, all but the left end (with the right corners), and the left end, which has the opening. */
+#launcher .screen { position: relative; background: var(--panel-fill); border: var(--edge-width) solid transparent; border-left-width: 0; border-radius: var(--round-top) var(--screen-radius) var(--screen-radius) var(--round-bottom);
+  --round-top: min(var(--screen-radius), max(0px, var(--clear-top, var(--screen-radius)))); --round-bottom: min(var(--screen-radius), max(0px, var(--clear-bottom, var(--screen-radius))));
+  scroll-margin-top: calc(var(--masthead-h) + var(--layout-top)); }
+#launcher .screen::before { content: ""; position: absolute; inset: calc(-1 * var(--edge-width)) calc(-1 * var(--edge-width)) calc(-1 * var(--edge-width)) 0; box-sizing: border-box; border: var(--edge-width) solid transparent; border-radius: inherit; pointer-events: none;
+  background-origin: border-box; background-repeat: no-repeat;
+  background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)), linear-gradient(180deg, var(--edge) var(--gap-top, 100%), transparent var(--gap-top, 100%), transparent var(--gap-bottom, 100%), var(--edge) var(--gap-bottom, 100%));
+  background-position: var(--round-top) 0, var(--round-bottom) 100%, 100% 0, 0 0;
+  background-size: calc(100% - var(--round-top)) var(--edge-width), calc(100% - var(--round-bottom)) var(--edge-width), calc(100% - var(--screen-radius) - var(--edge-width)) 100%, auto;
+  background-attachment: scroll, scroll, scroll, fixed;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); mask-composite: exclude; }
 #launcher .screen h2 { margin: 0; padding: 22px 28px 14px; font: 400 36px/1.1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 #launcher .rows { margin: 0; padding: 0 28px; display: flex; flex-direction: column; gap: 8px; }
 #launcher .help { margin: 0; padding: 16px 28px 0; }
@@ -112,7 +120,7 @@ html, body { background: var(--ground); }
 #launcher .help:empty, #launcher .note:empty { display: none; }
 /* (a screen without a button bar ends its rows as the bar would) */
 #launcher .screen.no-bar { padding-bottom: 24px; }
-#launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: var(--edge-width) solid var(--edge); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#launcher .button-bar { margin-top: 20px; border-top: var(--edge-width) solid var(--edge); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .button-bar.links a { position: relative; top: 0.11em; }
 /* the link to Discord under the menu: its icon beside the words, in the middle of them, in the colour of the link */
@@ -233,7 +241,7 @@ html, body { background: var(--ground); }
 .invite button::before,
 .toolbar button::before,
 .toolbar .button::before,
-#map-progress button::before { content: var(--ic); flex: none; position: relative; top: -0.11em; width: var(--icon-w, 1.2em); height: 1.2em; margin-right: 0.6em; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+#map-progress button::before { content: var(--ic); flex: none; position: relative; top: -0.11em; width: var(--icon-w, 1.2em); height: 1.2em; margin: 0 0.4em 0 -0.6em; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 #launcher #play { --ic: ""; --icon: var(--i-play); --icon-w: var(--i-play-w); }
 #launcher #download-play-stop { --ic: ""; --icon: var(--i-stop); --icon-w: var(--i-stop-w); }
 #launcher #download-stop { --ic: ""; --icon: var(--i-stop); --icon-w: var(--i-stop-w); }
@@ -273,6 +281,8 @@ html, body { background: var(--ground); }
 /* the tooltips of the page (tooltips.js): the launcher's panel, with a neutral shadow */
 .page-tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 0.6em 0.9em 0.4em; border: var(--edge-width) solid var(--edge); border-radius: 10px; background: rgba(0, 14, 35, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #ffffff; font: 750 14px/1.45 var(--label-font); letter-spacing: 0.02em; overflow-wrap: anywhere; pointer-events: none; }
 #launcher button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px var(--glow); }
+/* (the plain hover is a glow of 12 px, which the primary button has at rest: its own is a lighter fill, a brighter line and a wider glow) */
+#launcher button.primary:hover:not(:disabled) { background: #00305c; border-color: #7fcbff; box-shadow: 0 0 24px var(--glow); }
 .sheet button.primary, .banner button.primary, .invite button.primary, .toolbar button.primary, #map-progress button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px rgba(54, 175, 255, 0.45); }
 #launcher button.play { min-height: 52px; min-width: 220px; padding: 0 36px; font-size: 22px; letter-spacing: 0.08em; }
 #launcher button.danger { border-color: var(--bad); background: var(--bad-ground); color: var(--bad-text); }
@@ -316,7 +326,14 @@ html, body { background: var(--ground); }
 #launcher .downloads li.ready { border-color: var(--edge-dim); }
 #launcher .downloads label { display: flex; flex: 1; align-items: center; gap: 12px; cursor: pointer; }
 #launcher .downloads li.ready label { cursor: default; }
-#launcher .downloads input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--edge-bright); }
+/* A checkbox is a square in the edge colour, filled when it is ticked (the tick is a drawing, in the colour of the words), lit under the pointer and outlined for the keyboard: not the browser's own. */
+#launcher input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; display: inline-grid; place-content: center; width: 18px; height: 18px; margin: 0; border: var(--edge-width) solid var(--edge); border-radius: 5px; background: var(--navy); color: var(--text); cursor: pointer; }
+#launcher input[type="checkbox"]::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.4l2.8 2.8L10 3' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.4l2.8 2.8L10 3' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; transform: scale(0); transition: transform 90ms ease-out; }
+#launcher input[type="checkbox"]:checked { background: var(--edge); }
+#launcher input[type="checkbox"]:checked::before { transform: scale(1); }
+#launcher input[type="checkbox"]:hover:not(:disabled) { border-color: var(--edge-bright); box-shadow: 0 0 8px var(--glow); }
+#launcher input[type="checkbox"]:focus-visible { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
+#launcher input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 #launcher .map-name { flex: 1; padding-top: 0.22em; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 #launcher .map-size { padding-top: 0.22em; color: var(--soft); font-size: 14px; }
 #launcher .map-state { min-width: 56px; padding-top: 0.22em; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }

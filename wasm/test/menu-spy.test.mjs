@@ -54,8 +54,8 @@ function laid({ gap, heights = HEIGHTS, scroll }) {
 }
 const holds = (screen, slack = 1) => screen.top <= screen.itemTop + slack && screen.bottom >= screen.itemBottom - slack;
 /** Walks the page a pixel at a time: the scroll positions at which the screen that is current does not hold its own item, and the screens that are current at some place of the page. */
-function walk({ gap, heights, window = 851, bottom = 64 }) {
-	const total = MENU_TOP + heights.reduce((sum, height) => sum + height, 0) + gap * (heights.length - 1) + bottom;
+function walk({ gap, heights, window = 851, bottom = 64, after = 0 }) {
+	const total = MENU_TOP + heights.reduce((sum, height) => sum + height, 0) + gap * (heights.length - 1) + after + bottom;
 	const max = total - window, bad = [], reached = new Set();
 	for (let scroll = 0; scroll <= max; scroll += 1) {
 		const screens = laid({ gap, heights, scroll });
@@ -77,12 +77,12 @@ test('with the screens further apart than the items there are places of the page
 	assert.ok(bad.length >= 100, `${bad.length} places`);
 });
 
-test('in a window taller than the page needs, the last screen is never reached unless it is made tall enough to hold its item at the end of the page (style.css: the last screen\'s minimum height)', () => {
+test('in a window taller than the page needs, the last screen is never reached unless there is room below it for it to reach its item at the end of the page (style.css: the box of the last screen)', () => {
 	// (About is 352 tall: with a window of 1100 the end of the page has it beginning at 684, under its item at 495: no place of the page has it beside its item)
 	assert.ok(!walk({ gap: ITEM_GAP, heights: HEIGHTS, window: 1100 }).reached.includes('s6'));
-	// (the window less the masthead, the top of the layout, the distance from the menu's top to its last item and the layout's bottom: its top is then level with its item at the end of the page)
-	const tall = [...HEIGHTS.slice(0, -1), 1100 - 142 - 40 - 313 - 64];
-	const { bad, reached } = walk({ gap: ITEM_GAP, heights: tall, window: 1100 });
+	// (the box is the window less the masthead, the top of the layout, the distance from the menu's top to its last item and the layout's bottom, and the screen is as tall as its words, so the room is
+	// the rest, below it, outside it: the top of the screen is then level with its item at the end of the page)
+	const { bad, reached } = walk({ gap: ITEM_GAP, heights: HEIGHTS, window: 1100, after: 1100 - 142 - 40 - 313 - 64 - 352 });
 	assert.deepEqual(bad, []);
 	assert.ok(reached.includes('s6'));
 });
@@ -108,7 +108,7 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0] }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0], border = null }) {
 	const classes = new Map();
 	const gaps = {};
 	const links = screenTops.map((top, at) => {
@@ -127,6 +127,8 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	const window = {
 		scrollY, innerHeight, addEventListener: (type, fn) => { listeners[type] = fn; }, requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
 		setTimeout: (fn) => { timers.push(fn); return timers.length; },
+		// (the items' own lines: their widths, when the page is given them)
+		getComputedStyle: border === null ? undefined : () => ({ borderTopWidth: `${border}px`, borderBottomWidth: `${border}px` }),
 	};
 	const properties = {};
 	const launcher = { hidden: false, style: { setProperty: (name, value) => { properties[name] = value; } } };
@@ -216,7 +218,7 @@ test('the chosen item opens the left edge of its screen: the screen is told wher
 	menuSpy(page.document, page.window);
 	// (the current screen is the second: its top is above the line; the item is 262 down the window, where its edge is open: the opening is in the window's own places, as the item is, so that it
 	// does not move against the item while the page scrolls)
-	assert.deepEqual(page.gaps['s2-panel'], { '--gap-top': '262px', '--gap-bottom': '318px' });
+	assert.deepEqual(page.gaps['s2-panel'], { '--gap-top': '262px', '--gap-bottom': '318px', '--clear-top': '362px', '--clear-bottom': '582px' });
 	assert.deepEqual(page.gaps['s1-panel'] ?? {}, {});
 	assert.deepEqual(page.gaps['s3-panel'] ?? {}, {});
 	// (the page scrolls: the screen moves and the item stays, so the opening stays; and when another screen is the current one the first has none)
@@ -224,11 +226,12 @@ test('the chosen item opens the left edge of its screen: the screen is told wher
 	page.listeners.scroll();
 	page.frame();
 	assert.deepEqual(page.gaps['s2-panel'], {}, 'the screen that is not the current one has no opening');
-	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' });
+	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px', '--clear-top': '286px', '--clear-bottom': '658px' });
 	page.setTops([-2000, -1200, -500, 150]);
 	page.listeners.scroll();
 	page.frame();
-	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' }, 'the same while the screen moves');
+	assert.deepEqual([page.gaps['s4-panel']['--gap-top'], page.gaps['s4-panel']['--gap-bottom']], ['386px', '442px'], 'the opening is the same while the screen moves');
+	assert.deepEqual([page.gaps['s4-panel']['--clear-top'], page.gaps['s4-panel']['--clear-bottom']], ['236px', '708px'], 'and how far the item is from the ends of the screen is not');
 });
 
 test('a click on an item opens its screen at once, as the item makes itself the current one', () => {
@@ -236,7 +239,8 @@ test('a click on an item opens its screen at once, as the item makes itself the 
 	const page = fakePage({ screenTops: tops, itemTops: [200, 262, 324, 386] });
 	menuSpy(page.document, page.window);
 	page.links[3].listeners.click();
-	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' });
+	assert.equal(page.gaps['s4-panel']['--gap-top'], '386px');
+	assert.equal(page.gaps['s4-panel']['--gap-bottom'], '442px');
 	assert.deepEqual(page.gaps['s2-panel'], {}, 'and the one that was current has none');
 });
 
@@ -247,6 +251,23 @@ test('the page says how far the last item is below the top of the menu, which th
 	const again = fakePage({ screenTops: [0, 700, 1500], itemTops: [40, 92, 144], menuTop: 40 });
 	menuSpy(again.document, again.window);
 	assert.equal(again.properties['--menu-last-top'], '104px');
+});
+
+test('the opening begins under the top line of the item and ends over its bottom line, so that the edge runs through the corners where the lines of the item meet it: no notch at either corner', () => {
+	// (items of 56 tall with a line of 2 px at the top and at the bottom: the second is at 262.6 to 318.6, its lines at 262.6 to 264.6 and 316.6 to 318.6, so the edge is open from 265 to 316)
+	const page = fakePage({ screenTops: [-900, -100, 600], itemTops: [200.4, 262.6, 325.2], border: 2 });
+	menuSpy(page.document, page.window);
+	assert.equal(page.gaps['s2-panel']['--gap-top'], '265px', 'rounded up, so that the edge covers the whole of the line');
+	assert.equal(page.gaps['s2-panel']['--gap-bottom'], '316px', 'rounded down');
+});
+
+test('the page says how far the item is from the top and the bottom of its screen, which the rounded left corners of the screen use: a corner is no rounder than the edge above (or below) the item is long', () => {
+	const page = fakePage({ screenTops: [-100, 600], itemTops: [200, 262] });
+	menuSpy(page.document, page.window);
+	// (the first screen is current: -100 to 900, its item at 200 to 256)
+	assert.equal(page.gaps['s1-panel']['--clear-top'], '300px');
+	assert.equal(page.gaps['s1-panel']['--clear-bottom'], '644px');
+	assert.equal(page.gaps['s2-panel']?.['--clear-top'], undefined, 'not on a screen that is not the current one');
 });
 
 test('the line is as far under the masthead as the screens stop when a link takes the reader to one: under the top of the menu, which is 40 px lower', () => {

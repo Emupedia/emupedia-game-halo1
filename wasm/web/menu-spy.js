@@ -10,6 +10,7 @@
 export const LINE = 160;
 export const BELOW_MASTHEAD = 48;       // more than the 40 that the top of the menu is under it, where a screen that a link took to the top stops (style.css: --layout-top)
 const PIN_MS = 900;
+const OPENING = ['--gap-top', '--gap-bottom', '--clear-top', '--clear-bottom'];       // what the current screen is told about its item (style.css)
 const ROUNDING = 1;     // pixels: the places that the browser reports are rounded to a fraction of a pixel, and an item that is that much outside its screen is still beside it
 
 /**
@@ -63,13 +64,17 @@ export function menuSpy(document, window = document.defaultView) {
 		for (const { link, section } of items) {
 			if (!section.style) continue;
 			if (section.id !== id || typeof link.getBoundingClientRect !== 'function') {
-				section.style.removeProperty('--gap-top');
-				section.style.removeProperty('--gap-bottom');
+				for (const name of OPENING) section.style.removeProperty(name);
 				continue;
 			}
-			const item = link.getBoundingClientRect();
-			section.style.setProperty('--gap-top', `${Math.round(item.top)}px`);
-			section.style.setProperty('--gap-bottom', `${Math.round(item.bottom)}px`);
+			const item = link.getBoundingClientRect(), box = section.getBoundingClientRect();
+			const line = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(link) : null;
+			// (the edge runs through the corners where the lines of the item meet it: it is open from the bottom of the item's top line to the top of its bottom line, whole pixels outward)
+			section.style.setProperty('--gap-top', `${Math.ceil(item.top + (parseFloat(line?.borderTopWidth) || 0))}px`);
+			section.style.setProperty('--gap-bottom', `${Math.floor(item.bottom - (parseFloat(line?.borderBottomWidth) || 0))}px`);
+			// (how far the item is from the ends of the screen: its left corners are no rounder than the edge above or below the item is long, so that a corner ends where the opening begins)
+			section.style.setProperty('--clear-top', `${Math.round(item.top - box.top)}px`);
+			section.style.setProperty('--clear-bottom', `${Math.round(box.bottom - item.bottom)}px`);
 		}
 	};
 	const show = (id) => {

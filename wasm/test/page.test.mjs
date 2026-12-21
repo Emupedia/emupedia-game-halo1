@@ -116,7 +116,10 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	// (OpenCE's servers.js writes Play here on each button it makes, and it stays as OpenCE wrote it: servers-labels.js says Join server instead, as the list is drawn)
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
 	assert.match(boot, /import \{ serverLabels \} from '\.\/servers-labels\.js';/);
-	assert.match(boot, /try \{\s*serverLabels\(document\);\s*\} catch/);
+	// (and the title of a button that cannot join a server of another network version says the versions: those of the build, which are in version.json, and the list says it again when they arrive)
+	assert.match(boot, /try \{\s*labels = serverLabels\(document, undefined, \{ versions: networkVersions \}\);\s*\} catch/);
+	assert.match(boot, /network_version_min/);
+	assert.match(boot, /stamp = json;\s*labels\?\.update\(\);/);
 	const inside = idsInside(page, 'servers-head');
 	for (const id of ['servers-title', 'room-panel', 'room-title', 'room-create', 'room-copy', 'room-leave', 'servers-refresh']) assert.ok(inside.includes(id), `#${id} is in the title row`);
 	assert.match(page, /<p id="room-status" class="help">[^<]*create a server/);
@@ -314,23 +317,34 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.doesNotMatch(css, /#launcher a(?:\s*[{,]|:)/, 'no rule for every link, which would take the menu\'s from it (a row that is a link, a.row, has its own)');
 });
 
-test('a screen is outlined as the game\'s panel is, and the chosen item of the menu opens the left edge of it where the item is: the item\'s lines run into the edge, and the edge has a gap between them', () => {
+test('a screen is outlined as the game\'s panel is: a line of the edge colour all round, rounded at every corner, drawn by a ring that the chosen item of the menu opens at the left, where the item is', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.match(rule('#launcher'), /--screen-radius:\s*18px/);
 	const screen = rule('#launcher .screen');
 	assert.match(screen, /position:\s*relative/);
-	assert.match(screen, /border-right:\s*var\(--edge-width\) solid var\(--edge\)/, 'the right edge');
-	assert.match(screen, /border-radius:\s*0 18px 18px 0/, 'rounded where the menu is not');
-	assert.doesNotMatch(screen, /border-left/, 'the left edge is the line that has the gap');
-	const left = rule('#launcher .screen::before');
-	assert.match(left, /position:\s*absolute/);
-	assert.match(left, /left:\s*0/);
-	assert.match(left, /width:\s*var\(--edge-width\)/);
-	// the line is the edge colour except from --gap-top to --gap-bottom, which menu-spy.js puts on the current screen from where its item is (no gap on the others)
-	assert.match(left, /linear-gradient\(180deg, var\(--edge\) var\(--gap-top, 100%\), transparent var\(--gap-top, 100%\), transparent var\(--gap-bottom, 100%\), var\(--edge\) var\(--gap-bottom, 100%\)\) fixed/);
-	// (fixed: the gradient is laid on the window, not on the screen, so the opening is where the item is however the page scrolls: the screen moves under it, as the item does not)
-	// (a band of buttons at the end of a screen does not square the rounded corner)
-	assert.match(css, /#launcher \.screen > \.button-bar:last-child[^{]*\{[^}]*border-bottom-right-radius:/);
+	// (its own lines are not drawn: the ring is, so that the left corners and the opening are the ring's; the left border is no width, as it was, so that nothing is moved)
+	assert.match(screen, /border:\s*var\(--edge-width\) solid transparent;\s*border-left-width:\s*0/);
+	assert.match(screen, /border-radius:\s*var\(--round-top\) var\(--screen-radius\) var\(--screen-radius\) var\(--round-bottom\)/, 'rounded at every corner');
+	// (a left corner is no rounder than the edge above (or below) the item is long: menu-spy.js says how far the item is from the ends of the screen, --clear-top and --clear-bottom; with no item all four are the radius)
+	assert.match(screen, /--round-top:\s*min\(var\(--screen-radius\), max\(0px, var\(--clear-top, var\(--screen-radius\)\)\)\)/);
+	assert.match(screen, /--round-bottom:\s*min\(var\(--screen-radius\), max\(0px, var\(--clear-bottom, var\(--screen-radius\)\)\)\)/);
+	const ring = rule('#launcher .screen::before');
+	assert.match(ring, /position:\s*absolute/);
+	assert.match(ring, /inset:\s*calc\(-1 \* var\(--edge-width\)\) calc\(-1 \* var\(--edge-width\)\) calc\(-1 \* var\(--edge-width\)\) 0/, 'over the box of the screen');
+	assert.match(ring, /border:\s*var\(--edge-width\) solid transparent/);
+	assert.match(ring, /border-radius:\s*inherit/, 'the screen\'s corners');
+	assert.match(ring, /pointer-events:\s*none/);
+	// (the ring is the border of its box and no more: the whole box painted, and the middle taken out of it)
+	assert.match(ring, /mask-composite:\s*exclude/);
+	assert.match(ring, /-webkit-mask-composite:\s*xor/);
+	// four layers: the top line from the corner on, the bottom line from the corner on, everything but the left end, and the left end, which is the edge colour except from --gap-top to --gap-bottom, which
+	// menu-spy.js puts on the current screen from where its item is (no gap on the others)
+	assert.match(ring, /background-image:\s*linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(180deg, var\(--edge\) var\(--gap-top, 100%\), transparent var\(--gap-top, 100%\), transparent var\(--gap-bottom, 100%\), var\(--edge\) var\(--gap-bottom, 100%\)\)/);
+	assert.match(ring, /background-attachment:\s*scroll, scroll, scroll, fixed/, 'the opening is laid on the window, not on the screen, so it is where the item is however the page scrolls: the screen moves under it, as the item does not');
+	assert.match(ring, /background-position:\s*var\(--round-top\) 0, var\(--round-bottom\) 100%, 100% 0, 0 0/);
+	assert.match(ring, /background-size:\s*calc\(100% - var\(--round-top\)\) var\(--edge-width\), calc\(100% - var\(--round-bottom\)\) var\(--edge-width\), calc\(100% - var\(--screen-radius\) - var\(--edge-width\)\) 100%, auto/);
+	assert.doesNotMatch(css, /\.button-bar:last-child[^{]*\{[^}]*border-bottom-right-radius/, 'a band of buttons has no fill of its own that would need the corner');
 });
 
 test('a screen and the chosen item of the menu are one shape: the same fill, and the same colour of line on every edge, so that there is no seam where they join', () => {
@@ -339,8 +353,9 @@ test('a screen and the chosen item of the menu are one shape: the same fill, and
 	assert.equal([...css.matchAll(/--panel-fill:\s*rgba\(0, 10, 24, 0\.55\);/g)].length, 1, 'the fill is kept once');
 	const screen = rule('#launcher .screen');
 	assert.match(screen, /background:\s*var\(--panel-fill\)/);
-	for (const side of ['top', 'bottom', 'right']) assert.match(screen, new RegExp(`border-${side}:\\s*var\\(--edge-width\\) solid var\\(--edge\\);`), `the ${side} edge of a screen`);
-	assert.match(rule('#launcher .screen::before'), /var\(--edge\) var\(--gap-top/, 'and the left one');
+	const ring = rule('#launcher .screen::before');
+	assert.doesNotMatch(/background-image:([^;]*);/.exec(ring)?.[1] ?? '', /--edge-bright|#[0-9a-f]{3,6}\b/i, 'the ring is of the edge colour only, as the lines of the item are');
+	assert.match(ring, /var\(--edge\) var\(--gap-top/, 'with the opening at the left');
 	const chosen = /#launcher \.menu > a\.menu-current \{([^}]*)\}/.exec(css)?.[1] ?? '';
 	assert.match(chosen, /border-color:\s*var\(--edge\)/);
 	assert.match(chosen, /background:\s*var\(--panel-fill\)/);
@@ -353,8 +368,9 @@ test('a screen and the chosen item of the menu are one shape: the same fill, and
 	assert.match(focus, /outline:\s*var\(--edge-width\) solid var\(--edge-bright\)/);
 	assert.doesNotMatch(focus, /border-color|--panel-fill/);
 	assert.doesNotMatch(css, /#launcher \.menu > a:hover, #launcher \.menu > a:focus-visible, #launcher \.menu > a\.menu-current/, 'the three states are not one rule');
-	// (the lines that meet the edges of a screen are the same colour: the band of buttons at its end, and the masthead above it)
+	// (the lines that meet the edges of a screen are the same colour: the band of buttons at its end, and the masthead above it; the band has no fill of its own: it is the screen's, like the rest of it)
 	assert.match(rule('#launcher .button-bar'), /border-top:\s*var\(--edge-width\) solid var\(--edge\)/);
+	assert.doesNotMatch(rule('#launcher .button-bar'), /background/);
 	assert.match(rule('#launcher .masthead'), /border-bottom:\s*var\(--edge-width\) solid var\(--edge\)/);
 });
 
@@ -364,9 +380,9 @@ test('the lines of the launcher are as thick as the border of the chosen item of
 	assert.equal([...bare.matchAll(/--edge-width:\s*2px;/g)].length, 1, 'the width is kept once, as the chosen item of the menu has it');
 	assert.match(/#launcher \.menu > a \{([^}]*)\}/.exec(bare)?.[1] ?? '', /border:\s*var\(--edge-width\) solid transparent/, 'the menu\'s items');
 	// (the lines that were 1 px: the masthead's, the screens', the parts', the button bars' and the sheets', and the borders of 2 px of the rest, which are the same width)
-	for (const selector of ['#launcher .masthead', '#launcher .screen', '#launcher .part.later', '#launcher .button-bar', '.sheet h2', '.sheet .actions']) {
-		const declared = new RegExp(`(?:^|\\n)${selector.replace(/[.#>*[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? '';
-		assert.match(declared, /border-(?:top|bottom): var\(--edge-width\) solid/, `${selector} draws its line with the width`);
+	for (const selector of ['#launcher .masthead', '#launcher .screen::before', '#launcher .part.later', '#launcher .button-bar', '.sheet h2', '.sheet .actions']) {
+		const declared = new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? '';
+		assert.match(declared, /border(?:-top|-bottom)?: var\(--edge-width\) solid/, `${selector} draws its line with the width`);
 	}
 	assert.doesNotMatch(bare, /border[a-z-]*:\s*1px solid/, 'no border of 1 px is left');
 	const literal = [...bare.matchAll(/(?:^|\n)([^{}\n]+)\{[^}]*\bborder:\s*2px solid/g)].map((found) => found[1].trim()).filter((selector) => !/\.touch/.test(selector));
@@ -400,20 +416,59 @@ test('the masthead stays at the top of the window and the background stays where
 	assert.match(rule('#launcher'), /--masthead-h:\s*\d+px/, 'a height for it until the page has measured the masthead');
 });
 
-test('the screens are as far apart as the items of the menu are (one length, --menu-gap), so that the chosen item is always beside the whole of a screen, and the last screen is as tall as its item needs', () => {
+test('the screens are as far apart as the items of the menu are (one length, --menu-gap), so that the chosen item is always beside the whole of a screen, and the box that the last screen is in is as tall as its item needs', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 	assert.match(rule('#launcher'), /--menu-gap:\s*6px/);
 	assert.match(rule('#launcher .menu'), /\bgap:\s*var\(--menu-gap\)/, 'the items');
 	assert.match(rule('#launcher .screens'), /\bgap:\s*var\(--menu-gap\)/, 'the screens: not further apart than the items, or there are places of the page where the chosen item is half in a gap');
 	assert.doesNotMatch(css, /#launcher \.screens \{[^}]*\bgap:\s*\d/, 'no length of its own');
-	// (the menu sticks and stands beside the screens from 939 px: there the last screen reaches down to its own item at the end of the page, in a window taller than the page needs; menu-spy.js says
-	// how far the last item is below the top of the menu)
+	// (the menu sticks and stands beside the screens from 939 px: there the box of the last screen reaches down far enough for the screen to reach its own item at the end of the page, in a window taller
+	// than the page needs; the screen is as tall as its words and the room is below it, outside it; menu-spy.js says how far the last item is below the top of the menu)
 	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
-	assert.match(wide, /#launcher \.screen:last-child \{ min-height: calc\(100vh - var\(--masthead-h\) - var\(--layout-top\) - var\(--menu-last-top, 0px\) - var\(--layout-bottom\)\); \}/);
-	assert.doesNotMatch(css.replace(wide, ''), /\.screen:last-child \{[^}]*min-height/, 'not on a narrow window, where the menu is above the screens and the last screen needs no more than its words');
+	assert.match(wide, /#launcher \.screen-end \{ min-height: calc\(100vh - var\(--masthead-h\) - var\(--layout-top\) - var\(--menu-last-top, 0px\) - var\(--layout-bottom\)\); \}/);
+	assert.doesNotMatch(css.replace(wide, ''), /\.screen-end[^{]*\{[^}]*min-height/, 'not on a narrow window, where the menu is above the screens and the last screen needs no more than its words');
+	assert.doesNotMatch(css, /\.screen:last-child[^{]*\{[^}]*min-height/, 'and no minimum height on a screen, which would be an empty part of it');
+	assert.match(page, /<div class="screen-end">\s*<section class="screen" id="about-panel"[\s\S]*?<\/section>\s*<\/div>/, 'the last screen is in the box');
+	assert.equal([...page.matchAll(/class="screen-end"/g)].length, 1);
 	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'menu-spy.js'), 'utf8');
 	assert.match(module, /'--menu-last-top'/, 'the page says the distance that the minimum height uses');
+});
+
+test('the checkboxes are the page\'s own, not the browser\'s: a square in the edge colour that is filled, with a tick, when it is ticked, lit under the pointer and outlined for the keyboard', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]()"=]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	const box = rule('#launcher input[type="checkbox"]');
+	assert.match(box, /appearance:\s*none/);
+	assert.match(box, /border:\s*var\(--edge-width\) solid var\(--edge\)/);
+	assert.match(box, /border-radius:\s*\d+px/);
+	assert.match(box, /width:\s*18px/);
+	assert.match(box, /height:\s*18px/);
+	assert.doesNotMatch(css, /accent-color/, 'the colour of the browser\'s box is not tuned: the box is drawn');
+	assert.match(rule('#launcher input[type="checkbox"]::before'), /mask:\s*url\("data:image\/svg\+xml,/, 'the tick is a drawing, in the colour of the words');
+	assert.match(rule('#launcher input[type="checkbox"]:checked'), /background:\s*var\(--edge\)/);
+	assert.match(rule('#launcher input[type="checkbox"]:checked::before'), /transform:\s*scale\(1\)/);
+	assert.match(rule('#launcher input[type="checkbox"]:hover:not(:disabled)'), /border-color:\s*var\(--edge-bright\)/);
+	assert.match(rule('#launcher input[type="checkbox"]:focus-visible'), /outline:\s*2px solid var\(--edge-bright\)/);
+	assert.match(rule('#launcher input[type="checkbox"]:disabled'), /opacity:/);
+});
+
+test('the Play button has a hover state of its own, brighter than the glow that it has at rest: a lighter fill, a brighter line and a wider glow', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const hover = /#launcher button\.primary:hover:not\(:disabled\) \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(hover, /background:\s*#[0-9a-f]{6}/i);
+	assert.match(hover, /border-color:\s*#[0-9a-f]{6}/i);
+	assert.match(hover, /box-shadow:\s*0 0 2[2-9]px var\(--glow\)/);
+	const rest = /#launcher button\.primary \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(rest, /box-shadow:\s*0 0 14px var\(--glow\)/, 'a glow at rest, which the plain hover (12 px) did not exceed');
+});
+
+test('the icon of a button is close to its words and leans a little to the left of the middle: the words weigh more, and look centred when the pair is a little left of centre', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const base = /#launcher button::before[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+	// (the margin at the right is the space between the icon and the words; the one at the left is twice the lean, which moves the pair, centred as a pair, by the lean)
+	assert.match(base, /margin:\s*0 0\.4em 0 -0\.6em/);
+	assert.doesNotMatch(base, /margin-right/);
 });
 
 test('the notice that the project is unofficial is kept: in the launcher\'s About, and in full in the game bar\'s About block (the launcher has no footer of its own)', () => {
