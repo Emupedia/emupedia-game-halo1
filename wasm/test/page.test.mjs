@@ -267,6 +267,41 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.doesNotMatch(css, /#launcher a\b[^{]*\{/, 'no rule for every link, which would take the menu\'s from it');
 });
 
+test('a screen is outlined as the game\'s panel is, and the chosen item of the menu opens the left edge of it where the item is: the item\'s lines run into the edge, and the edge has a gap between them', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	const screen = rule('#launcher .screen');
+	assert.match(screen, /position:\s*relative/);
+	assert.match(screen, /border-right:\s*var\(--edge-width\) solid var\(--edge\)/, 'the right edge');
+	assert.match(screen, /border-radius:\s*0 18px 18px 0/, 'rounded where the menu is not');
+	assert.doesNotMatch(screen, /border-left/, 'the left edge is the line that has the gap');
+	const left = rule('#launcher .screen::before');
+	assert.match(left, /position:\s*absolute/);
+	assert.match(left, /left:\s*0/);
+	assert.match(left, /width:\s*var\(--edge-width\)/);
+	// the line is the edge colour except from --gap-top to --gap-bottom, which menu-spy.js puts on the current screen from where its item is (no gap on the others)
+	assert.match(left, /linear-gradient\(180deg, var\(--edge\) var\(--gap-top, 100%\), transparent var\(--gap-top, 100%\), transparent var\(--gap-bottom, 100%\), var\(--edge\) var\(--gap-bottom, 100%\)\) fixed/);
+	// (fixed: the gradient is laid on the window, not on the screen, so the opening is where the item is however the page scrolls: the screen moves under it, as the item does not)
+	// (a band of buttons at the end of a screen does not square the rounded corner)
+	assert.match(css, /#launcher \.screen > \.button-bar:last-child[^{]*\{[^}]*border-bottom-right-radius:/);
+});
+
+test('a screen and the chosen item of the menu are one shape: the same fill, and the same colour of line on every edge, so that there is no seam where they join', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.equal([...css.matchAll(/--panel-fill:\s*rgba\(0, 10, 24, 0\.55\);/g)].length, 1, 'the fill is kept once');
+	const screen = rule('#launcher .screen');
+	assert.match(screen, /background:\s*var\(--panel-fill\)/);
+	for (const side of ['top', 'bottom', 'right']) assert.match(screen, new RegExp(`border-${side}:\\s*var\\(--edge-width\\) solid var\\(--edge\\);`), `the ${side} edge of a screen`);
+	assert.match(rule('#launcher .screen::before'), /var\(--edge\) var\(--gap-top/, 'and the left one');
+	const chosen = /#launcher \.menu > a:hover, #launcher \.menu > a:focus-visible, #launcher \.menu > a\.menu-current \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(chosen, /border-color:\s*var\(--edge\)/);
+	assert.match(chosen, /background:\s*var\(--panel-fill\)/);
+	// (the lines that meet the edges of a screen are the same colour: the band of buttons at its end, and the masthead above it)
+	assert.match(rule('#launcher .button-bar'), /border-top:\s*var\(--edge-width\) solid var\(--edge\)/);
+	assert.match(rule('#launcher .masthead'), /border-bottom:\s*var\(--edge-width\) solid var\(--edge\)/);
+});
+
 test('the lines of the launcher are as thick as the border of the chosen item of its menu: one width, kept once, used by every rule that draws a line or a border', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -298,7 +333,8 @@ test('the masthead stays at the top of the window and the background stays where
 	// (the colours and the lengths of the stage's own gradient in OpenCE's page, which begins under the masthead and has lost nothing of its blue by the first screenful: the fixed one is the same at the top of the window)
 	assert.match(rule('#launcher::before'), /linear-gradient\(180deg, #072852 var\(--masthead-h\), #062247 calc\(var\(--masthead-h\) \+ 320px\), #031122 calc\(var\(--masthead-h\) \+ 960px\), var\(--ground\) calc\(var\(--masthead-h\) \+ 1500px\)\)/);
 	assert.doesNotMatch(rule('#launcher .stage'), /gradient/, 'a gradient on the stage would scroll with the page');
-	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\)/);
+	// (a screen that a link has taken to the top stops level with the top of the menu, as the game's panel is level with its first item)
+	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\) \+ var\(--layout-top\)\)/);
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
 	// (the menu sticks where it already is: under the masthead by the layout's own top padding, so it never moves before it sticks)
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\) \+ var\(--layout-top\)\); \}/);

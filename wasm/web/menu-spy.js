@@ -5,7 +5,7 @@
 /** How far down from the top of the viewport a screen's top is when its title counts as reached, in pixels, for a page with no masthead.  With one it is that far below the masthead's bottom
  * (BELOW_MASTHEAD), because the masthead stays at the top of the window and the screens stop under it when a link takes the reader to one. */
 export const LINE = 160;
-export const BELOW_MASTHEAD = 24;
+export const BELOW_MASTHEAD = 48;       // more than the 40 that the top of the menu is under it, where a screen that a link took to the top stops (style.css: --layout-top)
 const PIN_MS = 900;
 
 /**
@@ -39,8 +39,25 @@ export function menuSpy(document, window = document.defaultView) {
 		launcher?.style?.setProperty('--masthead-h', `${Math.ceil(box.height)}px`);
 		return box.bottom + BELOW_MASTHEAD;
 	};
+	// The chosen item opens the left edge of its screen, as the game's menu opens into its panel: the screen is told where the item is in the window (--gap-top and --gap-bottom), and its edge
+	// (style.css, .screen::before, a gradient fixed to the window) is drawn except between them.  The item keeps its place in the window while the page scrolls and the screen moves under it, so the
+	// opening is in the window's own places and does not have to be moved with the scroll; it is said again whenever the item may have moved (a scroll, a resize), and the other screens have the whole edge.
+	const connect = (id) => {
+		for (const { link, section } of items) {
+			if (!section.style) continue;
+			if (section.id !== id || typeof link.getBoundingClientRect !== 'function') {
+				section.style.removeProperty('--gap-top');
+				section.style.removeProperty('--gap-bottom');
+				continue;
+			}
+			const item = link.getBoundingClientRect();
+			section.style.setProperty('--gap-top', `${Math.round(item.top)}px`);
+			section.style.setProperty('--gap-bottom', `${Math.round(item.bottom)}px`);
+		}
+	};
 	const show = (id) => {
 		for (const { link, section } of items) link.classList.toggle('menu-current', section.id === id);
+		connect(id);
 	};
 	const update = () => {
 		// (the launcher is hidden while the game is on, and every screen has no place then)
