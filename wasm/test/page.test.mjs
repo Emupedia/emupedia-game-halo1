@@ -40,10 +40,11 @@ test('the page has every id of OpenCE\'s index.html', () => {
 	assert.deepEqual(missingIds(opence, page), []);
 });
 
-test('the page loads OpenCE\'s scripts in OpenCE\'s order, then boot.js as a module', () => {
+test('the page loads coi-zero.js, then OpenCE\'s scripts in OpenCE\'s order, then boot.js as a module', () => {
 	const theirs = scripts(opence).filter((script) => script.src && !/^https?:/.test(script.src)).map((script) => script.src);
 	const ours = scripts(page);
-	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), theirs);
+	// (the first runs before the others, which it gives what they ask for when the address has ?coi=0: wasm/web/coi-zero.js)
+	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), ['coi-zero.js', ...theirs]);
 	assert.ok(ours.slice(0, -1).every((script) => !script.module));
 	assert.deepEqual(ours.at(-1), { src: 'boot.js', module: true, async: false });
 });

@@ -183,3 +183,37 @@ test('the network version and the commit of the output are the packed site\'s, n
 		assert.equal(stamp.commit, commit);
 	}
 });
+
+// the build with no threads (ninja web_st), for ?coi=0
+const singleFixture = (f, extra = {}) => {
+	const singleSite = path.join(f.root, 'st-site');
+	write(singleSite, { 'halo-st.js': 'single glue', 'halo-st.wasm': 'single wasm bytes', 'halo-st.data': 'single data', 'opfs-worker.js': 'the worker', ...extra });
+	return singleSite;
+};
+
+test('the build with no threads arrives beside OpenCE\'s, and its game is not one of the files that the stamp names, which the service worker keeps for everyone', async (t) => {
+	const f = fixture(t);
+	const asked = spy();
+	const { files } = await pack(f, { singleSite: singleFixture(f), stamp: asked.stamp });
+	for (const name of ['halo-st.js', 'halo-st.wasm', 'halo-st.data', 'opfs-worker.js']) assert.ok(files.includes(name), name);
+	assert.equal(fs.readFileSync(path.join(f.out, 'halo-st.wasm'), 'utf8'), 'single wasm bytes');
+	assert.equal(fs.readFileSync(path.join(f.out, 'halo.wasm'), 'utf8'), 'wasm bytes', 'OpenCE\'s own game is as it was');
+	assert.ok(asked.asked[0].files.includes('opfs-worker.js'), 'the worker is small, and the game needs it');
+	for (const name of ['halo-st.js', 'halo-st.wasm', 'halo-st.data']) assert.ok(!asked.asked[0].files.includes(name), `${name} is not kept for every visitor`);
+	assert.ok(asked.asked[0].files.includes('halo.wasm'));
+});
+
+test('a pack without the build with no threads has none of its files, and one whose folder lacks its game is refused, with the name', async (t) => {
+	const f = fixture(t);
+	assert.ok(!(await pack(f)).files.some((name) => name.startsWith('halo-st')));
+	const incomplete = path.join(f.root, 'incomplete');
+	write(incomplete, { 'halo-st.js': 'glue', 'opfs-worker.js': 'worker' });
+	await assert.rejects(pack(f, { singleSite: incomplete }), /lacks halo-st\.wasm/);
+});
+
+test('the glue of the build with no threads loses the folders of the machine that built it, as OpenCE\'s does', async (t) => {
+	const f = fixture(t);
+	await pack(f, { singleSite: singleFixture(f, { 'halo-st.js': GLUE(...MACHINE) }) });
+	const packed = fs.readFileSync(path.join(f.out, 'halo-st.js'), 'utf8');
+	assert.equal(packed, GLUE('tmp1.js', 'tmp2.js'));
+});

@@ -251,3 +251,6 @@ if (net && typeof net.attach === 'function') {
 		return attach(module);
 	};
 }
+
+// (the wrappers are in: coi-zero.js starts the game that ?coi=0&play asks for now, and not before, so that the game bar is built around it)
+window.haloBootReady = true;
