@@ -561,10 +561,18 @@ test('the masthead has the button that opens the menu and the page has the dimme
 	assert.ok(css.includes(`@media (min-width: ${WIDE}px) {`), 'and into a column at the width that menu-toggle.js knows');
 });
 
+test('the masthead is one line in a wide window too: the title does not go under the icon where it is too wide for the room that the icon and the padding leave (939 to 1000 px), it is a size smaller there, in a line of the same height so that the masthead is as tall as before', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rule = (text, selector) => new RegExp(`(?:^|\\n)\\s*${selector.replace(/[.#>*:[\]()"=+~]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(text)?.[1] ?? '';
+	assert.match(rule(css, '#launcher .masthead-inner'), /flex-wrap:\s*nowrap/, 'the icon and the title never go on two lines');
+	assert.match(rule(css, '#launcher .masthead h1'), /white-space:\s*nowrap/);
+	const band = /@media \(min-width: 939px\) and \(max-width: 1000px\) \{\n([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+	assert.match(rule(band, '#launcher .masthead h1'), /font-size:\s*52px;\s*line-height:\s*60px/, 'the title at 60 px is 823 px wide, the icon 68 and the gap 20, and the padding 64: 975 px, and a scrollbar is 15 more');
+});
+
 test('on a narrow window the masthead is one line, 60 px: the icon, the name, which is sized to the width that they and the button leave, and the line under it is gone', () => {
 	const { narrow, rule } = narrowCss();
 	const inner = rule(narrow, '#launcher .masthead-inner');
-	assert.match(inner, /flex-wrap:\s*nowrap/);
 	assert.match(inner, /padding:\s*7px 12px/, '7 and 44 (the button) and 7 and the 2 of the line under it are 60');
 	assert.match(inner, /gap:\s*10px/);
 	assert.match(rule(narrow, '#launcher .masthead img'), /width:\s*36px;\s*height:\s*36px/);
