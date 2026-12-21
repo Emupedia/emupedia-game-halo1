@@ -53,7 +53,8 @@
       </nav>
 
       <div class="screens">
-        <section class="screen" id="play-panel" aria-labelledby="play-title">
+        <!-- (Play is the chosen item and is level with the top of its screen before menu-spy.js has run: that corner is square from the first frame, and menu-spy.js takes this over) -->
+        <section class="screen" id="play-panel" aria-labelledby="play-title" style="--clear-top: 0px">
           <h2 id="play-title">Ready to play</h2>
           <div class="rows">
             <!-- This browser: the row, with an arrow, opens the checks of OpenCE's This browser screen under it (browser-fold.js opens them for a browser that cannot run the game). -->
