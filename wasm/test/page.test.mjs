@@ -151,8 +151,23 @@ test('the launcher has no long explainers: not under the menu, and not in About'
 	assert.doesNotMatch(shown, /inside Emupedia's EmuShell|as OpenCE made it/, 'the paragraph of About about EmuShell');
 	// (what stays: the menu's one note, the link to Discord, and the notice that the project is not affiliated with Microsoft or Bungie)
 	assert.equal((shown.match(/class="menu-note"/g) ?? []).length, 1);
-	assert.match(shown, /<p class="menu-note"><a href="https:\/\/discord\.gg\/[^"]+" rel="noopener">Join us on Discord<\/a><\/p>/);
+	assert.match(shown, /<p class="menu-note"><a href="https:\/\/discord\.gg\/[^"]+" rel="noopener">(?:<svg\b[\s\S]*?<\/svg>)?Join us on Discord<\/a><\/p>/);
 	assert.match(shown, /not affiliated with Microsoft or Bungie/);
+});
+
+test('the link to Discord under the menu has the Discord icon before its words: 18 px, in the colour of the link, and hidden from a screen reader (the words are its name)', () => {
+	const link = /<p class="menu-note"><a href="https:\/\/discord\.gg\/[^"]+"[^>]*>([\s\S]*?)<\/a><\/p>/.exec(page)?.[1] ?? '';
+	const svg = /^<svg\b([^>]*)>([\s\S]*?)<\/svg>Join us on Discord$/.exec(link.trim());
+	assert.ok(svg, `the link is the icon and its words: ${link.slice(0, 80)}`);
+	assert.match(svg[1], /width="18"/);
+	assert.match(svg[1], /height="18"/);
+	assert.match(svg[1], /viewBox="0 0 24 24"/);
+	assert.match(svg[1], /fill="currentColor"/);
+	assert.match(svg[1], /aria-hidden="true"/);
+	assert.match(svg[2], /<path d="M19\.54 5\.34A16\.3 16\.3 0 0 0 15\.44 4/);
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /#launcher \.menu-note a \{[^}]*display:\s*inline-flex[^}]*align-items:\s*center[^}]*gap:/, 'the icon is beside the words, in their middle');
+	assert.match(css, /#launcher \.menu-note svg \{[^}]*flex:\s*none/, 'and keeps its size');
 });
 
 test('the links of the launcher are in the theme\'s blues, visited or not, and not in the browser\'s lavender', () => {

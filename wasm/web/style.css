@@ -89,6 +89,9 @@ html, body { background: var(--ground); }
 #launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: 1px solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .button-bar.links a { position: relative; top: 0.11em; }
+/* the link to Discord under the menu: its icon beside the words, in the middle of them, in the colour of the link */
+#launcher .menu-note a { display: inline-flex; align-items: center; gap: 8px; }
+#launcher .menu-note svg { flex: none; }
 /* links: the bright blue, a paler one once they are visited (the browser's own colours, a lavender, are not the theme's), and white with a glow under the pointer.  The menu's items are links with colours of their own. */
 #launcher .button-bar.links a, #launcher .menu-note a, #launcher .help a, #launcher .note a { color: var(--edge-bright); }
 #launcher .button-bar.links a:visited, #launcher .menu-note a:visited, #launcher .help a:visited, #launcher .note a:visited { color: var(--soft); }
