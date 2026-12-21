@@ -31,10 +31,18 @@ import { launcherWords } from './launcher-words.js';
 import { tooltips } from './tooltips.js';
 
 let stamp = null;          // OpenCE's version.json, for About
+let labels = null;          // the buttons of the Servers list (servers-labels.js), which say why they cannot join once the stamp has the network versions
 let game = null;            // the game's module, once the page has it
 let built = false;
 
-fetch('version.json', { cache: 'no-cache' }).then((response) => response.json()).then((json) => { stamp = json; }, () => {});
+// the network versions of this build, as the list of servers needs them to say why a server of another version cannot be joined: null while version.json has not come
+const networkVersions = () => (Number.isInteger(stamp?.network_version)
+	? { current: stamp.network_version, minimum: Number.isInteger(stamp.network_version_min) ? stamp.network_version_min : stamp.network_version } : null);
+
+fetch('version.json', { cache: 'no-cache' }).then((response) => response.json()).then((json) => {
+	stamp = json;
+	labels?.update();
+}, () => {});
 
 // the rows have other values (the game's own Settings screens changed a setting): the panel draws them again, and the sliders move (a slider is not drawn again)
 function redraw(shell) {
@@ -113,9 +121,10 @@ try {
 	console.error('the tooltips could not be started:', error);
 }
 
-// the buttons of the Servers list say Join server, where OpenCE's servers.js writes Play here (servers-labels.js); a failure here leaves OpenCE's words
+// the buttons of the Servers list say Join server, where OpenCE's servers.js writes Play here, and the title of one that cannot join a server of another network version says so, with the versions
+// that this build supports (servers-labels.js); a failure here leaves OpenCE's words
 try {
-	serverLabels(document);
+	labels = serverLabels(document, undefined, { versions: networkVersions });
 } catch (error) {
 	console.error('the buttons of the servers could not be renamed:', error);
 }

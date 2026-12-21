@@ -513,7 +513,7 @@ async function main() {
 			}],
 			['tooltips: what has a title shows it in a panel of the page\'s look, not the browser\'s, also on a disabled button, and the title is back when the pointer has gone', async () => {
 				// (two buttons as OpenCE's servers.js makes them: the one that can be pressed, and one that cannot, whose title says why)
-				const ENABLED = 'Start the game and join this server', DISABLED = 'Server network version 41. Check in the game\'s server browser.';
+				const ENABLED = 'Start the game and join this server', DISABLED = 'A password: join it from the game\'s server browser';
 				await chrome.evaluate(`(() => {
 					const list = document.getElementById('servers-list'), item = document.createElement('li'), label = document.createElement('span'), name = document.createElement('span');
 					item.id = 'tip-fixture'; name.className = 'name'; name.textContent = 'A server'; label.append(name);
@@ -585,7 +585,8 @@ async function main() {
 						const link = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(link.getAttribute('href').slice(1)), item = link.getBoundingClientRect(), box = screen.getBoundingClientRect();
 						const others = [...document.querySelectorAll('#launcher .screen')].filter((other) => other !== screen).map((other) => other.style.getPropertyValue('--gap-top') + other.style.getPropertyValue('--gap-bottom'));
 						// (the opening is in the window's own places, as the item is, and the line that it opens is a gradient fixed to the window: the screen moves, the opening stays)
-						return { name: link.textContent, gapTop: parseFloat(screen.style.getPropertyValue('--gap-top')), gapBottom: parseFloat(screen.style.getPropertyValue('--gap-bottom')), wantTop: item.top, wantBottom: item.bottom, level: box.top - document.querySelector('#launcher .menu').getBoundingClientRect().top, othersHave: others.filter(Boolean).length, attachment: getComputedStyle(screen, '::before').backgroundAttachment };
+						return { name: link.textContent, radii: ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((side) => parseFloat(getComputedStyle(screen)[side])),
+							clear: [parseFloat(screen.style.getPropertyValue('--clear-top')), parseFloat(screen.style.getPropertyValue('--clear-bottom'))], gapTop: parseFloat(screen.style.getPropertyValue('--gap-top')), gapBottom: parseFloat(screen.style.getPropertyValue('--gap-bottom')), wantTop: item.top, wantBottom: item.bottom, level: box.top - document.querySelector('#launcher .menu').getBoundingClientRect().top, othersHave: others.filter(Boolean).length, attachment: getComputedStyle(screen, '::before').backgroundAttachment };
 					};
 					window.scrollTo(0, 0); await wait(400);
 					const first = read();
@@ -599,12 +600,16 @@ async function main() {
 					return { first, second, scrolled, back: read() };
 				})()`);
 				for (const [name, state] of Object.entries(got)) {
-					assert(Math.abs(state.gapTop - state.wantTop) <= 1 && Math.abs(state.gapBottom - state.wantBottom) <= 1, `${name} (${state.name}): the opening is ${state.gapTop} to ${state.gapBottom}, the item is ${state.wantTop} to ${state.wantBottom}`);
+					// (the edge runs through the corners where the lines of the item meet it: it is open from the bottom of the item's top line, 2 px down, to the top of its bottom line, whole pixels outward)
+					assert(state.gapTop >= state.wantTop + 2 - 0.01 && state.gapTop < state.wantTop + 3 && state.gapBottom <= state.wantBottom - 2 + 0.01 && state.gapBottom > state.wantBottom - 3, `${name} (${state.name}): the opening is ${state.gapTop} to ${state.gapBottom}, the item is ${state.wantTop} to ${state.wantBottom}`);
 					same(state.othersHave, 0, `${name} (${state.name}): screens that have an opening besides the current one`);
+					// (the corners of the screen are round, the left ones no rounder than the edge above and below the item is long: [top left, top right, bottom right, bottom left])
+					const round = (clear) => Math.min(18, Math.max(0, clear));
+					assert(Math.abs(state.radii[0] - round(state.clear[0])) <= 1 && Math.abs(state.radii[3] - round(state.clear[1])) <= 1 && state.radii[1] === 18 && state.radii[2] === 18, `${name} (${state.name}): the corners are ${state.radii}, the item is ${state.clear} from the ends of the screen`);
 				}
 				same([got.first.name, got.second.name, got.scrolled.name, got.back.name], ['Play', 'Game data', 'Game data', 'Play'], 'the chosen items');
 				for (const name of ['second', 'back']) assert(Math.abs(got[name].level) <= 1, `a screen taken to the top is ${got[name].level} px from level with the menu (${name})`);
-				for (const [name, state] of Object.entries(got)) same(state.attachment, 'fixed', `${name}: the edge of the screen is laid on the window`);
+				for (const [name, state] of Object.entries(got)) same(state.attachment, 'scroll, scroll, scroll, fixed', `${name}: the left end of the edge of the screen (the last layer) is laid on the window, the rest of it is not`);
 				// (all the way down the page: the chosen item is never half in a gap between two screens, or below the end of its own: the screen that it names holds the whole of it; the screens are as far
 				// apart as the items are, which is what makes this so at every place and not only at the places that a few steps happen to land on; and every item is the chosen one somewhere, the last as well)
 				const walk = (step) => chrome.evaluate(`(async () => {
@@ -636,6 +641,15 @@ async function main() {
 					same(tall.height, 1250, 'the height of the window');
 					same(tall.bad, [], 'the places where the chosen item is not wholly beside its screen, in a window of 1250 px: [scroll, top and bottom of the item, top and bottom of the screen]');
 					same(tall.chosen, items, 'the items that are chosen as the page is scrolled to its end, in a window of 1250 px');
+					// (at the end of the page the last screen is as tall as its words, and the room that it needs to reach its item is below it, outside it: a screen with empty room inside it is not what is asked for)
+					const end = await chrome.evaluate(`(async () => {
+						window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((resolve) => setTimeout(resolve, 400));
+						const about = document.getElementById('about-panel'), last = about.lastElementChild.getBoundingClientRect(), box = about.getBoundingClientRect(), room = about.parentElement.getBoundingClientRect();
+						window.scrollTo(0, 0);
+						return { empty: Math.round(box.bottom - last.bottom), room: Math.round(room.bottom - box.bottom) };
+					})()`);
+					assert(end.empty >= 0 && end.empty <= 4, `${end.empty} px of the last screen are empty under its last band`);
+					assert(end.room > 100, `the room for the last screen to reach its item is ${end.room} px, below the screen`);
 				} finally {
 					await chrome.send('Emulation.clearDeviceMetricsOverride', {});
 					await sleep(400);
@@ -669,6 +683,48 @@ async function main() {
 				same([mods.tag, mods.href, mods.hash, mods.current, mods.beside, mods.seen, mods.arrow], ['A', '#mods-panel', '#mods-panel', 'Mods', true, true, '""'], 'the Mods row (the same)');
 				await chrome.evaluate(`window.scrollTo(0, 0)`);
 			}],
+			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
+				const got = await chrome.evaluate(`(async () => {
+					const stamp = await (await fetch('version.json', { cache: 'no-cache' })).json();
+					const list = document.getElementById('servers-list'), kept = [...list.childNodes];
+					const item = document.createElement('li'), button = document.createElement('button');
+					button.textContent = 'Play here'; button.disabled = true; button.title = "Server network version 41. Check in the game's server browser.";
+					item.append(button);
+					list.replaceChildren(item);
+					await new Promise((resolve) => setTimeout(resolve, 400));
+					const out = { text: button.textContent, title: button.title, current: stamp.network_version, minimum: stamp.network_version_min };
+					list.replaceChildren(...kept);
+					return out;
+				})()`);
+				same(got.text, 'Join server', 'the words of the button');
+				const supported = got.minimum < got.current ? `versions ${got.minimum} to ${got.current}` : `version ${got.current} only`;
+				same(got.title, `Network version mismatch: this server runs version 41, and this site supports ${supported}. They cannot connect, which is why Join server is unavailable.`, 'its title');
+			}],
+			['themed-controls: a checkbox is drawn by the page, not the browser, and a primary button is brighter under the pointer than at rest', async () => {
+				const move = (x, y) => chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' });
+				await chrome.evaluate(`(() => {
+					const host = document.querySelector('#play-panel .button-bar');
+					const button = Object.assign(document.createElement('button'), { id: 'hover-fixture', className: 'primary', textContent: 'Fixture' });
+					const box = Object.assign(document.createElement('input'), { id: 'box-fixture', type: 'checkbox', checked: true });
+					host.append(button, box);
+					button.scrollIntoView({ block: 'center' });
+				})()`);
+				try {
+					await sleep(500);
+					const look = () => chrome.evaluate(`(() => { const s = getComputedStyle(document.getElementById('hover-fixture')), c = getComputedStyle(document.getElementById('box-fixture')); return { button: [s.backgroundColor, s.borderTopColor, s.boxShadow], box: [c.appearance, c.borderTopColor, c.backgroundColor, c.width, c.height] }; })()`);
+					const rest = await look();
+					const at = await chrome.evaluate(`(() => { const r = document.getElementById('hover-fixture').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+					await move(at.x, at.y);
+					await sleep(300);
+					const lit = await look();
+					await move(3, 3);
+					same(rest.box, ['none', 'rgb(34, 153, 255)', 'rgb(34, 153, 255)', '18px', '18px'], 'a ticked checkbox (appearance, line, fill, width, height)');
+					same([rest.button[0] !== lit.button[0], rest.button[1] !== lit.button[1], rest.button[2] !== lit.button[2]], [true, true, true], 'what changes under the pointer on a primary button (fill, line, glow)');
+					same(lit.button[0], 'rgb(0, 48, 92)', 'the fill under the pointer');
+				} finally {
+					await chrome.evaluate(`(() => { document.getElementById('hover-fixture')?.remove(); document.getElementById('box-fixture')?.remove(); window.scrollTo(0, 0); })()`);
+				}
+			}],
 			['launcher-background: the background is the blue of OpenCE\'s own page at the top of the window, over the same lengths, and it does not change as the page scrolls', async () => {
 				const read = (scroll) => chrome.evaluate(`(async () => { window.scrollTo(0, ${scroll}); await new Promise((resolve) => setTimeout(resolve, 250)); return [getComputedStyle(document.getElementById('launcher'), '::before').backgroundImage, Math.ceil(document.querySelector('#launcher .masthead').getBoundingClientRect().height)]; })()`);
 				const [top, height] = await read(0);
@@ -691,7 +747,7 @@ async function main() {
 			['launcher-links: the links of the launcher are in the bright blue of the theme, not the browser\'s lavender', async () => {
 				// (a computed style never says a link is visited, so this is the colour of one that is not)
 				const colours = await chrome.evaluate(`[...document.querySelectorAll('#about-panel .button-bar.links a, #launcher .menu-note a')].map((a) => [a.textContent, getComputedStyle(a).color])`);
-				assert(colours.length >= 5, `the launcher has ${colours.length} of its links`);
+				same(colours.map(([text]) => text), ['Join us on Discord', 'Discord', 'Source', 'Licences'], 'the links of the launcher (the note under the menu, with the Discord icon before its words, and the links of About)');
 				for (const [text, colour] of colours) same(colour, 'rgb(54, 175, 255)', `the colour of ${text}`);
 			}],
 			['Play starts the game inside the shell', async () => {
