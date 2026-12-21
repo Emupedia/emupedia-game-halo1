@@ -90,8 +90,7 @@ html, body { background: var(--ground); }
 #launcher .rows { margin: 0; padding: 0 28px; display: flex; flex-direction: column; gap: 8px; }
 #launcher .help { margin: 0; padding: 16px 28px 0; }
 #launcher .screen h2 + .help { padding-top: 0; }
-#launcher .help.note { color: var(--soft); font-size: 14px; }
-/* This browser, a row of Ready to play that opens the browser's checks under it, and Game data and Mods, which are links to their screens: an arrow at the end of the row, pointing right while the checks are shut and down while they are open.  The value
+#launcher .help.note { color: var(--soft); font-size: 14px; }/* This browser, a row of Ready to play that opens the browser's checks under it, and Game data and Mods, which are links to their screens: an arrow at the end of the row, pointing right while the checks are shut and down while they are open.  The value
    (Runs the game) goes to the right with it. */
 #launcher .fold > summary, #launcher a.row { list-style: none; cursor: pointer; }
 #launcher a.row { color: inherit; text-decoration: none; }
@@ -290,21 +289,7 @@ html, body { background: var(--ground); }
 #launcher .note { color: var(--soft); font-size: 14px; }
 #launcher .site-footer { background: #000000; border-top: var(--edge-width) solid var(--label); }
 #launcher .site-footer p { max-width: 1180px; margin: 0 auto; padding: 24px 32px 32px; color: #a9bfdc; font-size: 13px; line-height: 1.6; }
-@media (max-width: 640px) {
-  #launcher .masthead-inner { padding: 20px 16px; gap: 14px; }
-  #launcher .masthead img { width: 52px; height: 52px; }
-  #launcher .masthead h1 { font-size: 44px; }
-  #launcher .layout { padding: 24px 16px 48px; gap: 24px 0; }
-  #launcher .menu { max-width: none; }
-  #launcher .menu > a { font-size: 19px; padding: calc(10px + 0.11em) 18px calc(10px - 0.11em); }
-  #launcher .screen h2 { padding: 18px 16px 12px; font-size: 30px; }
-  #launcher .part h3 { padding-left: 16px; padding-right: 0; }
-  #launcher .part-head { padding-right: 16px; }
-  #launcher .rows { padding: 0 16px; }
-  #launcher .help { padding: 14px 16px 0; }
-  #launcher .button-bar { padding: 14px 16px; }
-  #launcher .site-footer p { padding: 20px 16px 28px; }
-}
+/* (what a narrow window and a phone change is after the rules it changes, below: "the narrow window") */
 
 /* the shell's style sheet (shell/style.css) has rules of its own for code, kbd and .status, which the launcher's page also has: what they set that OpenCE's launcher does not is undone here */
 #launcher code, #launcher kbd { font: inherit; font-family: monospace; background: none; border: 0; border-radius: 0; padding: 0; }
@@ -314,7 +299,6 @@ html, body { background: var(--ground); }
 
 /* the text field of the page's own forms */
 #launcher input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: var(--edge-width) solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: inherit; }
-@media (max-width: 640px) { #launcher input[type="text"] { margin: 8px 16px 0; } }
 
 /* the maps that can be downloaded (map-download.js): a list with a check box for each map that is not there yet */
 #launcher #download-block h3 { margin: 0; padding: 24px 28px 0; font: 750 20px/1.2 var(--label-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
@@ -338,6 +322,75 @@ html, body { background: var(--ground); }
 #launcher .map-size { padding-top: 0.22em; color: var(--soft); font-size: 14px; }
 #launcher .map-state { min-width: 56px; padding-top: 0.22em; text-align: right; color: #fff; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .downloads button { min-height: 28px; padding: 0 12px; margin-left: 12px; font-size: 12px; letter-spacing: 0.06em; }
+
+/* ---------- the narrow window.  At 939px and more the menu is a column beside the screens (above); at 938px and less it is a strip of chips under the masthead, which stays at the top with it while the screens
+   go one under another, and at 640px and less (a phone) the masthead is one line and what a thumb has to touch is as tall as one needs.  menu-spy.js knows the strip by its items being in a row: it chooses
+   the screen that has passed under it, and scrolls it along to the chosen chip.  These come after the rules that they change.  (The masthead's height is what menu-spy.js measures: --tabs-h is the strip's.) */
+@media (max-width: 938px) {
+  #launcher { --tabs-h: 56px; --masthead-h: 60px; -webkit-tap-highlight-color: transparent; }
+  /* (the masthead is one line, 60px with its line under it, because it stays at the top and the strip under it: the icon and the name, which is sized to the width that they leave, about 14 times as wide as its type is tall) */
+  #launcher .masthead-inner { flex-wrap: nowrap; padding: 11px 16px; gap: 12px; }
+  #launcher .masthead img { width: 36px; height: 36px; border-radius: 8px; }
+  #launcher .masthead h1 { font-size: clamp(14px, calc((100vw - 80px) / 14.2), 28px); white-space: nowrap; }
+  #launcher .tagline { display: none; }
+  #launcher .layout { display: block; padding: 0 16px 48px; }
+  /* (the strip goes to the edges of the window, over the layout's own padding, and has its own fill, which the screens that scroll under it do not show through) */
+  #launcher .menu { position: sticky; top: var(--masthead-h); z-index: 4; flex-direction: row; align-items: center; height: var(--tabs-h); max-width: none; margin: 0 -16px; padding: 0 16px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; background: #072852; border-bottom: var(--edge-width) solid var(--edge); }
+  #launcher .menu::-webkit-scrollbar { display: none; }
+  #launcher .menu > a:first-child { margin-left: auto; }
+  #launcher .menu > a:last-of-type { margin-right: auto; }
+  #launcher .menu > a { flex: none; padding: calc(12px + 0.11em) 14px calc(12px - 0.11em); border: var(--edge-width) solid transparent; border-radius: 10px; white-space: nowrap; font: 900 16px/20px var(--label-font); }
+  #launcher .menu-note { display: none; }
+  #launcher .screens { padding-top: 16px; gap: 16px; }
+  /* (a label that is a help text, MCC package name, which has a second line here: a block, or its padding is only where its first line starts and the second is at the edge of the screen) */
+  #launcher label.help { display: block; }
+  /* (a screen that a link has taken to the top stops under the masthead and the strip.  No item is beside a screen here, so every corner is round, whatever menu-spy.js has said or has not yet said) */
+  #launcher .screen { --round-top: var(--screen-radius); --round-bottom: var(--screen-radius); scroll-margin-top: calc(var(--masthead-h) + var(--tabs-h) + 12px); }
+}
+/* (a touch has no pointer to leave: the chip that was touched would stay lit while the chosen chip moves on) */
+@media (max-width: 938px) and (hover: none) {
+  #launcher .menu > a:hover:not(.menu-current) { color: var(--label); }
+}
+/* (a phone on its side: the masthead and the strip would be a third of the window, and the strip is what is needed) */
+@media (max-width: 938px) and (max-height: 500px) {
+  #launcher { --masthead-h: 0px; }
+  #launcher .masthead { display: none; }
+}
+@media (max-width: 640px) {
+  #launcher .screen h2 { padding: 18px 16px 12px; font-size: 30px; }
+  #launcher .part h3 { padding-left: 0; padding-right: 0; }
+  #launcher .part-head { flex-direction: column; align-items: stretch; padding: 0 16px; }
+  #launcher .part-actions, #launcher .part-actions > #room-panel { flex-direction: column; align-items: stretch; }
+  #launcher .part-actions button { width: 100%; min-height: 48px; }
+  #launcher #download-block h3 { padding: 24px 16px 0; }
+  #launcher #download-progress { margin: 12px 16px 0; }
+  #launcher .rows { padding: 0 16px; }
+  #launcher .help { padding: 14px 16px 0; }
+  #launcher .row-value { text-align: left; }
+  /* (a row that opens another place: its name over what it says, and the arrow at the right, at the middle of the two lines) */
+  #launcher .fold > summary.row, #launcher a.row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "label arrow" "value arrow"; align-items: center; gap: 2px 12px; }
+  #launcher .fold > summary.row .row-label, #launcher a.row .row-label { grid-area: label; }
+  #launcher .fold > summary.row .row-value, #launcher a.row .row-value { grid-area: value; margin-left: 0; text-align: left; }
+  #launcher .fold > summary.row::after, #launcher a.row::after { grid-area: arrow; align-self: center; }
+  /* (a server: the name and what it plays over the button, which is as wide as the row) */
+  #launcher .servers li { flex-wrap: wrap; gap: 10px; padding: 12px 18px 14px; }
+  #launcher .servers li > span { flex: 1 1 100%; }
+  #launcher .servers li button { flex: 1 1 100%; min-height: 44px; margin-left: 0; }
+  #launcher .mods button { min-height: 44px; }
+  /* (the maps: the page scrolls, not a box in it, which a thumb would have to scroll inside the scroll) */
+  #launcher .downloads { max-height: none; overflow: visible; margin: 16px 16px 0; }
+  #launcher .downloads button { min-height: 44px; }
+  #launcher .map-state { min-width: 0; }
+  #launcher .map-state:empty { display: none; }
+  #launcher input[type="text"] { width: calc(100% - 32px); margin: 8px 16px 0; }
+  /* (the buttons of a screen: one under another, as wide as the screen, tall enough for a thumb; the links of About stay in a row) */
+  #launcher .button-bar { flex-direction: column; align-items: stretch; padding: 14px 16px; }
+  #launcher .button-bar > button, #launcher .button-bar > .button { width: 100%; min-height: 48px; }
+  #launcher .button-bar.links { flex-direction: row; align-items: center; }
+  #launcher .button-bar.links a { padding: 12px 6px; }
+  #launcher button.play { min-width: 0; }
+  #launcher .site-footer p { padding: 20px 16px 28px; }
+}
 
 /* ---------- scrollbars: each list in the launcher that scrolls (the maps) has a dark track with the dim edge and a rounded blue thumb that brightens under the pointer, no arrows.  Chromium and
    Safari take the ::-webkit-scrollbar rules; Firefox takes the standard properties (a browser that has both would use the standard ones and lose the rounded thumb, so only a browser without the

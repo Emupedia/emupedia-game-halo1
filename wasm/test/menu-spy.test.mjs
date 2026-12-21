@@ -108,7 +108,7 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0], border = null, dpr = undefined, rowLinks = [] }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0], border = null, dpr = undefined, rowLinks = [], menuHeight = 400 }) {
 	const classes = new Map();
 	const gaps = {}, reaches = {};
 	const links = screenTops.map((top, at) => {
@@ -135,7 +135,10 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	// (the masthead, when the page has one: a box of the height it is given, at the top of the window)
 	const header = masthead === null ? null : { getBoundingClientRect: () => ({ top: 0, bottom: masthead.height, height: masthead.height }) };
 	const rows = rowLinks.map((id) => ({ getAttribute: () => `#${id}`, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } }));
-	const menu = { querySelectorAll: () => links, getBoundingClientRect: () => ({ top: menuTop, bottom: menuTop + 400 }) };
+	const scrolls = [];
+	// (a menu that is a strip scrolls along: its width, and where each item is in it)
+	links.forEach((link, at) => { link.offsetLeft = 16 + at * 120; link.offsetWidth = 100; });
+	const menu = { querySelectorAll: () => links, getBoundingClientRect: () => ({ top: menuTop, bottom: menuTop + menuHeight }), clientWidth: 300, scrollTo: (options) => { scrolls.push(options); } };
 	const document = {
 		querySelector: (selector) => (/masthead/.test(selector) ? header : menu),
 		getElementById: (id) => (id === 'launcher' ? launcher : sections[id] ?? null),
@@ -146,7 +149,7 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	const current = () => [...classes].filter(([, set]) => set.has('menu-current')).map(([id]) => id);
 	const frame = () => { while (frames.length) frames.shift()(); };
 	const runTimers = () => { while (timers.length) timers.shift()(); frame(); };
-	return { document, window, links, rows, listeners, launcher, properties, gaps, reaches, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
+	return { document, window, links, rows, scrolls, listeners, launcher, properties, gaps, reaches, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
 }
 
 test('the menu is set once the page is up, and follows the scroll, a frame after each scroll event', () => {
@@ -193,6 +196,48 @@ test('a link in a screen to another screen (the Game data and Mods rows of Ready
 	assert.equal(page.rows[1].listeners.click, undefined);
 });
 
+// ---- a menu that is a strip (a narrow window: the items are chips in a row under the masthead), not a column beside the screens
+
+test('with the items in a row the current screen is the last whose top has passed under the strip: no item is beside any screen, and the end of the page has the last one', () => {
+	// (the strip is from 56 to 112; the line is 24 under it)
+	const at = (tops, options = {}) => { const page = fakePage({ screenTops: tops, itemTops: [70, 70, 70, 70], menuTop: 56, menuHeight: 56, ...options }); menuSpy(page.document, page.window); return page; };
+	assert.deepEqual(at([-900, -100, 600, 1500]).current(), ['s2-panel'], 's2 has passed under the strip and s3 has not');
+	assert.deepEqual(at([-900, -100, 130, 1500]).current(), ['s3-panel'], 'a screen whose top is 24 under the strip counts');
+	assert.deepEqual(at([-900, -100, 137, 1500]).current(), ['s2-panel'], 'and one a pixel lower does not');
+	assert.deepEqual(at([200, 800, 1500, 2200]).current(), ['s1-panel'], 'at the top of the page the first');
+	assert.deepEqual(at([-5000, -3000, -2000, -300], { scrollY: 4300, scrollHeight: 5000, innerHeight: 800 }).current(), ['s4-panel'], 'at the end of the page the last');
+});
+
+test('with the items in a row no screen is told how far its item is: the item is not beside it, and the screen has its own corners', () => {
+	const page = fakePage({ screenTops: [-900, -100, 600], itemTops: [70, 70, 70], menuTop: 56, menuHeight: 56 });
+	menuSpy(page.document, page.window);
+	assert.deepEqual(page.gaps['s2-panel'] ?? {}, {});
+	assert.deepEqual(page.gaps['s1-panel'] ?? {}, {});
+	// (and a column of items beside the screens is told, as it was)
+	const column = fakePage({ screenTops: [-900, -100, 600], itemTops: [200, 262, 324] });
+	menuSpy(column.document, column.window);
+	assert.ok(column.gaps['s2-panel']['--clear-top']);
+});
+
+test('the strip scrolls along to the current item, to its middle, once for each change of the current item and never past its start', () => {
+	const page = fakePage({ screenTops: [-900, -100, 600, 1500], itemTops: [70, 70, 70, 70], menuTop: 56, menuHeight: 56 });
+	menuSpy(page.document, page.window);
+	// (the second of four: 136 from the start of the strip, 100 wide, in a strip 300 wide: its middle is 150 in, so the strip goes to 136 - 100 = 36)
+	assert.deepEqual(page.scrolls, [{ left: 36, behavior: 'smooth' }]);
+	page.listeners.scroll(); page.frame();
+	assert.equal(page.scrolls.length, 1, 'not again while the item is the same');
+	page.setTops([-2000, -1200, -500, 100]);
+	page.listeners.scroll(); page.frame();
+	assert.deepEqual(page.scrolls.at(-1), { left: 276, behavior: 'smooth' });
+	page.setTops([100, 800, 1500, 2200]);
+	page.listeners.scroll(); page.frame();
+	assert.deepEqual(page.scrolls.at(-1), { left: 0, behavior: 'smooth' }, 'the first item is at the start of the strip: not before it');
+	// (a column does not scroll along)
+	const column = fakePage({ screenTops: [-900, -100, 600], itemTops: [200, 262, 324] });
+	menuSpy(column.document, column.window);
+	assert.deepEqual(column.scrolls, []);
+});
+
 test('with the launcher hidden (the game is on) nothing is changed', () => {
 	const page = fakePage({ screenTops: [-900, -100, 600] });
 	menuSpy(page.document, page.window);
@@ -205,11 +250,11 @@ test('with the launcher hidden (the game is on) nothing is changed', () => {
 
 test('the line is under the masthead, which stays at the top: a screen counts as reached once its title is just below it, and the page says how tall the masthead is', () => {
 	// (the line is 24 px below the masthead's bottom: the same screen, at 240, is reached under a masthead of 250 and not yet under one of 142)
-	const tall = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 250 }, itemTops: [-5000, -5000, -5000] });      // (no item is beside its screen: the line decides)
+	const tall = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 250 }, itemTops: [-5000, -4940, -4880] });      // (no item is beside its screen: the line decides)
 	menuSpy(tall.document, tall.window);
 	assert.deepEqual(tall.current(), ['s2-panel'], 'a screen at 240 is just under a masthead of 250 and 24 below its line');
 	assert.equal(tall.properties['--masthead-h'], '250px');
-	const short = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 142 }, itemTops: [-5000, -5000, -5000] });
+	const short = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 142 }, itemTops: [-5000, -4940, -4880] });
 	menuSpy(short.document, short.window);
 	assert.deepEqual(short.current(), ['s1-panel'], 'the same screen is not yet reached with a masthead of 142: its line is at 166');
 	assert.equal(short.properties['--masthead-h'], '142px');

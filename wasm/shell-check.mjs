@@ -755,6 +755,108 @@ async function main() {
 				same([mods.tag, mods.href, mods.hash, mods.current, mods.beside, mods.seen, mods.arrow], ['A', '#mods-panel', '#mods-panel', 'Mods', true, true, '""'], 'the Mods row (the same)');
 				await chrome.evaluate(`window.scrollTo(0, 0)`);
 			}],
+			['phone-layout: on a phone the page does not scroll sideways, the masthead is one line, the six items are chips in one row that stays under it, a chip takes its screen to just under the two and the chosen chip follows the page, what a thumb touches is 44 px, and a phone on its side has no masthead', async () => {
+				const measure = (script) => chrome.evaluate(`(async () => { const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); ${script} })()`);
+				const phone = async (width, height) => {
+					await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenWidth: width, screenHeight: height });
+					await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+					await sleep(900);
+				};
+				// (a chip is clicked where it is, and the screen that it names is looked for: how far under the strip its top is, and which chip is chosen)
+				const take = (label) => measure(`
+					window.scrollTo(0, 0); await wait(400);
+					const chip = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)});
+					chip.scrollIntoView({ inline: 'center', block: 'nearest' }); await wait(300);
+					chip.click();
+					await wait(1800);
+					const menu = document.querySelector('#launcher .menu'), now = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(chip.getAttribute('href').slice(1));
+					const at = now.getBoundingClientRect();
+					return { chosen: now.textContent, top: Math.round(screen.getBoundingClientRect().top - menu.getBoundingClientRect().bottom), inWindow: at.left >= 0 && at.right <= innerWidth, hash: location.hash, href: chip.getAttribute('href') };`);
+				const labels = ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'About'];
+				try {
+					await phone(390, 844);
+					const got = await measure(`
+						window.scrollTo(0, 0); await wait(500);
+						const rect = (e) => e.getBoundingClientRect(), menu = document.querySelector('#launcher .menu'), chips = [...menu.querySelectorAll(':scope > a')];
+						const out = { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), title: Math.round(rect(document.querySelector('#launcher .masthead h1')).height),
+							rows: [...new Set(chips.map((a) => Math.round(rect(a).top)))].length, shortest: Math.round(Math.min(...chips.map((a) => rect(a).height))), strip: [Math.round(rect(menu).top), Math.round(rect(menu).height)], note: getComputedStyle(document.querySelector('#launcher .menu-note')).display };
+						window.scrollTo(0, 3000); await wait(500);
+						out.stuck = [Math.round(rect(document.querySelector('#launcher .masthead')).top), Math.round(rect(menu).top)];
+						window.scrollTo(0, 0); await wait(300);
+						return out;`);
+					same(got.sideways, [390, 390], 'the width of the page, and of the window: the page does not scroll sideways');
+					assert(got.masthead >= 56 && got.masthead <= 72, `the masthead is ${got.masthead} px tall`);
+					assert(got.title <= 32, `the name in the masthead is ${got.title} px tall: it is on more than one line`);
+					same([got.rows, got.strip, got.note], [1, [got.masthead, 56], 'none'], 'the rows of chips, the strip (top, height: under the masthead), and the note under the menu');
+					assert(got.shortest >= 44, `the shortest chip is ${got.shortest} px tall`);
+					same(got.stuck, [0, got.masthead], 'where the masthead and the strip are when the page is scrolled down (stuck, the one under the other)');
+					for (const label of labels) {
+						const state = await take(label);
+						same([state.chosen, state.hash, state.inWindow], [label, state.href, true], `${label}: the chosen chip, where it went, the chip in view`);
+						assert(state.top >= 11 && (state.top <= 13 || label === 'Play' || label === 'About'), `${label}: the screen is ${state.top} px under the strip, a link takes it to 12`);
+					}
+					// (a thumb: a real tap on a chip of the strip)
+					await chrome.evaluate(`window.scrollTo(0, 0)`);
+					await sleep(500);
+					const place = await chrome.evaluate(`(() => { const a = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === 'Game data'); a.scrollIntoView({ inline: 'center', block: 'nearest' }); return new Promise((resolve) => setTimeout(() => { const r = a.getBoundingClientRect(); resolve({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); }, 500)); })()`);
+					await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: place.x, y: place.y }] });
+					await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+					await sleep(1800);
+					same(await chrome.evaluate(`[document.querySelector('#launcher .menu .menu-current').textContent, location.hash]`), ['Game data', '#data-panel'], 'a tap on the chip (the chosen chip, where it went)');
+					// (all the way down the page: the chosen chip is the last screen whose top has passed under the strip, and the last at the end of the page, and every chip is the chosen one somewhere)
+					const walk = await measure(`
+						const bad = [], chosen = [], screens = [...document.querySelectorAll('#launcher .screens .screen')];
+						window.scrollTo(0, 0); await wait(400);
+						for (let y = 0; ; y += 97) {
+							const max = document.documentElement.scrollHeight - innerHeight;
+							window.scrollTo(0, Math.min(y, max)); await wait(70);
+							const line = document.querySelector('#launcher .menu').getBoundingClientRect().bottom + 24, link = document.querySelector('#launcher .menu .menu-current');
+							const want = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? screens[screens.length - 1] : [...screens].reverse().find((s) => s.getBoundingClientRect().top <= line - 1) || screens[0];
+							const edge = screens.some((s) => Math.abs(s.getBoundingClientRect().top - line) <= 3);
+							if (chosen[chosen.length - 1] !== link.textContent) chosen.push(link.textContent);
+							if (!edge && link.getAttribute('href').slice(1) !== want.id) bad.push([Math.round(scrollY), link.textContent, want.id]);
+							if (y >= max + 97) break;
+						}
+						window.scrollTo(0, 0);
+						return { bad, chosen };`);
+					same(walk.bad, [], 'the places where the chosen chip is not the screen that has passed under the strip: [scroll, chip, screen]');
+					same(walk.chosen, labels, 'the chips that are chosen as the page is scrolled to its end');
+					// (what a thumb touches: every button, link and row that is on the screen is 44 px tall at least, a server's button is as wide as its row and under its words, a row that opens another place is two lines)
+					const taps = await measure(`
+						const list = document.getElementById('servers-list'), kept = [...list.childNodes];
+						const item = document.createElement('li'), label = document.createElement('span'), join = document.createElement('button');
+						const name = Object.assign(document.createElement('span'), { className: 'name', textContent: 'A server with a longish name' }), detail = Object.assign(document.createElement('span'), { className: 'detail', textContent: 'b30, Slayer, 4/16 players, eu, dedicated, by someone' });
+						label.append(name, detail); join.textContent = 'Play here'; item.append(label, join); list.replaceChildren(item);
+						await wait(300);
+						const small = [], seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+						for (const e of document.querySelectorAll('#launcher button, #launcher .button, #launcher a.row, #launcher summary.row, #launcher .menu > a, #launcher .button-bar.links a')) {
+							if (!seen(e)) continue;
+							const r = e.getBoundingClientRect();
+							if (r.height < 44) small.push((e.id || e.textContent.trim().slice(0, 24)) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+						}
+						const rowBox = item.getBoundingClientRect(), joinBox = join.getBoundingClientRect(), under = detail.getBoundingClientRect().bottom <= joinBox.top;
+						list.replaceChildren(...kept);
+						const row = document.getElementById('summary-data'), look = getComputedStyle(row), words = document.querySelector('#summary-data .row-label').getBoundingClientRect(), value = document.querySelector('#summary-data .row-value').getBoundingClientRect();
+						const maps = getComputedStyle(document.getElementById('download-list'));
+						return { small, join: [joinBox.width >= rowBox.width - 44, under], row: [look.display, Math.round(words.left) === Math.round(value.left), value.top >= words.bottom - 2], maps: [maps.maxHeight, maps.overflowY] };`);
+					same(taps.small, [], 'what is on the screen and is shorter than 44 px');
+					same([taps.join, taps.row, taps.maps], [[true, true], ['grid', true, true], ['none', 'visible']], 'a server\'s button (as wide as its row, under its words), a row that opens another place (a grid, the name and the value one under the other), the list of maps (no height of its own, no scroll of its own)');
+					// (a phone on its side: no masthead, the strip at the top of the window, a chip takes its screen to just under it)
+					await phone(844, 390);
+					const side = await measure(`
+						window.scrollTo(0, 0); await wait(500);
+						const rect = (e) => e.getBoundingClientRect(), menu = document.querySelector('#launcher .menu');
+						return { sideways: [document.documentElement.scrollWidth, innerWidth], masthead: Math.round(rect(document.querySelector('#launcher .masthead')).height), strip: [Math.round(rect(menu).top), Math.round(rect(menu).height)] };`);
+					same(side, { sideways: [844, 844], masthead: 0, strip: [0, 56] }, 'a phone on its side (the width of the page and of the window, the masthead, the strip: top and height)');
+					const landscape = await take('Mods');
+					same([landscape.chosen, landscape.top], ['Mods', 12], 'on its side: a click on Mods (the chosen chip, how far under the strip its screen is)');
+				} finally {
+					await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+					await chrome.send('Emulation.clearDeviceMetricsOverride', {});
+					await sleep(500);
+					await chrome.evaluate(`window.scrollTo(0, 0)`);
+				}
+			}],
 			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
 				const got = await chrome.evaluate(`(async () => {
 					const stamp = await (await fetch('version.json', { cache: 'no-cache' })).json();

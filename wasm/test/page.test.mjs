@@ -411,7 +411,7 @@ test('the lines of the launcher are as thick as the border of the chosen item of
 test('the menu of the launcher touches the content beside it, with no gap between them: its chosen item is open at the right, into the screen; where they wrap, one above the other, there is a gap between them as before', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	assert.match(css, /#launcher \.layout \{[^}]*\bgap:\s*40px 0;/, 'no space between the columns, 40 px between the rows when they wrap');
-	assert.match(css, /#launcher \.layout \{ padding: 24px 16px 48px; gap: 24px 0; \}/, 'and on a narrow window');
+	assert.match(css, /@media \(max-width: 938px\) \{[\s\S]*?#launcher \.layout \{ display: block; padding: 0 16px 48px; \}/, 'and where the menu is a strip above the screens (938 px and less), the layout is a block, with no gap to keep');
 	assert.doesNotMatch(css, /#launcher \.layout \{[^}]*\bgap:\s*(?:40|24)px;/, 'no gap of one length, which is the columns\' too');
 });
 
@@ -469,6 +469,122 @@ test('the first screen starts with the corner that its item has before menu-spy.
 	assert.equal([...page.matchAll(/\sstyle="--clear-top/g)].length, 1, 'no other screen does');
 });
 
+// ---- the launcher on a narrow window: a phone, and a tablet that is upright (style.css: 938 px and less is where the menu stops being a column beside the screens, 640 px and less is a phone)
+
+const narrowCss = () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const block = (query) => new RegExp(`@media \\(${query}\\) \\{\\n([\\s\\S]*?)\\n\\}`).exec(css)?.[1] ?? '';
+	const rule = (text, selector) => new RegExp(`(?:^|\\n)\\s*${selector.replace(/[.#>*:[\]()"=+~]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(text)?.[1] ?? '';
+	return { css, narrow: block('max-width: 938px'), phone: block('max-width: 640px'), rule };
+};
+
+test('on a narrow window the menu is a strip of chips, stuck under the masthead and scrolling along, and the screens go one under another with room for the two to be over them', () => {
+	const { narrow, rule } = narrowCss();
+	assert.ok(narrow, 'a block of rules for 938 px and less, where the menu is no longer beside the screens (939 px and more)');
+	assert.match(rule(narrow, '#launcher'), /--tabs-h:\s*56px/);
+	const layout = rule(narrow, '#launcher .layout');
+	assert.match(layout, /display:\s*block/);
+	assert.match(layout, /padding:\s*0 16px 48px/);
+	const menu = rule(narrow, '#launcher .menu');
+	assert.match(menu, /position:\s*sticky/);
+	assert.match(menu, /top:\s*var\(--masthead-h\)/, 'under the masthead, which stays at the top');
+	assert.match(menu, /flex-direction:\s*row/);
+	assert.match(menu, /height:\s*var\(--tabs-h\)/);
+	assert.match(menu, /overflow-x:\s*auto/);
+	assert.match(menu, /z-index:\s*[1-9]/, 'over the screens that scroll under it');
+	assert.match(menu, /background:\s*#[0-9a-f]{6}/i, 'a fill that hides what scrolls under it');
+	assert.match(menu, /border-bottom:\s*var\(--edge-width\) solid var\(--edge\)/);
+	assert.match(menu, /scrollbar-width:\s*none/);
+	const chip = rule(narrow, '#launcher .menu > a');
+	assert.match(chip, /flex:\s*none/);
+	assert.match(chip, /border-radius:\s*10px/, 'a chip, not the left end of a panel');
+	assert.match(chip, /white-space:\s*nowrap/);
+	assert.match(chip, /font:\s*900 16px\/20px/);
+	assert.match(rule(narrow, '#launcher .menu-note'), /display:\s*none/, 'the Discord link is in About, which has it');
+	// (a screen that a link has taken to the top stops under both: the masthead and the strip)
+	const screen = rule(narrow, '#launcher .screen');
+	assert.match(screen, /scroll-margin-top:\s*calc\(var\(--masthead-h\) \+ var\(--tabs-h\) \+ 12px\)/);
+	// (no item is beside a screen here, so no corner of one is the length of an edge that its item leaves: every corner is round, from the first frame, whatever menu-spy.js has not yet said)
+	assert.match(screen, /--round-top:\s*var\(--screen-radius\)/);
+	assert.match(screen, /--round-bottom:\s*var\(--screen-radius\)/);
+	assert.match(rule(narrow, '#launcher'), /-webkit-tap-highlight-color:\s*transparent/, 'a tap is the chip or the button lighting, not the browser\'s grey over it');
+	assert.match(menu, /overscroll-behavior-x:\s*contain/, 'a swipe along the strip that reaches its end is not a swipe back to the page before');
+	// (a touch has no pointer to leave: the chip that was touched stays lit while the chosen chip moves on)
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const touch = /@media \(max-width: 938px\) and \(hover: none\) \{\n([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+	assert.match(rule(touch, '#launcher .menu > a:hover:not(.menu-current)'), /color:\s*var\(--label\)/);
+	const screens = rule(narrow, '#launcher .screens');
+	assert.match(screens, /padding-top:\s*16px/, 'room between the strip and the first screen');
+	assert.match(screens, /gap:\s*16px/, 'and between the screens: a thumb is wider than a pointer');
+	assert.match(rule(narrow, '#launcher .menu > a:first-child'), /margin-left:\s*auto/, 'the chips are in the middle when they all fit (a tablet), and at the left when they scroll');
+	assert.match(rule(narrow, '#launcher .menu > a:last-of-type'), /margin-right:\s*auto/);
+});
+
+test('on a narrow window the masthead is one line, the icon and the name, 60 px, because it stays at the top with the strip under it: the name is sized to the width, and the line under it is gone', () => {
+	const { narrow, rule } = narrowCss();
+	const inner = rule(narrow, '#launcher .masthead-inner');
+	assert.match(inner, /flex-wrap:\s*nowrap/);
+	assert.match(inner, /padding:\s*11px 16px/);
+	assert.match(rule(narrow, '#launcher .masthead img'), /width:\s*36px;\s*height:\s*36px/);
+	const title = rule(narrow, '#launcher .masthead h1');
+	assert.match(title, /font-size:\s*clamp\(14px, calc\(\(100vw - 80px\) \/ 14\.2\), 28px\)/, 'the name is about 14 times as wide as its type is tall: it fits the width that the icon and the padding leave');
+	assert.match(title, /white-space:\s*nowrap/);
+	assert.match(rule(narrow, '#launcher .tagline'), /display:\s*none/);
+	assert.match(rule(narrow, '#launcher'), /--masthead-h:\s*60px/, 'what it is until menu-spy.js has measured it: the strip is not moved when it does');
+});
+
+test('in a window that is not tall (a phone on its side) there is no masthead, for the strip and the screens to have the window: 116 px of 390 is more than a title is worth', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const short = /@media \(max-width: 938px\) and \(max-height: 500px\) \{\n([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+	assert.ok(short, 'rules for a narrow window that is also short');
+	assert.match(/(?:^|\n)\s*#launcher \.masthead\s*\{([^}]*)\}/.exec(short)?.[1] ?? '', /display:\s*none/);
+	assert.match(/(?:^|\n)\s*#launcher\s*\{([^}]*)\}/.exec(short)?.[1] ?? '', /--masthead-h:\s*0px/, 'the strip sticks to the top, and the screens stop under it');
+});
+
+test('on a phone the rows that open another place are two lines, the name over what they say, with the arrow at the right, and the servers, the downloads and the buttons are made for a thumb', () => {
+	const { phone, rule } = narrowCss();
+	const row = rule(phone, '#launcher .fold > summary.row, #launcher a.row');
+	assert.match(row, /display:\s*grid/);
+	assert.match(row, /grid-template-columns:\s*1fr auto/);
+	assert.match(row, /grid-template-areas:\s*"label arrow" "value arrow"/);
+	assert.match(rule(phone, '#launcher .fold > summary.row .row-value, #launcher a.row .row-value'), /grid-area:\s*value[^}]*text-align:\s*left/);
+	assert.match(rule(phone, '#launcher .fold > summary.row::after, #launcher a.row::after'), /grid-area:\s*arrow/);
+	assert.match(rule(phone, '#launcher .row-value'), /text-align:\s*left/, 'a value that does not fit beside its name goes under it, and is then where the name is, not at the other edge');
+	const server = rule(phone, '#launcher .servers li');
+	assert.match(server, /flex-wrap:\s*wrap/, 'the name and the details over the button');
+	assert.match(rule(phone, '#launcher .servers li > span'), /flex:\s*1 1 100%/);
+	assert.match(rule(phone, '#launcher .servers li button'), /flex:\s*1 1 100%[^}]*min-height:\s*44px/);
+	const list = rule(phone, '#launcher .downloads');
+	assert.match(list, /max-height:\s*none/, 'the page scrolls, not a box in it');
+	assert.match(list, /overflow:\s*visible/);
+	assert.match(rule(phone, '#launcher .downloads button'), /min-height:\s*44px/);
+	assert.match(rule(phone, '#launcher .button-bar'), /flex-direction:\s*column[^}]*align-items:\s*stretch/);
+	assert.match(rule(phone, '#launcher .button-bar > button, #launcher .button-bar > .button'), /width:\s*100%[^}]*min-height:\s*48px/);
+	assert.match(rule(phone, '#launcher .button-bar.links'), /flex-direction:\s*row/, 'the links of About stay in a row');
+	assert.match(rule(phone, '#launcher .button-bar.links a'), /padding:\s*12px 6px/, 'and are tall enough to touch');
+	assert.match(rule(phone, '#launcher button.play'), /min-width:\s*0/);
+	assert.match(rule(phone, '#launcher .part-head'), /flex-direction:\s*column[^}]*align-items:\s*stretch/, 'the title over its buttons');
+	assert.match(rule(phone, '#launcher .part-actions, #launcher .part-actions > #room-panel'), /flex-direction:\s*column[^}]*align-items:\s*stretch/);
+	assert.match(rule(phone, '#launcher .part-actions button'), /width:\s*100%[^}]*min-height:\s*48px/);
+	assert.match(rule(phone, '#launcher .mods button'), /min-height:\s*44px/);
+	assert.match(rule(phone, '#launcher input[type="text"]'), /width:\s*calc\(100% - 32px\)/);
+	assert.match(rule(phone, '#launcher .map-state'), /min-width:\s*0/, 'the room for the name of a map is not taken by a column that says Ready for the maps that are');
+	assert.match(rule(phone, '#launcher .map-state:empty'), /display:\s*none/);
+	assert.match(rule(phone, '#launcher .servers li'), /padding:\s*12px 18px 14px/, 'the same at both sides, for the button under the words');
+});
+
+test('on a narrow window a label that is a help text is a block, so that its second line starts where its first does, not at the edge of the screen (a wide one has one line and is as it was)', () => {
+	const { css, narrow, rule } = narrowCss();
+	assert.match(rule(narrow, '#launcher label.help'), /display:\s*block/);
+	assert.equal(rule(css.replace(/@media \(max-width: 938px\) \{[\s\S]*?\n\}/, ''), '#launcher label.help'), '');
+});
+
+test('the rules of the narrow window are the old small-screen rules, not beside them: nothing of the menu as a column is left for 640 px and less', () => {
+	const { phone } = narrowCss();
+	assert.doesNotMatch(phone, /#launcher \.layout \{ padding: 24px 16px 48px; gap: 24px 0; \}/);
+	assert.doesNotMatch(phone, /#launcher \.menu > a \{ font-size: 19px/);
+});
+
 test('the page keeps its own title while the game runs: boot.js starts the title keeper, and its files are in the page', () => {
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
 	assert.match(boot, /import \{ titleKeeper \} from '\.\/title-keeper\.js';/);
@@ -483,7 +599,8 @@ test('the screens are as far apart as the items of the menu are (one length, --m
 	assert.match(rule('#launcher'), /--menu-gap:\s*8px/, 'a multiple of 4 px, like every length that the menu and its screens are placed by (see the test of the lengths below)');
 	assert.match(rule('#launcher .menu'), /\bgap:\s*var\(--menu-gap\)/, 'the items');
 	assert.match(rule('#launcher .screens'), /\bgap:\s*var\(--menu-gap\)/, 'the screens: not further apart than the items, or there are places of the page where the chosen item is half in a gap');
-	assert.doesNotMatch(css, /#launcher \.screens \{[^}]*\bgap:\s*\d/, 'no length of its own');
+	// (not on a narrow window, where the items are chips above the screens and none is beside one: they have a gap of their own there, which its own test has)
+	assert.doesNotMatch(css.replace(/@media \(max-width: 938px\) \{[\s\S]*?\n\}/, ''), /#launcher \.screens \{[^}]*\bgap:\s*\d/, 'no length of its own');
 	// (the menu sticks and stands beside the screens from 939 px: there the box of the last screen reaches down far enough for the screen to reach its own item at the end of the page, in a window taller
 	// than the page needs; the screen is as tall as its words and the room is below it, outside it; menu-spy.js says how far the last item is below the top of the menu)
 	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
