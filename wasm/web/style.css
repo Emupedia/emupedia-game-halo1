@@ -89,6 +89,11 @@ html, body { background: var(--ground); }
 #launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: 1px solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .button-bar.links a { position: relative; top: 0.11em; }
+/* links: the bright blue, a paler one once they are visited (the browser's own colours, a lavender, are not the theme's), and white with a glow under the pointer.  The menu's items are links with colours of their own. */
+#launcher .button-bar.links a, #launcher .menu-note a, #launcher .help a, #launcher .note a { color: var(--edge-bright); }
+#launcher .button-bar.links a:visited, #launcher .menu-note a:visited, #launcher .help a:visited, #launcher .note a:visited { color: var(--soft); }
+#launcher .button-bar.links a:hover, #launcher .menu-note a:hover, #launcher .help a:hover, #launcher .note a:hover { color: var(--text); text-shadow: 0 0 10px var(--glow); }
+#launcher .button-bar.links a:focus-visible, #launcher .menu-note a:focus-visible, #launcher .help a:focus-visible, #launcher .note a:focus-visible { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
 /* a row: the unselected option's translucent bar, a selected one the
    redraws' panel with the blue edge; its label in blue, its value white.  The padding is 8px at the 16px size, moved down by 0.11em (9.76px above, 6.24px below), the offset of the
    label font's capitals (see the buttons' rule), so that the labels are in the middle; it is not written with calc(), which the design detector reads as no padding. */

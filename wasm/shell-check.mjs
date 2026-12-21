@@ -468,6 +468,12 @@ async function main() {
 					assert(server.gapAtRight >= 6 && server.gapAtRight <= 14, `a server's button is ${server.gapAtRight} px from the right edge of its row`);
 				}
 			}],
+			['launcher-links: the links of the launcher are in the bright blue of the theme, not the browser\'s lavender', async () => {
+				// (a computed style never says a link is visited, so this is the colour of one that is not)
+				const colours = await chrome.evaluate(`[...document.querySelectorAll('#about-panel .button-bar.links a, #launcher .menu-note a')].map((a) => [a.textContent, getComputedStyle(a).color])`);
+				assert(colours.length >= 5, `the launcher has ${colours.length} of its links`);
+				for (const [text, colour] of colours) same(colour, 'rgb(54, 175, 255)', `the colour of ${text}`);
+			}],
 			['Play starts the game inside the shell', async () => {
 				await startGame();
 				same(await chrome.evaluate(`!!document.querySelector('#stage #frame #canvas')`), true, 'the canvas is inside the stage\'s frame');

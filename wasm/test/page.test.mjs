@@ -145,6 +145,29 @@ test('This browser is a row of Ready to play with an arrow, which opens the brow
 	assert.match(boot, /try \{\s*browserFold\(document\);\s*\} catch/);
 });
 
+test('the launcher has no long explainers: not under the menu, and not in About', () => {
+	const shown = page.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
+	assert.doesNotMatch(shown, /crouch is C|Ctrl would close the tab/, 'the note under the menu about the keyboard');
+	assert.doesNotMatch(shown, /inside Emupedia's EmuShell|as OpenCE made it/, 'the paragraph of About about EmuShell');
+	// (what stays: the menu's one note, the link to Discord, and the notice that the project is not affiliated with Microsoft or Bungie)
+	assert.equal((shown.match(/class="menu-note"/g) ?? []).length, 1);
+	assert.match(shown, /<p class="menu-note"><a href="https:\/\/discord\.gg\/[^"]+" rel="noopener">Join us on Discord<\/a><\/p>/);
+	assert.match(shown, /not affiliated with Microsoft or Bungie/);
+});
+
+test('the links of the launcher are in the theme\'s blues, visited or not, and not in the browser\'s lavender', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const where = '#launcher \\.button-bar\\.links a, #launcher \\.menu-note a, #launcher \\.help a, #launcher \\.note a';
+	const rule = (state) => new RegExp(`(?:^|\\n)${where.replace(/, /g, `${state}, `)}${state}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	assert.match(rule(''), /color:\s*var\(--edge-bright\)/, 'the bright blue');
+	assert.match(rule(':visited'), /color:\s*var\(--soft\)/, 'a paler blue once visited, not a purple');
+	assert.match(rule(':hover'), /color:\s*var\(--text\)/);
+	assert.ok(css.indexOf(`:visited, #launcher .menu-note a:visited`) < css.indexOf(`:hover, #launcher .menu-note a:hover`), 'hover comes after visited, so that it wins');
+	assert.doesNotMatch(css, /#9e9eff|rgb\(158,\s*158,\s*255\)|purple|violet/i);
+	// (the menu's items are its own: they are links too, in the label blue, and are not changed here)
+	assert.doesNotMatch(css, /#launcher a\b[^{]*\{/, 'no rule for every link, which would take the menu\'s from it');
+});
+
 test('the masthead stays at the top of the window and the background stays where it is as the launcher scrolls, and the screens and the menu keep clear of the masthead', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
