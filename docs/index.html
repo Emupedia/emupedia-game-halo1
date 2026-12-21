@@ -12,6 +12,7 @@
 <!-- the shell's style sheet first: it sets rules for html, body and main that the page's own, which comes after it, puts right for the launcher -->
 <link rel="stylesheet" href="shell/style.css">
 <link rel="stylesheet" href="style.css">
+<meta name="halo-no-threads" content="halo-st.js">
 </head>
 <body>
 <!-- Every id below is one that OpenCE's app.js looks up (its index.html has them all): wasm/test/page.test.mjs and pack-web.mjs check it. The scripts are OpenCE's, unchanged. -->
@@ -297,6 +298,8 @@
   <button id="update-button">Update</button>
 </div>
 
+<!-- the build of the game with no threads, for ?coi=0 and for a page that cannot have threads (coi-zero.js runs before OpenCE's scripts, which it gives what they ask for when that build is to run) -->
+<script src="coi-zero.js"></script>
 <script src="touch.js"></script>
 <script src="net.js"></script>
 <script src="p2p.js"></script>
