@@ -106,6 +106,10 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	assert.match(head, /<button id="room-create">Create server<\/button>/);
 	assert.match(head, /<button id="room-copy" hidden>/);
 	assert.match(head, /<button id="room-leave" hidden>/);
+	// (Refresh list is at the right of them, in the title's row: not in a bar of its own under the list)
+	assert.match(head, /<button id="servers-refresh">Refresh list<\/button>/);
+	assert.ok(head.indexOf('id="room-create"') < head.indexOf('id="servers-refresh"') && head.indexOf('id="room-leave"') < head.indexOf('id="servers-refresh"'), 'after the room\'s buttons');
+	assert.doesNotMatch(/<div class="part" id="servers-panel"[\s\S]*?<\/section>/.exec(page)?.[0] ?? '', /class="button-bar"/, 'no bar of buttons under the list');
 	const shown = page.replace(/<!--[\s\S]*?-->/g, '');
 	assert.doesNotMatch(shown, /Play together|Create a room|Play here/, 'nothing that is shown is called by the old names');
 	assert.match(shown, /Join server starts the game and joins the one you choose/);
@@ -114,7 +118,7 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	assert.match(boot, /import \{ serverLabels \} from '\.\/servers-labels\.js';/);
 	assert.match(boot, /try \{\s*serverLabels\(document\);\s*\} catch/);
 	const inside = idsInside(page, 'servers-head');
-	for (const id of ['servers-title', 'room-panel', 'room-title', 'room-create', 'room-copy', 'room-leave']) assert.ok(inside.includes(id), `#${id} is in the title row`);
+	for (const id of ['servers-title', 'room-panel', 'room-title', 'room-create', 'room-copy', 'room-leave', 'servers-refresh']) assert.ok(inside.includes(id), `#${id} is in the title row`);
 	assert.match(page, /<p id="room-status" class="help">[^<]*create a server/);
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:>*]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
@@ -122,6 +126,23 @@ test('Create server is at the right end of the Servers title, with the buttons t
 	assert.match(rule('#launcher .servers li'), /flex-wrap:\s*nowrap/, 'the button does not wrap under the words');
 	assert.match(rule('#launcher .servers li > span'), /flex:\s*1 1 0/);
 	assert.match(rule('#launcher .servers button'), /flex:\s*none[^;]*;[^}]*margin-left:\s*auto/);
+});
+
+test('Game data has the controls for a disc image or a folder of maps in a block of their own, which the page hides when the site offers the maps for download, and nothing it says is untrue then', () => {
+	const shown = page.replace(/<!--[\s\S]*?-->/g, '');
+	const inside = idsInside(page, 'import-block');
+	for (const id of ['image-label', 'image-input', 'folder-label', 'folder-input']) assert.ok(inside.includes(id), `#${id} is in the block of the import (OpenCE's script looks for it)`);
+	assert.ok(page.indexOf('id="import-block"') < page.indexOf('id="download-block"'));
+	// (what is in the block is true where it is shown, a site that offers no maps; the words that stay beside the downloads are true beside them)
+	assert.doesNotMatch(shown, /No disc image\?/);
+	assert.match(shown, /<p class="help">The maps are downloaded one map at a time\./);
+	assert.doesNotMatch(/<meta name="description"[^>]*>/.exec(page)?.[0] ?? '', /disc image/);
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'map-download.js'), 'utf8');
+	assert.match(module, /reveal\(\) \{ \$\('download-block'\)\.hidden = false; \$\('import-block'\)\.hidden = true; \}/);
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ launcherWords \} from '\.\/launcher-words\.js';/);
+	assert.match(boot, /try \{\s*launcherWords\(document\);\s*\} catch/);
+	assert.match(boot, /remedy: \(\) => \(document\.getElementById\('download-block'\)\?\.hidden === false/);
 });
 
 test('Settings and data is a part of the Game data screen, after the maps, with its ids and buttons, and has no item in the menu', () => {
@@ -184,6 +205,55 @@ test('the link to Discord under the menu has the Discord icon before its words: 
 	assert.match(css, /#launcher \.menu-note svg \{[^}]*flex:\s*none/, 'and keeps its size');
 });
 
+test('every button of the page has an icon before its words, drawn by the style so that the words can change under it, in the colour of the words', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	// the icon of each button, by its id (or the selector of the ones that the page's scripts make: a server's button, the Delete of a map, the Remove of a mod)
+	const icons = {
+		'#launcher #play': 'play', '#launcher #download-play-stop': 'stop', '#launcher #download-stop': 'stop', '#launcher #download-needed-start': 'download', '#launcher #download-start': 'download',
+		'#launcher #room-create': 'server', '#launcher #room-copy': 'link', '#launcher #room-leave': 'leave', '#launcher #servers-refresh': 'refresh', '#launcher .servers button': 'join',
+		'#launcher #image-label': 'disc', '#launcher #folder-label': 'folder', '#launcher #persist': 'save', '#launcher #export-saves': 'upload', '#launcher #download-log': 'download', '#launcher #delete-data': 'trash',
+		'#launcher #ce-files-label': 'file', '#launcher #ce-folder-label': 'folder', '#launcher #mcc-folder-label': 'layers', '#launcher #map-import-cancel': 'close', '#launcher #mod-label': 'folder',
+		'#launcher .downloads button': 'trash', '#launcher .mods button': 'trash',
+		'.invite #invite-copy': 'copy', '.invite #invite-close': 'close', '#map-progress #map-progress-cancel': 'close', '.toolbar #fullscreen': 'expand', '.toolbar #leave': 'power', '.toolbar #discord': 'discord',
+		'.sheet #fatal-log-download': 'download', '.sheet #fatal-reload': 'refresh', '.banner #update-button': 'download',
+	};
+	// (all the rules of a selector, as a button that a script makes has its look from several)
+	const marks = (selector) => [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.#>*[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))].map((found) => found[1]).join(' ');
+	for (const [selector, name] of Object.entries(icons)) {
+		const declared = marks(selector);
+		assert.match(declared, /--ic:\s*""/, `${selector} has an icon`);
+		assert.ok(declared.includes(`--icon: var(--i-${name})`), `${selector} has the ${name} icon: ${declared}`);
+	}
+	// (each icon is defined once, as a mask in the shape of a drawing that is as plain as the shell's: strokes of the colour of the words)
+	for (const name of new Set(Object.values(icons))) assert.equal([...css.matchAll(new RegExp(`--i-${name}:\\s*url\\("data:image/svg\\+xml,`, 'g'))].length, 1, `the ${name} icon is defined once`);
+	// the pseudo-element of every button is drawn only when the button has an icon, as a box of the colour of the words with the drawing as its mask
+	const base = /#launcher button::before[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(base, /content:\s*var\(--ic\)/);
+	assert.match(base, /background:\s*currentColor/);
+	assert.match(base, /mask:\s*var\(--icon\) center \/ contain no-repeat/);
+	assert.match(base, /flex:\s*none/);
+	assert.doesNotMatch(css, /--ic:\s*""[^}]*--ic:/, 'one declaration each');
+});
+
+test('the page has tooltips of its own in the theme, for what has a title, and boot.js starts them; a disabled button with a title lets the pointer through to what is under it', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:>*[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	// (the shell's own tooltips are spans of the class tip: the page's own are another class, so that its rule never reaches them)
+	assert.doesNotMatch(css, /(?:^|\n)\.tip\b/, 'no rule for the shell\'s class');
+	const tip = rule('.page-tip');
+	assert.match(tip, /position:\s*fixed/);
+	assert.match(tip, /border:\s*2px solid var\(--edge\)/);
+	assert.match(tip, /border-radius:\s*10px/);
+	assert.match(tip, /background:\s*rgba\(0, 14, 35/);
+	assert.match(tip, /font:\s*750 14px\/1\.45 var\(--label-font\)/);
+	assert.match(tip, /pointer-events:\s*none/);
+	assert.doesNotMatch(tip, /box-shadow:[^;]*(?:rgba\(\s*(?:5\d|3\d|34)|#36afff|#2299ff)/, 'a neutral shadow, not a glow');
+	assert.match(rule('#launcher button:disabled[title]'), /pointer-events:\s*none/);
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ tooltips \} from '\.\/tooltips\.js';/);
+	assert.match(boot, /try \{\s*tooltips\(document\);\s*\} catch/);
+});
+
 test('the links of the launcher are in the theme\'s blues, visited or not, and not in the browser\'s lavender', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const where = '#launcher \\.button-bar\\.links a, #launcher \\.menu-note a, #launcher \\.help a, #launcher \\.note a';
@@ -197,12 +267,21 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.doesNotMatch(css, /#launcher a\b[^{]*\{/, 'no rule for every link, which would take the menu\'s from it');
 });
 
+test('the menu of the launcher touches the content beside it, with no gap between them: its chosen item is open at the right, into the screen; where they wrap, one above the other, there is a gap between them as before', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /#launcher \.layout \{[^}]*\bgap:\s*40px 0;/, 'no space between the columns, 40 px between the rows when they wrap');
+	assert.match(css, /#launcher \.layout \{ padding: 24px 16px 48px; gap: 24px 0; \}/, 'and on a narrow window');
+	assert.doesNotMatch(css, /#launcher \.layout \{[^}]*\bgap:\s*(?:40|24)px;/, 'no gap of one length, which is the columns\' too');
+});
+
 test('the masthead stays at the top of the window and the background stays where it is as the launcher scrolls, and the screens and the menu keep clear of the masthead', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 	assert.match(rule('#launcher .masthead'), /position:\s*sticky[^;]*;[^}]*top:\s*0\b/);
 	assert.match(rule('#launcher::before'), /position:\s*fixed/);
 	assert.match(rule('#launcher::before'), /linear-gradient/);
+	// (the colours and the lengths of the stage's own gradient in OpenCE's page, which begins under the masthead and has lost nothing of its blue by the first screenful: the fixed one is the same at the top of the window)
+	assert.match(rule('#launcher::before'), /linear-gradient\(180deg, #072852 var\(--masthead-h\), #062247 calc\(var\(--masthead-h\) \+ 320px\), #031122 calc\(var\(--masthead-h\) \+ 960px\), var\(--ground\) calc\(var\(--masthead-h\) \+ 1500px\)\)/);
 	assert.doesNotMatch(rule('#launcher .stage'), /gradient/, 'a gradient on the stage would scroll with the page');
 	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\)/);
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
@@ -263,7 +342,7 @@ test('boot.js starts the map download beside the data guard, with the launcher\'
 
 test('every rule of the page\'s style for the map download is under #launcher, so that nothing of it reaches the game bar', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-	const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((match) => match[1].trim()).filter((selector) => /download|\.map-(?:name|size|state)|\.group/.test(selector));
+	const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((match) => match[1].trim()).filter((selector) => /download|\.map-(?:name|size|state)|\.group/.test(selector) && !/fatal-log-download/.test(selector));    // (the fatal sheet's own button has Download in its id: it is not of the map download)
 	assert.ok(rules.length >= 5, rules.join(' | '));
 	for (const selector of rules) for (const part of selector.split(',')) assert.match(part.trim(), /^#launcher\b/, part);
 });

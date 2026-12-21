@@ -27,6 +27,8 @@ import { domPanel, gameMapDownload } from './map-download-game.js';
 import { menuSpy } from './menu-spy.js';
 import { browserFold } from './browser-fold.js';
 import { serverLabels } from './servers-labels.js';
+import { launcherWords } from './launcher-words.js';
+import { tooltips } from './tooltips.js';
 
 let stamp = null;          // OpenCE's version.json, for About
 let game = null;            // the game's module, once the page has it
@@ -67,6 +69,8 @@ try {
 	if (status && typeof globalThis.refreshData === 'function') {
 		dataGuard({
 			status, refresh: () => globalThis.refreshData(),
+				// (a page that offers the maps for download says to download them again; the other says to choose the disc image again)
+				remedy: () => (document.getElementById('download-block')?.hidden === false ? 'download the maps again' : 'choose your disc image of Halo: Combat Evolved for the Xbox again'),
 			observe: (node, fn) => {
 				const observer = new MutationObserver(fn);
 				observer.observe(node, { childList: true, characterData: true, subtree: true });
@@ -92,6 +96,21 @@ try {
 	browserFold(document);
 } catch (error) {
 	console.error('the checks of This browser could not be watched:', error);
+}
+
+// two lines of OpenCE's launcher that the page made untrue are said right (launcher-words.js): the one about the game data, which does not send the player to a disc image while the maps are offered
+// for download, and the note that points at This browser; a failure here leaves OpenCE's words
+try {
+	launcherWords(document);
+} catch (error) {
+	console.error('the words of the launcher could not be put right:', error);
+}
+
+// what has a title shows it in a tooltip of the page's own look, not the browser's (tooltips.js); a failure here leaves the browser's tooltips
+try {
+	tooltips(document);
+} catch (error) {
+	console.error('the tooltips could not be started:', error);
 }
 
 // the buttons of the Servers list say Join server, where OpenCE's servers.js writes Play here (servers-labels.js); a failure here leaves OpenCE's words
