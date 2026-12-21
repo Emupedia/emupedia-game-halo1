@@ -30,11 +30,11 @@ export function joinKeys(keys) {
 	return keys.join(', ');
 }
 
-/** The game's mouse buttons and wheel, which each do one action: the engine's name, and what to call it. */
+/** The game's mouse buttons and wheel, which each do one action: the engine's name, what to call it, and which button of the picture of the mouse in How to play it colours (the side buttons are not in the picture). */
 export const MOUSE_BUTTONS = Object.freeze([
-	['Mouse Left', 'Left mouse button'], ['Mouse Right', 'Right mouse button'], ['Mouse Middle', 'Middle mouse button'], ['Mouse 4', 'Mouse button 4'], ['Mouse 5', 'Mouse button 5'],
-	['Wheel', 'Mouse wheel'], ['Wheel Up', 'Mouse wheel up'], ['Wheel Down', 'Mouse wheel down'],
-].map(([key, label]) => Object.freeze({ key, label })));
+	['Mouse Left', 'Left mouse button', 'left'], ['Mouse Right', 'Right mouse button', 'right'], ['Mouse Middle', 'Middle mouse button', 'middle'], ['Mouse 4', 'Mouse button 4'], ['Mouse 5', 'Mouse button 5'],
+	['Wheel', 'Mouse wheel', 'wheel'], ['Wheel Up', 'Mouse wheel up', 'wheel'], ['Wheel Down', 'Mouse wheel down', 'wheel'],
+].map(([key, label, paints]) => Object.freeze(paints ? { key, label, paints } : { key, label })));
 
 // ---- the names of the keys: KeyboardEvent.code, which names a key by its place, to what SDL calls the scancode of that place (SDL_keymap.c's names), which is how config.toml names it: WASD stays under the
 // fingers on any layout, and so does a key's name here.

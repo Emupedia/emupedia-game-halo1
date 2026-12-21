@@ -621,11 +621,17 @@ async function main() {
 						await leave(); await leave(); await leave();
 						await enter('How to play');
 						const how = document.getElementById('bar-panel').innerText.replace(/\\s+/g, ' ');
+						// (the picture of the mouse: its left, right and middle buttons have the colour of what they do, as the dots of the list have)
+						const mouse = [...document.querySelectorAll('#bar-panel svg.mouse .mbtn')].map((e) => e.getAttribute('class'));
+						const dots = [...document.querySelectorAll('#bar-panel .how-list .dot')].map((e) => e.getAttribute('class'));
 						await leave();
 						document.querySelector('#b-settings').click();
-						return { jump, how };
+						return { jump, how, mouse, dots };
 					})()`);
 					same(screens.jump, 'Left Shift', 'Jump on the key screen');
+					// (Fire on the left button, Throw grenade on the right, Zoom on the middle one: the first three colours, in the order of the buttons; the picture has no side buttons)
+					same(screens.mouse, ['mbtn a0', 'mbtn a1', 'mbtn a2'], 'the buttons of the picture of the mouse');
+					assert(screens.dots.length >= 3 && screens.dots.slice(0, 3).join() === 'dot a0,dot a1,dot a2', `the dots of the list: ${screens.dots}`);
 					for (const text of ['MOUSE', 'Left mouse button', 'Fire', 'KEYBOARD', 'Move forward and back, and strafe left and right', 'Jump and crouch', 'WEAPONS', 'COMMUNICATION', 'Pause menu', 'Touch screen']) {
 						assert(new RegExp(text, 'i').test(screens.how), `How to play has no ${text}: ${screens.how.slice(0, 400)}`);
 					}
