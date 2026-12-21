@@ -1,9 +1,9 @@
 {
- "version": "489acd290570d195",
+ "version": "9a8e2d480f1f7be6",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "979a882e020d045bed4a0868d4861fd2a5c7077f",
+ "commit": "9631cdf78e2bfbd5312ead7f3adcdd1cc6fadbb5",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -49,6 +49,7 @@
   "net.js",
   "p2p.js",
   "rows.js",
+  "saved-data.js",
   "servers-labels.js",
   "servers.js",
   "settings-link.js",
@@ -212,6 +213,7 @@
   "shell/zip.js",
   "style.css",
   "sw.js",
+  "title-keeper.js",
   "tooltips.js",
   "touch.js",
   "xiso-worker.js"
