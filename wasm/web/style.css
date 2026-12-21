@@ -16,6 +16,7 @@
   --edge: #2299ff;
   --edge-bright: #36afff;
   --edge-dim: #1d4f86;
+  --edge-width: 2px;       /* the thickness of a border of the launcher: the chosen item of the menu has it, and so has every line between its parts */
   --label: #2896ff;
   --soft: #c9daf0;
   --bad: #ff9b42;
@@ -39,7 +40,7 @@ html, body { background: var(--ground); }
 #launcher::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, #072852 var(--masthead-h), #062247 calc(var(--masthead-h) + 320px), #031122 calc(var(--masthead-h) + 960px), var(--ground) calc(var(--masthead-h) + 1500px)); }
 
 /* ---------- the masthead: the settings screens' header band, which stays at the top of the window (its padding takes the safe area, which the page has none of above it) */
-#launcher .masthead { position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top); background: linear-gradient(180deg, #0b3466 0%, #072852 45%, #041a35 100%); border-bottom: 1px solid var(--edge-bright); }
+#launcher .masthead { position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top); background: linear-gradient(180deg, #0b3466 0%, #072852 45%, #041a35 100%); border-bottom: var(--edge-width) solid var(--edge-bright); }
 #launcher .masthead-inner { max-width: 1180px; margin: 0 auto; padding: 28px 32px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 #launcher .masthead img { flex: none; border-radius: 14px; box-shadow: 0 0 0 2px var(--edge); }
 #launcher .masthead h1 { margin: 0; font: 400 60px/1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); text-shadow: 0 0 22px var(--glow); }
@@ -54,13 +55,13 @@ html, body { background: var(--ground); }
   /* (it sticks where it already is, under the masthead by the layout's own top padding, so that it does not move at all before it sticks) */
   #launcher .menu { position: sticky; top: calc(var(--masthead-h) + var(--layout-top)); }
 }
-#launcher .menu > a { display: block; padding: calc(12px + 0.11em) 22px calc(12px - 0.11em); border: 2px solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
+#launcher .menu > a { display: block; padding: calc(12px + 0.11em) 22px calc(12px - 0.11em); border: var(--edge-width) solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
 #launcher .menu > a:hover, #launcher .menu > a:focus-visible, #launcher .menu > a.menu-current { border-color: var(--edge); background: var(--navy-deep); color: var(--text); text-shadow: 0 0 12px rgba(54, 175, 255, 0.8); outline: none; }
 #launcher .menu-note { margin: 18px 22px 0; font-size: 14px; line-height: 1.55; color: var(--soft); }
 #launcher .screens { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 36px; }
 /* a screen: a title, its rows, its help and its button bar, between the
    settings screens' bright rule and the button bar's */
-#launcher .screen { background: rgba(0, 10, 24, 0.55); border-top: 1px solid var(--edge-bright); border-bottom: 1px solid var(--label); scroll-margin-top: calc(var(--masthead-h) + 16px); }
+#launcher .screen { background: rgba(0, 10, 24, 0.55); border-top: var(--edge-width) solid var(--edge-bright); border-bottom: var(--edge-width) solid var(--label); scroll-margin-top: calc(var(--masthead-h) + 16px); }
 #launcher .screen h2 { margin: 0; padding: 22px 28px 14px; font: 400 36px/1.1 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 #launcher .rows { margin: 0; padding: 0 28px; display: flex; flex-direction: column; gap: 8px; }
 #launcher .help { margin: 0; padding: 16px 28px 0; }
@@ -88,13 +89,13 @@ html, body { background: var(--ground); }
 #launcher #servers-panel { padding-bottom: 24px; }
 #launcher .part-head + .help { padding-top: 10px; }
 /* (a part that comes after other things on its screen, Settings and data in Game data, has a rule above it, and its rows are under its title) */
-#launcher .part.later { margin-top: 28px; border-top: 1px solid var(--edge-dim); }
+#launcher .part.later { margin-top: 28px; border-top: var(--edge-width) solid var(--edge-dim); }
 #launcher .part.later h3 { padding-top: 24px; }
 #launcher .part h3 + .rows { margin-top: 12px; }
 #launcher .help:empty, #launcher .note:empty { display: none; }
 /* (a screen without a button bar ends its rows as the bar would) */
 #launcher .screen.no-bar { padding-bottom: 24px; }
-#launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: 1px solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#launcher .button-bar { margin-top: 20px; background: rgba(0, 0, 0, 0.7); border-top: var(--edge-width) solid var(--label); padding: 16px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #launcher .button-bar.links { gap: 8px 24px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .button-bar.links a { position: relative; top: 0.11em; }
 /* the link to Discord under the menu: its icon beside the words, in the middle of them, in the colour of the link */
@@ -108,7 +109,7 @@ html, body { background: var(--ground); }
 /* a row: the unselected option's translucent bar, a selected one the
    redraws' panel with the blue edge; its label in blue, its value white.  The padding is 8px at the 16px size, moved down by 0.11em (9.76px above, 6.24px below), the offset of the
    label font's capitals (see the buttons' rule), so that the labels are in the middle; it is not written with calc(), which the design detector reads as no padding. */
-#launcher .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 0.61em 18px 0.39em; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+#launcher .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; margin: 0; padding: 0.61em 18px 0.39em; border: var(--edge-width) solid transparent; border-radius: 12px; background: var(--row); }
 #launcher .row.selected { border-color: var(--edge); background: var(--navy); }
 #launcher .row-label { margin: 0; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .row-value { margin: 0; text-align: right; overflow-wrap: anywhere; text-transform: uppercase; }
@@ -123,7 +124,7 @@ html, body { background: var(--ground); }
 /* the browser's checks (app.js's addCheck: a class good, bad or warn, its
    words, and a detail): rows, the label's words in blue and a mark at the end */
 #launcher .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#launcher .checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 0.61em 18px 0.39em; border: 2px solid transparent; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
+#launcher .checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 0.61em 18px 0.39em; border: var(--edge-width) solid transparent; border-radius: 12px; background: var(--row); color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; }
 #launcher .checks li::after { order: 2; margin-left: auto; color: var(--text); }
 #launcher .checks li.good::after { content: "Yes"; }
 #launcher .checks li.bad::after { content: "Missing"; color: var(--bad-text); }
@@ -141,7 +142,7 @@ html, body { background: var(--ground); }
 #launcher .servers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #launcher .servers:empty { display: none; }
 /* (the words take the room that the button leaves and wrap within it, so that the button is at the right of its server whatever the length of the words) */
-#launcher .servers li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border: 2px solid transparent; border-radius: 12px; background: var(--row); }
+#launcher .servers li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 6px 8px 6px 18px; border: var(--edge-width) solid transparent; border-radius: 12px; background: var(--row); }
 #launcher .servers li > span { flex: 1 1 0; min-width: 0; }
 #launcher .servers li.dedicated { border-color: var(--edge-dim); }
 #launcher .servers .name { display: block; color: var(--label); text-transform: uppercase; letter-spacing: 0.03em; overflow-wrap: anywhere; }
@@ -155,8 +156,8 @@ html, body { background: var(--ground); }
 #launcher .facts dd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; text-transform: none; }
 
 /* ---------- buttons: the redraws' text button, the default one glowing */
-#launcher button, #launcher .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: var(--text); font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
-.sheet button, .banner button, .invite button, .toolbar button, #map-progress button, .toolbar .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: 2px solid var(--edge); border-radius: 10px; background: var(--navy); color: #ffffff; font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+#launcher button, #launcher .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: var(--edge-width) solid var(--edge); border-radius: 10px; background: var(--navy); color: var(--text); font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.sheet button, .banner button, .invite button, .toolbar button, #map-progress button, .toolbar .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border: var(--edge-width) solid var(--edge); border-radius: 10px; background: var(--navy); color: #ffffff; font: 750 15px/1 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
 #launcher button:hover:not(:disabled), #launcher .button:hover { border-color: var(--edge-bright); box-shadow: 0 0 12px var(--glow); }
 .sheet button:hover:not(:disabled), .banner button:hover:not(:disabled), .invite button:hover:not(:disabled), .toolbar button:hover:not(:disabled), #map-progress button:hover:not(:disabled), .toolbar .button:hover { border-color: var(--edge-bright); box-shadow: 0 0 12px rgba(54, 175, 255, 0.45); }
 #launcher button:focus-visible, #launcher .button:focus-within { outline: 2px solid var(--edge-bright); outline-offset: 3px; }
@@ -233,14 +234,14 @@ html, body { background: var(--ground); }
    tooltips.js looks at where the button is */
 #launcher button:disabled[title] { pointer-events: none; }
 /* the tooltips of the page (tooltips.js): the launcher's panel, with a neutral shadow */
-.page-tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 0.6em 0.9em 0.4em; border: 2px solid var(--edge); border-radius: 10px; background: rgba(0, 14, 35, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #ffffff; font: 750 14px/1.45 var(--label-font); letter-spacing: 0.02em; overflow-wrap: anywhere; pointer-events: none; }
+.page-tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 0.6em 0.9em 0.4em; border: var(--edge-width) solid var(--edge); border-radius: 10px; background: rgba(0, 14, 35, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #ffffff; font: 750 14px/1.45 var(--label-font); letter-spacing: 0.02em; overflow-wrap: anywhere; pointer-events: none; }
 #launcher button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px var(--glow); }
 .sheet button.primary, .banner button.primary, .invite button.primary, .toolbar button.primary, #map-progress button.primary { border-color: var(--edge-bright); font-weight: 900; box-shadow: 0 0 14px rgba(54, 175, 255, 0.45); }
 #launcher button.play { min-height: 52px; min-width: 220px; padding: 0 36px; font-size: 22px; letter-spacing: 0.08em; }
 #launcher button.danger { border-color: var(--bad); background: var(--bad-ground); color: var(--bad-text); }
 #launcher button.danger:hover:not(:disabled) { border-color: #ffb46e; box-shadow: 0 0 12px rgba(255, 155, 66, 0.4); }
 #launcher .note { color: var(--soft); font-size: 14px; }
-#launcher .site-footer { background: #000000; border-top: 1px solid var(--label); }
+#launcher .site-footer { background: #000000; border-top: var(--edge-width) solid var(--label); }
 #launcher .site-footer p { max-width: 1180px; margin: 0 auto; padding: 24px 32px 32px; color: #a9bfdc; font-size: 13px; line-height: 1.6; }
 @media (max-width: 640px) {
   #launcher .masthead-inner { padding: 20px 16px; gap: 14px; }
@@ -265,7 +266,7 @@ html, body { background: var(--ground); }
 #launcher .status:not(.row) { margin: 0; min-height: 0; }
 
 /* the text field of the page's own forms */
-#launcher input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: inherit; }
+#launcher input[type="text"] { margin: 8px 28px 0; padding: 8px 12px; border: var(--edge-width) solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: inherit; }
 @media (max-width: 640px) { #launcher input[type="text"] { margin: 8px 16px 0; } }
 
 /* the maps that can be downloaded (map-download.js): a list with a check box for each map that is not there yet */
@@ -273,7 +274,7 @@ html, body { background: var(--ground); }
 #launcher #download-progress { margin: 12px 28px 0; }
 #launcher #download-needed, #launcher #download-play-progress { margin-top: 12px; }
 #launcher .downloads { list-style: none; margin: 16px 28px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
-#launcher .downloads li { display: flex; align-items: center; min-height: 36px; padding: 4px 14px; border: 2px solid transparent; border-radius: 10px; background: var(--row); }
+#launcher .downloads li { display: flex; align-items: center; min-height: 36px; padding: 4px 14px; border: var(--edge-width) solid transparent; border-radius: 10px; background: var(--row); }
 #launcher .downloads li.group { min-height: 0; padding: 10px 0 2px; background: none; color: var(--soft); font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
 #launcher .downloads li.ready { border-color: var(--edge-dim); }
 #launcher .downloads label { display: flex; flex: 1; align-items: center; gap: 12px; cursor: pointer; }
@@ -314,15 +315,15 @@ html:has(#launcher:not([hidden])) { scrollbar-color: var(--edge) var(--navy-deep
 .toolbar:hover, .toolbar:focus-within { opacity: 1; }
 .toolbar button, .toolbar .button { min-height: 36px; padding: 0 14px; font-size: 13px; background: rgba(0, 34, 68, 0.85); }
 
-.invite { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 30; max-width: calc(100% - 220px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.92); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: var(--label); font: 13px/1.55 var(--label-font); letter-spacing: 0.05em; text-transform: uppercase; }
+.invite { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 30; max-width: calc(100% - 220px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border: var(--edge-width) solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.92); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: var(--label); font: 13px/1.55 var(--label-font); letter-spacing: 0.05em; text-transform: uppercase; }
 .invite span { flex: 1 1 100%; }
-#map-progress { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 30; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 14px; width: min(640px, calc(100% - 32px)); padding: 10px 14px; border: 2px solid var(--edge); border-radius: 12px; background: rgba(0, 14, 35, 0.92); color: var(--label); font: 13px/1.4 var(--label-font); letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
+#map-progress { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 30; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 14px; width: min(640px, calc(100% - 32px)); padding: 10px 14px; border: var(--edge-width) solid var(--edge); border-radius: 12px; background: rgba(0, 14, 35, 0.92); color: var(--label); font: 13px/1.4 var(--label-font); letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
 #map-progress[hidden] { display: none; }
 #map-progress p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #map-progress-bar { height: 10px; border-radius: 5px; background: var(--navy-deep); box-shadow: inset 0 0 0 1px var(--edge-dim); overflow: hidden; }
 #map-progress-fill { height: 100%; width: 0; border-radius: 5px; background: var(--edge); transition: width 0.2s; }
 #map-progress button { min-height: 36px; padding: 0 14px; font-size: 13px; pointer-events: auto; }
-.invite input { flex: 1 1 280px; min-width: 0; min-height: 40px; padding: 0 12px; border: 2px solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.invite input { flex: 1 1 280px; min-width: 0; min-height: 40px; padding: 0 12px; border: var(--edge-width) solid var(--edge-dim); border-radius: 10px; background: var(--navy-deep); color: #fff; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .invite button { min-height: 40px; padding: 0 16px; font-size: 13px; }
 /* The capitals of the label font sit 0.11 em above the middle of the line, so a label that is centred in its button looks high: 0.22 em of padding on top moves it down by 0.11 em, and the buttons keep
    their height (it is their min-height). Last, so that it comes after every rule that gives the buttons their padding. */
@@ -341,14 +342,14 @@ html:has(#launcher:not([hidden])) { scrollbar-color: var(--edge) var(--navy-deep
 /* a question, or the game stopped: a box over the page and over the game */
 .sheet { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 4, 10, 0.78); z-index: 40; color: #fff; font: 17px/1.55 var(--label-font); }
 #ask-text { white-space: pre-line; }
-.sheet-body { width: min(720px, 100%); max-height: 100%; overflow: auto; border: 2px solid var(--edge); border-radius: 16px; background: var(--navy-deep); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
-.sheet h2 { margin: 0; padding: 24px 28px 18px; border-bottom: 1px solid var(--edge-bright); background: linear-gradient(180deg, #0b3466 0%, #072852 100%); font: 400 34px/1.05 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
+.sheet-body { width: min(720px, 100%); max-height: 100%; overflow: auto; border: var(--edge-width) solid var(--edge); border-radius: 16px; background: var(--navy-deep); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
+.sheet h2 { margin: 0; padding: 24px 28px 18px; border-bottom: var(--edge-width) solid var(--edge-bright); background: linear-gradient(180deg, #0b3466 0%, #072852 100%); font: 400 34px/1.05 var(--title-font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--label); }
 .sheet-body > p { margin: 0; padding: 20px 28px 0; }
-.sheet pre { max-height: 40vh; overflow: auto; margin: 16px 28px 0; padding: 14px 16px; border: 2px solid var(--edge-dim); border-radius: 10px; background: #00070f; color: var(--soft); font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sheet .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; padding: 16px 28px; border-top: 1px solid var(--label); background: rgba(0, 0, 0, 0.7); }
+.sheet pre { max-height: 40vh; overflow: auto; margin: 16px 28px 0; padding: 14px 16px; border: var(--edge-width) solid var(--edge-dim); border-radius: 10px; background: #00070f; color: var(--soft); font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; padding: 16px 28px; border-top: var(--edge-width) solid var(--label); background: rgba(0, 0, 0, 0.7); }
 
 /* a new build: a bar at the top */
-.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: 2px solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #fff; letter-spacing: 0.05em; font: 15px/1.55 var(--label-font); }
+.banner { position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); padding: 8px 8px 8px 22px; border: var(--edge-width) solid var(--edge); border-radius: 14px; background: rgba(0, 14, 35, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #fff; letter-spacing: 0.05em; font: 15px/1.55 var(--label-font); }
 .banner button { border-color: var(--edge-bright); }
 
 [hidden] { display: none !important; }
