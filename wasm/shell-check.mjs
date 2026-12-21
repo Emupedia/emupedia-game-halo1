@@ -468,6 +468,15 @@ async function main() {
 					assert(server.gapAtRight >= 6 && server.gapAtRight <= 14, `a server's button is ${server.gapAtRight} px from the right edge of its row`);
 				}
 			}],
+			['menu-snap: the menu of the launcher does not move before it sticks: it is where it sticks from the top of the page', async () => {
+				const at = (scroll) => chrome.evaluate(`(async () => { window.scrollTo(0, ${scroll}); await new Promise((resolve) => setTimeout(resolve, 250)); return [Math.round(scrollY), Math.round(document.querySelector('#launcher .menu').getBoundingClientRect().top), Math.round(document.querySelector('#launcher .masthead').getBoundingClientRect().bottom)]; })()`);
+				const where = [];
+				for (const scroll of [0, 8, 20, 40, 300, 0]) where.push(await at(scroll));
+				// (the window of the check is wide enough for the menu beside the screens; the menu's top is the same wherever the page is scrolled to)
+				const tops = new Set(where.map(([, top]) => top));
+				assert(tops.size === 1, `the menu's top moves: ${JSON.stringify(where)}`);
+				assert(where[0][1] - where[0][2] === 40, `the menu is ${where[0][1] - where[0][2]} px under the masthead: ${JSON.stringify(where)}`);
+			}],
 			['launcher-links: the links of the launcher are in the bright blue of the theme, not the browser\'s lavender', async () => {
 				// (a computed style never says a link is visited, so this is the colour of one that is not)
 				const colours = await chrome.evaluate(`[...document.querySelectorAll('#about-panel .button-bar.links a, #launcher .menu-note a')].map((a) => [a.textContent, getComputedStyle(a).color])`);
