@@ -242,7 +242,7 @@ test('the page has tooltips of its own in the theme, for what has a title, and b
 	assert.doesNotMatch(css, /(?:^|\n)\.tip\b/, 'no rule for the shell\'s class');
 	const tip = rule('.page-tip');
 	assert.match(tip, /position:\s*fixed/);
-	assert.match(tip, /border:\s*2px solid var\(--edge\)/);
+	assert.match(tip, /border:\s*var\(--edge-width\) solid var\(--edge\)/);
 	assert.match(tip, /border-radius:\s*10px/);
 	assert.match(tip, /background:\s*rgba\(0, 14, 35/);
 	assert.match(tip, /font:\s*750 14px\/1\.45 var\(--label-font\)/);
@@ -265,6 +265,21 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.doesNotMatch(css, /#9e9eff|rgb\(158,\s*158,\s*255\)|purple|violet/i);
 	// (the menu's items are its own: they are links too, in the label blue, and are not changed here)
 	assert.doesNotMatch(css, /#launcher a\b[^{]*\{/, 'no rule for every link, which would take the menu\'s from it');
+});
+
+test('the lines of the launcher are as thick as the border of the chosen item of its menu: one width, kept once, used by every rule that draws a line or a border', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.equal([...bare.matchAll(/--edge-width:\s*2px;/g)].length, 1, 'the width is kept once, as the chosen item of the menu has it');
+	assert.match(/#launcher \.menu > a \{([^}]*)\}/.exec(bare)?.[1] ?? '', /border:\s*var\(--edge-width\) solid transparent/, 'the menu\'s items');
+	// (the lines that were 1 px: the masthead's, the screens', the parts', the button bars' and the sheets', and the borders of 2 px of the rest, which are the same width)
+	for (const selector of ['#launcher .masthead', '#launcher .screen', '#launcher .part.later', '#launcher .button-bar', '.sheet h2', '.sheet .actions']) {
+		const declared = new RegExp(`(?:^|\\n)${selector.replace(/[.#>*[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? '';
+		assert.match(declared, /border-(?:top|bottom): var\(--edge-width\) solid/, `${selector} draws its line with the width`);
+	}
+	assert.doesNotMatch(bare, /border[a-z-]*:\s*1px solid/, 'no border of 1 px is left');
+	const literal = [...bare.matchAll(/(?:^|\n)([^{}\n]+)\{[^}]*\bborder:\s*2px solid/g)].map((found) => found[1].trim()).filter((selector) => !/\.touch/.test(selector));
+	assert.deepEqual(literal, [], 'a border of 2 px that is written as a length, not as the width');
 });
 
 test('the menu of the launcher touches the content beside it, with no gap between them: its chosen item is open at the right, into the screen; where they wrap, one above the other, there is a gap between them as before', () => {
