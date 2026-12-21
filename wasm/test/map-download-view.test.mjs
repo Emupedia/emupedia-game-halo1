@@ -64,10 +64,9 @@ test('what Play lacks is ui.map and the map of the address, said with their size
 });
 
 test('Play with no menus in the browser says what it will fetch first, and says nothing when the menus are there or the manifest has none', () => {
-	const sized = (...files) => formatSize(bytesOf(...files));
-	const rest = 'The other maps are downloaded when the game needs them.';
-	assert.deepEqual(playFirstText(manifest, have(), null), { files: ['ui.map'], value: 'Downloads on Play', note: `Press Play to download the menus (${sized('ui.map')}) and start the game. ${rest}` });
-	assert.deepEqual(playFirstText(manifest, have(), 'bloodgulch'), { files: ['ui.map', 'bloodgulch.map'], value: 'Downloads on Play', note: `Press Play to download the menus and bloodgulch.map (${sized('ui.map', 'bloodgulch.map')}) and start the game. ${rest}` });
+	// (the row says what Play does; there is no sentence under the rows that says it again)
+	assert.deepEqual(playFirstText(manifest, have(), null), { files: ['ui.map'], value: 'Downloads on Play' });
+	assert.deepEqual(playFirstText(manifest, have(), 'bloodgulch'), { files: ['ui.map', 'bloodgulch.map'], value: 'Downloads on Play' });
 	// (maps without the menus, as after the menus were deleted: the game has nothing to show its menus with)
 	assert.deepEqual(playFirstText(manifest, have('bloodgulch.map'), 'bloodgulch').files, ['ui.map']);
 	assert.equal(playFirstText(manifest, have('ui.map'), 'bloodgulch'), null);

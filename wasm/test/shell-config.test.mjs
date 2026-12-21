@@ -38,6 +38,12 @@ test('aboutHtml shows the game\'s icon, a file of the page, as the other games\'
 	assert.ok(fs.existsSync(new URL('../web/halo-icon.png', import.meta.url)));
 });
 
+test('aboutHtml says where the maps are kept, true for a page that downloads them and for one that copies them from a disc: it does not say that a disc image is needed', () => {
+	const html = aboutHtml(STAMP).replace(/\s+/g, ' ');
+	assert.doesNotMatch(html, /disc image|It needs your own/);
+	assert.match(html, /The game's maps are kept in this browser: nothing is uploaded\./);
+});
+
 test('aboutHtml escapes what version.json says', () => {
 	const html = aboutHtml({ build: '<b>1</b>', flavor: '"', commit: '<img src=x onerror=alert(1)>', network_version: '<i>' });
 	assert.equal((html.match(/<img/g) ?? []).length, 1, 'the game\'s own icon is the only picture');

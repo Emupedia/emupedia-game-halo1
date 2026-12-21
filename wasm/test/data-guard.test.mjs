@@ -115,14 +115,14 @@ test('a map of another cache version is not an Xbox map', () => {
 });
 
 /** The launcher's line, the storage under it, and the launcher's refresh (which says what OpenCE's app.js does: ready when the sign is there, else that there is none). */
-function setup(files, text) {
+function setup(files, text, options = {}) {
 	const maps = fakeDirectory(files);
 	const status = { textContent: text };
 	const watchers = [];
 	const log = [];
 	let refreshes = 0;
 	const guard = dataGuard({
-		status, log: (line) => log.push(line), getRoot: async () => fakeRoot(maps),
+		status, log: (line) => log.push(line), getRoot: async () => fakeRoot(maps), ...options,
 		refresh: async () => { refreshes++; status.textContent = '.complete' in files ? 'ready.' : 'No game data yet: choose your disc image of Halo: Combat Evolved for the Xbox.'; },
 		observe: (node, fn) => { watchers.push(fn); return () => watchers.splice(watchers.indexOf(fn), 1); },
 	});
@@ -138,6 +138,20 @@ test('a damaged copy that the launcher calls ready loses its sign, the launcher 
 	assert.equal(page.refreshes(), 1);
 	assert.match(page.status.textContent, /^The game data in this browser is damaged \(the files hold 9600 bytes and the copy wrote 12100\): choose your disc image of Halo: Combat Evolved for the Xbox again\.$/);
 	assert.equal(page.log.length, 1);
+});
+
+test('a page that offers the maps for download says to download them again, not to choose a disc image', async () => {
+	const files = completeCopy();
+	files['a10.map'] = mapBytes(2500);
+	const offered = setup(files, '3 files of maps (0.01 GB), ready.', { remedy: () => 'download the maps again' });
+	await offered.guard.check();
+	assert.match(offered.status.textContent, /^The game data in this browser is damaged \(the files hold 9600 bytes and the copy wrote 12100\): download the maps again\.$/);
+	// (without that option, the words are as they were)
+	const worn = completeCopy();
+	worn['a10.map'] = mapBytes(2500);
+	const plain = setup(worn, '3 files of maps (0.01 GB), ready.');
+	await plain.guard.check();
+	assert.match(plain.status.textContent, /choose your disc image of Halo: Combat Evolved for the Xbox again\.$/);
 });
 
 test('a good copy is left as it is', async () => {

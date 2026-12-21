@@ -7,7 +7,7 @@
 > directions. It was not written by hand and has had no human code review. The game is OpenCE, the Halo: Combat Evolved decompilation, which is other people's work (see the
 > repository's [README](../README.md) and [AUTHORS](../AUTHORS.md)); so is [EmuShell](https://github.com/Emupedia/emupedia-shell).
 
-This folder holds a separate Emupedia page for OpenCE's web build: the same game, with OpenCE's launcher (the browser checks, the game data from your own disc image, custom maps,
+This folder holds a separate Emupedia page for OpenCE's web build: the same game, with OpenCE's launcher (the browser checks, the maps downloaded one at a time, or copied from your own disc image where the site offers no downloads, custom maps,
 mods, rooms and servers for internet play) and the game inside EmuShell's game bar and settings panel, as Half-Life and Quake II have it. OpenCE's own page (`port/web`) is not
 changed: the pack step takes a site that OpenCE built, replaces its page, adds the shell, and leaves the launcher's scripts as OpenCE wrote them.
 

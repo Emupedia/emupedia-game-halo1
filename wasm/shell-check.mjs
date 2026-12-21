@@ -422,6 +422,30 @@ async function main() {
 				await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
 				say(await chrome.evaluate(`document.getElementById('data-status').textContent`));
 			}],
+			['game-data-words: with the maps offered for download and none in the browser, Game data has no controls for a disc image and says nothing of one', async () => {
+				const names = mapNames();
+				// (no maps in the page's storage: the launcher's own line is "No game data yet: choose your disc image ...", which the page says right while the downloads are shown)
+				await chrome.evaluate(`(async () => { const root = await navigator.storage.getDirectory(); await root.removeEntry('maps', { recursive: true }).catch(() => {}); })()`);
+				await load(site.url + QUERY);
+				await chrome.waitFor(`window.crossOriginIsolated && /^No /.test(document.getElementById('data-status').textContent)`, 60000, 'the line about the game data, with no maps');
+				await chrome.waitFor(`!document.getElementById('download-block').hidden`, 30000, 'the block of downloads');
+				await sleep(500);
+				const got = await chrome.evaluate(`(() => {
+					const block = document.getElementById('import-block');
+					return { status: document.getElementById('data-status').textContent, importShown: getComputedStyle(block).display !== 'none' && block.getBoundingClientRect().height > 0,
+						ids: ['image-label', 'image-input', 'folder-label', 'folder-input'].every((id) => !!document.getElementById(id)), downloads: document.getElementById('download-block').getBoundingClientRect().height > 0,
+						panel: document.getElementById('data-panel').innerText.replace(/\\s+/g, ' '), play: document.getElementById('summary-data-value').textContent };
+				})()`);
+				try {
+					same([got.status, got.importShown, got.ids, got.downloads], ['No maps in this browser yet.', false, true, true], 'the line about the data, the import controls shown, their ids, the downloads shown');
+					assert(!/disc image|maps folder/i.test(got.panel), `Game data still talks of a disc image: ${got.panel.slice(0, 300)}`);
+				} finally {
+					// (the maps the next cases need)
+					await seed(names);
+					await load(site.url + QUERY);
+					await chrome.waitFor(`window.crossOriginIsolated && /ready/.test(document.getElementById('data-status').textContent) && !document.getElementById('play').disabled`, 60000, 'the data to be ready and Play enabled');
+				}
+			}],
 			['this-browser-row: This browser is a row of Ready to play whose arrow opens its checks, and has no item in the menu', async () => {
 				const state = () => chrome.evaluate(`(() => { const fold = document.getElementById('browser-fold'), first = document.querySelector('#checks li');
 					return { menu: [...document.querySelectorAll('#launcher .menu > a')].map((a) => a.textContent), open: fold.open, value: document.getElementById('summary-browser-value').textContent,
@@ -458,14 +482,70 @@ async function main() {
 						return { text: item.querySelector('button').textContent, gapAtRight: Math.round(box.right - button.right), underWords: button.top >= words.bottom - 1, overWords: button.left < words.right - 1 };
 					});
 					short.remove(); long.remove();
-					const button = rect(create);
-					return { text: create.textContent, left: title.right <= button.left, sameRow: Math.abs((title.top + title.bottom) / 2 - (button.top + button.bottom) / 2) < 30, gapAtRight: Math.round(rect(head).right - button.right), servers };
+					// (Refresh list is at the right of Create server, and is the last of the row: it is the one at the right edge)
+					const button = rect(create), refresh = rect(document.getElementById('servers-refresh'));
+					return { text: create.textContent, left: title.right <= button.left, sameRow: Math.abs((title.top + title.bottom) / 2 - (button.top + button.bottom) / 2) < 30, gapAtRight: Math.round(rect(head).right - refresh.right), beside: Math.round(refresh.left - button.right), servers };
 				})()`);
 				same([got.text, got.left, got.sameRow], ['Create server', true, true], 'the button of the title (words, at the right of the title, in its row)');
-				assert(got.gapAtRight >= 20 && got.gapAtRight <= 36, `Create server is ${got.gapAtRight} px from the right edge of the title's row`);
+				assert(got.gapAtRight >= 20 && got.gapAtRight <= 36, `Refresh list is ${got.gapAtRight} px from the right edge of the title's row`);
+				assert(got.beside >= 8 && got.beside <= 16, `Refresh list is ${got.beside} px from Create server`);
 				for (const server of got.servers) {
 					same([server.text, server.underWords, server.overWords], ['Join server', false, false], 'a server\'s button (words, under the words, over them)');
 					assert(server.gapAtRight >= 6 && server.gapAtRight <= 14, `a server's button is ${server.gapAtRight} px from the right edge of its row`);
+				}
+			}],
+			['button-icons: every button of the launcher that is shown has an icon before its words, in the colour of the words, and Refresh list is at the right of Create server in the title of the servers', async () => {
+				const got = await chrome.evaluate(`(() => {
+					const list = document.getElementById('servers-list'), item = document.createElement('li'), button = document.createElement('button');
+					button.textContent = 'Play here'; item.id = 'icon-fixture'; item.append(document.createElement('span'), button); list.append(item);
+					const ids = ['play', 'room-create', 'servers-refresh', 'download-start', 'persist', 'export-saves', 'download-log', 'delete-data', 'ce-files-label', 'ce-folder-label', 'mcc-folder-label', 'mod-label'];
+					const look = (element) => { const before = getComputedStyle(element, '::before'), box = element.getBoundingClientRect(); return { id: element.id || element.className, content: before.content, mask: before.maskImage, colour: before.backgroundColor === getComputedStyle(element).color, width: parseFloat(before.width) > 10 }; };
+					const icons = ids.map((id) => document.getElementById(id)).map(look);
+					icons.push(look(button));
+					item.remove();
+					const create = document.getElementById('room-create').getBoundingClientRect(), refresh = document.getElementById('servers-refresh').getBoundingClientRect(), title = document.getElementById('servers-title').getBoundingClientRect();
+					return { icons, order: title.right <= create.left && create.right <= refresh.left, sameRow: Math.abs(create.top - refresh.top) < 4, refreshText: document.getElementById('servers-refresh').textContent };
+				})()`);
+				for (const icon of got.icons) {
+					assert(icon.content === '""' && icon.mask && icon.mask !== 'none' && icon.colour && icon.width, `the button ${icon.id} has no icon in the colour of its words: ${JSON.stringify(icon)}`);
+				}
+				same([got.order, got.sameRow, got.refreshText], [true, true, 'Refresh list'], 'the title, Create server and Refresh list, in a row');
+			}],
+			['tooltips: what has a title shows it in a panel of the page\'s look, not the browser\'s, also on a disabled button, and the title is back when the pointer has gone', async () => {
+				// (two buttons as OpenCE's servers.js makes them: the one that can be pressed, and one that cannot, whose title says why)
+				const ENABLED = 'Start the game and join this server', DISABLED = 'Server network version 41. Check in the game\'s server browser.';
+				await chrome.evaluate(`(() => {
+					const list = document.getElementById('servers-list'), item = document.createElement('li'), label = document.createElement('span'), name = document.createElement('span');
+					item.id = 'tip-fixture'; name.className = 'name'; name.textContent = 'A server'; label.append(name);
+					const make = (id, text, title, disabled) => { const b = document.createElement('button'); b.id = id; b.textContent = text; b.title = title; b.disabled = disabled; return b; };
+					item.append(label, make('tip-enabled', 'Play here', ${JSON.stringify(ENABLED)}, false), make('tip-disabled', 'Play here', ${JSON.stringify(DISABLED)}, true));
+					list.append(item);
+					item.scrollIntoView({ block: 'center' });
+				})()`);
+				await sleep(400);
+				const move = async (x, y) => { await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' }); };
+				const centre = (id) => chrome.evaluate(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+				const read = (id) => chrome.evaluate(`(() => {
+					const tip = document.getElementById('page-tip'), button = document.getElementById(${JSON.stringify(id)}), t = tip.getBoundingClientRect(), b = button.getBoundingClientRect(), style = getComputedStyle(tip);
+					return { shown: !tip.hidden, text: tip.textContent, title: button.getAttribute('title'), described: button.getAttribute('aria-describedby'), below: t.top >= b.bottom, inside: t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight,
+						border: style.borderTopColor, background: style.backgroundColor, radius: style.borderTopLeftRadius, size: style.fontSize };
+				})()`);
+				try {
+					for (const [id, title] of [['tip-enabled', ENABLED], ['tip-disabled', DISABLED]]) {
+						const at = await centre(id);
+						await move(at.x, at.y);
+						await sleep(900);
+						const up = await read(id);
+						same([up.shown, up.text, up.title, up.described, up.below, up.inside], [true, title, null, 'page-tip', true, true], `${id}: the tooltip (shown, words, the title taken off, described by it, under the button, inside the window)`);
+						same([up.border, up.radius, up.size], ['rgb(34, 153, 255)', '10px', '14px'], `${id}: the tooltip's look (border, corners, size of the words)`);
+						assert(/^rgba\(0, 14, 35, 0\.96\)$/.test(up.background), `${id}: the tooltip's background is ${up.background}`);
+						await move(3, 3);
+						await sleep(400);
+						const down = await read(id);
+						same([down.shown, down.title, down.described], [false, title, null], `${id}: after the pointer has gone (shown, the title back, no description)`);
+					}
+				} finally {
+					await chrome.evaluate(`document.getElementById('tip-fixture')?.remove()`);
 				}
 			}],
 			['menu-snap: the menu of the launcher does not move before it sticks: it is where it sticks from the top of the page', async () => {
@@ -476,6 +556,18 @@ async function main() {
 				const tops = new Set(where.map(([, top]) => top));
 				assert(tops.size === 1, `the menu's top moves: ${JSON.stringify(where)}`);
 				assert(where[0][1] - where[0][2] === 40, `the menu is ${where[0][1] - where[0][2]} px under the masthead: ${JSON.stringify(where)}`);
+			}],
+			['menu-joins-content: the menu of the launcher touches the screens beside it, with no gap', async () => {
+				const got = await chrome.evaluate(`(() => { window.scrollTo(0, 0); const menu = document.querySelector('#launcher .menu').getBoundingClientRect(), screens = document.querySelector('#launcher .screens').getBoundingClientRect(); return { gap: Math.round((screens.left - menu.right) * 10) / 10, side: menu.right <= screens.left + 0.5 && Math.abs(menu.top - screens.top) < 60 }; })()`);
+				same([got.gap, got.side], [0, true], 'the space between the menu and the screens (px), and whether they are side by side');
+			}],
+			['launcher-background: the background is the blue of OpenCE\'s own page at the top of the window, over the same lengths, and it does not change as the page scrolls', async () => {
+				const read = (scroll) => chrome.evaluate(`(async () => { window.scrollTo(0, ${scroll}); await new Promise((resolve) => setTimeout(resolve, 250)); return [getComputedStyle(document.getElementById('launcher'), '::before').backgroundImage, Math.ceil(document.querySelector('#launcher .masthead').getBoundingClientRect().height)]; })()`);
+				const [top, height] = await read(0);
+				const scrolled = await read(900), again = await read(0);
+				same([scrolled[0], again[0]], [top, top], 'the background after scrolling, and back');
+				// (OpenCE's stage: #072852 at its top, #062247 320 px lower, #031122 at 960 px and the ground colour at 1500 px; the stage begins under the masthead)
+				for (const stop of [`rgb(7, 40, 82) ${height}px`, `rgb(6, 34, 71) ${height + 320}px`, `rgb(3, 17, 34) ${height + 960}px`, `rgb(2, 6, 12) ${height + 1500}px`]) assert(top.includes(stop), `the background lacks ${stop}: ${top}`);
 			}],
 			['data-screen: Settings and data is a part of Game data, with its four buttons, and has no item in the menu', async () => {
 				const got = await chrome.evaluate(`(() => {
@@ -1072,8 +1164,8 @@ async function main() {
 					// (no menus in the browser: Play fetches them and the map of the address, so the launcher does not say "needed first", does not offer a row of its own for it, and does not keep Play shut)
 					const first = await chrome.evaluate(`[document.getElementById('download-needed').hidden, document.getElementById('summary-data-value').textContent, document.getElementById('summary-data').className, document.getElementById('play').disabled, document.getElementById('play-note').textContent]`);
 					same(first.slice(0, 4), [true, 'Downloads on Play', 'row', false], 'the launcher with no maps: the row for what Play lacks (hidden), the Game data row, its class, and Play (not shut)');
-					assert(/^Press Play to download the menus and bloodgulch\.map \(\d+ MB\) and start the game\./.test(first[4]), `the note under the rows: ${first[4]}`);
-					assert(/No game data yet/.test(await chrome.evaluate(`document.getElementById('data-status').textContent`)), 'the launcher\'s own line is not written by the download');
+					same(first[4], '', 'the note under the rows: neither "needed first" nor an explainer of Play (the row says what Play does)');
+					same(await chrome.evaluate(`document.getElementById('data-status').textContent`), 'No maps in this browser yet.', 'the launcher\'s line about the data, said right while the maps are offered for download');
 
 					await chrome.evaluate(`(() => { const text = document.getElementById('download-text'); window.__said = []; new MutationObserver(() => window.__said.push(text.textContent)).observe(text, { childList: true, characterData: true, subtree: true }); })()`);
 					// (the list: Blood Gulch ticked, and ui.map comes with it, as the button says; Play is not pressed, since it would start the game, which the end of this case does)

@@ -240,10 +240,11 @@ test('the download buttons never start the game: the page only says to press Pla
 test('with no menus in the browser, Play is the way to get them: the page says what it will fetch, and the separate row for what Play lacks is not shown', async () => {
 	const s = await setup();
 	assert.equal(s.ui.playFirst.value, 'Downloads on Play');
-	assert.match(s.ui.playFirst.note, /^Press Play to download the menus \(\d+ MB\) and start the game\. The other maps are downloaded when the game needs them\.$/);
+	assert.equal(s.ui.playFirst.note, undefined, 'no explainer under the rows: the row says what Play does');
+	assert.deepEqual(s.ui.playFirst.files, ['ui.map']);
 	assert.equal(s.ui.needed, null);
 	const asked = await setup({ query: 'bloodgulch' });
-	assert.match(asked.ui.playFirst.note, /^Press Play to download the menus and bloodgulch\.map \(\d+ MB\) and start the game\./);
+	assert.deepEqual(asked.ui.playFirst.files, ['ui.map', 'bloodgulch.map']);
 	assert.equal(asked.ui.needed, null);
 	const menus = await setup({ present: ['ui.map'], query: 'bloodgulch' });
 	assert.equal(menus.ui.playFirst, null);

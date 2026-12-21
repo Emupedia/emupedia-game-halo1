@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Halo: Combat Evolved</title>
-<meta name="description" content="Halo: Combat Evolved in your browser, from your own Xbox disc image: OpenCE, the decompilation's port, in Emupedia's game bar.">
+<meta name="description" content="Halo: Combat Evolved in your browser: OpenCE, the decompilation's port, in Emupedia's game bar.">
 <meta name="theme-color" content="#072852">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -83,14 +83,17 @@
         <section class="screen" id="multiplayer-panel" aria-labelledby="multiplayer-title">
           <h2 id="multiplayer-title">Multiplayer</h2>
           <div class="part" id="servers-panel" aria-labelledby="servers-title">
-            <!-- The title, and at its right the buttons of OpenCE's Play together (its room): Create server, or once a room is made, its link and Leave (app.js shows the one set and hides the other). -->
+            <!-- The title, and at its right the buttons of OpenCE's Play together (its room): Create server, or once a room is made, its link and Leave (app.js shows the one set and hides the other), and Refresh list. -->
             <div class="part-head" id="servers-head">
               <h3 id="servers-title">Servers</h3>
-              <div class="part-actions" id="room-panel" aria-labelledby="room-title">
-                <span id="room-title" class="sr">Your own server</span>
-                <button id="room-create">Create server</button>
-                <button id="room-copy" hidden>Copy the room's link</button>
-                <button id="room-leave" hidden>Leave the room</button>
+              <div class="part-actions">
+                <div id="room-panel" aria-labelledby="room-title">
+                  <span id="room-title" class="sr">Your own server</span>
+                  <button id="room-create">Create server</button>
+                  <button id="room-copy" hidden>Copy the room's link</button>
+                  <button id="room-leave" hidden>Leave the room</button>
+                </div>
+                <button id="servers-refresh">Refresh list</button>
               </div>
             </div>
             <p id="room-status" class="help">Play system link with friends in their browsers: create a server and send
@@ -105,9 +108,6 @@
             <p class="help note">The official master servers list dedicated servers and the games players host for the
               internet. Each list is signed, and this page checks it before it shows a game. The listed servers are not
               contacted: Join server starts the game and joins the one you choose.</p>
-            <div class="button-bar">
-              <button id="servers-refresh">Refresh</button>
-            </div>
           </div>
         </section>
 
@@ -121,21 +121,24 @@
               <p id="import-text" class="note"></p>
             </div>
           </div>
-          <p class="help">The maps are copied out of your own disc image (an .iso of Halo: Combat Evolved for the
-            Xbox) into this browser's storage for this site. Nothing is uploaded, and the site serves no game data.</p>
-          <div class="button-bar">
-            <label class="button" id="image-label">Choose a disc image…
-              <input type="file" id="image-input" accept=".iso,.xiso,application/octet-stream" hidden>
-            </label>
-            <label class="button" id="folder-label">Choose a maps folder…
-              <input type="file" id="folder-input" webkitdirectory multiple hidden>
-            </label>
+          <!-- Copying the maps out of a disc image or a folder: for a site that offers no maps for download.  map-download.js hides it when the site has maps.json, where the downloads do the same.
+               OpenCE's ids stay in it, because its scripts look for them. -->
+          <div id="import-block">
+            <p class="help">The maps are copied out of your own disc image (an .iso of Halo: Combat Evolved for the
+              Xbox) into this browser's storage for this site. Nothing is uploaded, and the site serves no game data.</p>
+            <div class="button-bar">
+              <label class="button" id="image-label">Choose a disc image…
+                <input type="file" id="image-input" accept=".iso,.xiso,application/octet-stream" hidden>
+              </label>
+              <label class="button" id="folder-label">Choose a maps folder…
+                <input type="file" id="folder-input" webkitdirectory multiple hidden>
+              </label>
+            </div>
           </div>
           <!-- The maps that the site offers for download (maps.json): shown by map-download.js when the site has the file. Its ids are the page's own, not OpenCE's. -->
           <div id="download-block" hidden>
             <h3>Download maps</h3>
-            <p class="help">No disc image? The maps can also be downloaded, one map at a time. Each is checked as it arrives and kept in this
-              browser's storage, as the maps copied from a disc are.</p>
+            <p class="help">The maps are downloaded one map at a time. Each is checked as it arrives and kept in this browser's storage.</p>
             <p id="download-status" class="help note" role="status"></p>
             <ul id="download-list" class="downloads"></ul>
             <div id="download-progress" class="row progress" hidden>

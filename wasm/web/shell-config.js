@@ -17,8 +17,7 @@ export function aboutHtml(stamp) {
 	return `<section class="about-block" data-about="game">
   <img class="about-logo" src="halo-icon.png" width="88" height="88" alt="Halo: Combat Evolved">
   <h3>Halo: Combat Evolved</h3>
-  <p>The first-person shooter by Bungie, from the Xbox. This page runs OpenCE, the decompilation of its Xbox build (01.01.14.2342) ported to the web, as OpenCE made it. It needs your own Xbox disc image of the game, which
-  stays in this browser: nothing is uploaded.</p>
+  <p>The first-person shooter by Bungie, from the Xbox. This page runs OpenCE, the decompilation of its Xbox build (01.01.14.2342) ported to the web, as OpenCE made it. The game's maps are kept in this browser: nothing is uploaded.</p>
   <p>OpenCE is an unofficial fan project. It is not endorsed by or affiliated with Microsoft, Xbox Game Studios, Halo Studios or Bungie. Halo and Halo: Combat Evolved are trademarks of Microsoft Corporation.</p>
   <dl>
     <dt>Build</dt><dd>${known(build)}</dd>
