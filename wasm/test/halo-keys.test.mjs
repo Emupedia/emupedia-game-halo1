@@ -110,6 +110,9 @@ test('a key is called on the screen as the game\'s menus call it, and has the pi
 test('the mouse\'s buttons are the engine\'s names for them', () => {
 	assert.deepEqual(MOUSE_BUTTONS.map((button) => button.key), ['Mouse Left', 'Mouse Right', 'Mouse Middle', 'Mouse 4', 'Mouse 5', 'Wheel', 'Wheel Up', 'Wheel Down']);
 	for (const button of MOUSE_BUTTONS) assert.equal(button.label, keyLabel(button.key), button.key);
+	// (the picture of the mouse in How to play colours its left, right and middle buttons by what the game says each of these paints: the side buttons are not in the picture)
+	assert.deepEqual(MOUSE_BUTTONS.map((button) => [button.key, button.paints]), [['Mouse Left', 'left'], ['Mouse Right', 'right'], ['Mouse Middle', 'middle'], ['Mouse 4', undefined], ['Mouse 5', undefined],
+		['Wheel', 'wheel'], ['Wheel Up', 'wheel'], ['Wheel Down', 'wheel']]);
 	// (the engine's table of them, xinput_sdl.c's named_inputs)
 	const engine = read('port/linux/src/xinput_sdl.c');
 	for (const button of MOUSE_BUTTONS) assert.ok(engine.includes(`"${button.key}"`) || /^Mouse [45]$/.test(button.key), `${button.key} is not a name that the engine has`);
