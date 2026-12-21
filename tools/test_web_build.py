@@ -89,7 +89,8 @@ def test_the_platform_layer_leaves_out_what_a_browser_has_not():
     for name in web_build.WEB_EXCLUDE:
         assert f"port/linux/src/{name}" not in text, name
     for source in sorted((ROOT / "port/web/src").glob("*.c")):
-        compile_flags(text, f"port/web/src/{source.name}")
+        if source.name not in web_build.WEB_SINGLE_ONLY:
+            compile_flags(text, f"port/web/src/{source.name}")
     compile_flags(text, "port/android/host/host_watch_hash.c")
     # the C library's side keeps its own ABI (no MSVC semantics header)
     assert "msvc_semantics" not in compile_flags(text, "port/web/src/web_net.c")
@@ -219,3 +220,65 @@ def test_the_menus_name_known_platforms_and_match_their_generator():
     for row in ("op_allow_upnp", "op_join_from_clipboard", "op_auto"):
         assert re.search(rf'<child widget="[^"]*/{row}"[^>]*platform="desktop android"', network), row
     assert re.search(r'<child widget="[^"]*/op_online"[^>]*platform="desktop android web"', network)
+
+
+def graph_single(release=False, emcc="/opt/emsdk/upstream/emscripten/emcc"):
+    """the build for a page with no threads (ninja web_st), as the graph of the build with threads
+    is written before it"""
+    out = io.StringIO()
+    sln = SimpleNamespace(build_dir=Path("build"), web_emcc=emcc, port_release=release, port_profile=False,
+                          compiler_launcher=None)
+    web_build.generate_web_build(ninja_syntax.Writer(out), sln, single=True)
+    return re.sub(r" \$\n +", " ", out.getvalue()).replace("\\", "/")
+
+
+def test_the_build_with_no_threads_is_the_same_game_without_threads():
+    text = graph_single()
+    flags = compile_flags(text, "source/main/main.c").split()
+    for flag in ("-DHALO_GLES=1", "-DHALO_WEB=1", "-DHALO_WEB_NOTHREADS=1", "-fshort-wchar", "-ffp-contract=off",
+                 "-std=gnu89", "-fms-extensions"):
+        assert flag in flags, flag
+    # no threads at all: not in what is compiled, nor in the link
+    assert "-pthread" not in text.split()
+    link = re.search(r"^build build/web_st/site/halo-st\.js.*?\n  ldflags = ([^\n]*)", text, re.M | re.S).group(1).split()
+    assert "-sASYNCIFY=1" in link
+    assert not [flag for flag in link if "PTHREAD" in flag or "OFFSCREENCANVAS" in flag]
+    for flag in ("-sMIN_WEBGL_VERSION=2", "-sWASMFS=1", "-lopfs.js", "-sALLOW_MEMORY_GROWTH=0", "-Wl,--fatal-warnings",
+                 "-sEXPORT_NAME=createHalo", f"-sINITIAL_MEMORY={0x88000000}"):
+        assert flag in link, flag
+    # its files are halo-st's, beside the page's, so that the page that has both asks for the one it can run
+    link_edge = re.search(r"^build (build/web_st/site/halo-st\.js)( \| [^:]*)?: web_st_link", text, re.M)
+    assert link_edge, "halo-st.js is not linked"
+    assert "build/web_st/site/halo-st.wasm" in link_edge.group(2) and "build/web_st/site/halo-st.data" in link_edge.group(2)
+    assert "build web_st: phony" in text
+    assert "port/web/src/web_st_library.js" in link_text(text)
+    # (the game is the sources of the build with threads, compiled again into its own folder)
+    assert "build/web_st/obj/source/main/main.o" in text
+    assert "build/web/obj" not in text
+
+
+def link_text(text):
+    return re.search(r"^build build/web_st/site/halo-st\.js[^\n]*\n(?:  [^\n]*\n)*", text, re.M).group(0)
+
+
+def test_only_the_build_with_no_threads_has_the_fibers():
+    single, threaded = graph_single(), graph()
+    compile_flags(single, "port/web/src/web_fibers.c")
+    assert "web_fibers.c" not in threaded
+    assert "web_st_library.js" not in threaded
+    assert "-Wl,--wrap=pthread_create" not in threaded
+    # the page's other files are the build with threads' (one page runs either build)
+    assert "build/web_st/site/index.html" not in single
+
+
+def test_the_fibers_replace_what_the_link_wraps_and_nothing_else():
+    """each name the link wraps has its replacement in web_fibers.c, and the replacements are all wrapped (a
+    function the link does not wrap is never called: the C library's own is)"""
+    source = Path("port/web/src/web_fibers.c").read_text()
+    defined = set(re.findall(r"\b__wrap_(\w+)\(", source))
+    assert defined == set(web_build.WEB_FIBER_WRAPS), sorted(defined ^ set(web_build.WEB_FIBER_WRAPS))
+
+
+def test_the_sources_of_the_fibers_are_among_those_that_have_the_c_libraries_abi():
+    assert "web_fibers.c" in web_build.WEB_POSIX_SOURCES
+    assert "web_fibers.c" in web_build.WEB_SINGLE_ONLY
