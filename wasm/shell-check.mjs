@@ -916,6 +916,55 @@ async function main() {
 				}
 				same(wrong, [], 'the widths at which the masthead is not one line of the height that it has [width: height, beside the icon, level with it, the right end of the title, the room of the window]');
 			}],
+			['framed-page: a launcher that a page with no isolation holds in a frame is not isolated, however often it loads, and says that the game needs a tab of its own, with a link to its own address; as a page of its own it is isolated', async () => {
+				// (a parent on another port of the same site with no isolation headers, as EmuOS is: the frame is the page that the site's worker controls, and its parent is not isolated)
+				const parent = http.createServer((request, response) => {
+					response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+					response.end(`<!doctype html><title>a page that frames the game</title><iframe src="${site.url}" style="width: 960px; height: 700px; border: 0"></iframe>`);
+				});
+				await new Promise((resolve) => parent.listen(PORT + 3, '127.0.0.1', resolve));
+				// (the worker that the profile kept from an earlier run holds that run's site: the first visit takes it away and has this site's worker in its place)
+				await firstVisit(site.url, QUERY);
+				// (the page of the frame is a document of its own: the protocol names it by the execution context that the browser made for it)
+				const contexts = new Map();
+				chrome.onEvent(({ method, params }) => {
+					if (method === 'Runtime.executionContextCreated' && params.context.auxData?.isDefault) contexts.set(params.context.auxData.frameId, params.context.id);
+					if (method === 'Runtime.executionContextDestroyed') for (const [frame, id] of contexts) if (id === params.executionContextId) contexts.delete(frame);
+				});
+				const inFrame = async (expression) => {
+					const tree = await chrome.send('Page.getFrameTree');
+					const contextId = contexts.get(tree.frameTree.childFrames?.[0]?.frame.id);
+					assert(contextId, 'the frame has no page yet');
+					const answer = await chrome.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
+					if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text);
+					return answer.result.value;
+				};
+				try {
+					await chrome.navigate(`http://localhost:${PORT + 3}/`);
+					// (the page in the frame loads once more under the worker, as a page of its own does, and is not isolated after it: the line of This browser is written when its checks are done)
+					for (let tries = 0; ; tries++) {
+						assert(tries < 300, 'the line of This browser in the frame did not change to Needs a tab of its own');
+						if (await inFrame(`document.getElementById('summary-browser-value').textContent === 'Needs a tab of its own'`).catch(() => false)) break;
+						await sleep(200);
+					}
+					const got = await inFrame(`(() => { const d = document, link = d.getElementById('frame-link'), note = d.getElementById('frame-note');
+						return { framed: window !== window.top, isolated: crossOriginIsolated, rows: [...d.querySelectorAll('#checks li')].map((li) => li.className + ': ' + li.textContent), play: d.getElementById('play-note').textContent,
+							note: { shown: getComputedStyle(note).display !== 'none', text: note.textContent }, link: [link.href, link.target, link.rel] }; })()`);
+					same([got.framed, got.isolated], [true, false], 'the page in the frame [framed, isolated]');
+					same(got.rows, ['good: A secure page (https)', 'bad: Threads (cross-origin isolation) this page is inside another page, which cannot give it threads: the game needs a tab of its own', 'good: WebGL 2 from a worker',
+						'good: The site\'s private storage (OPFS)', 'good: Safe storage between tabs (Web Locks)', 'bad: Memory for the game (2.1 GB) needs threads, which a frame cannot have'], 'the checks in the frame');
+					same(got.play, '', 'the note under the rows (the launcher\'s blames the browser)');
+					same([got.note.shown, got.note.text.includes('Open it in a tab of its own.')], [true, true], 'the note of the frame [shown, offers a tab of its own]');
+					same(got.link, [site.url, '_blank', 'noopener'], 'the link of the note [address, target, rel]');
+					// as a page of its own, at the address of the link, it is isolated and has no note of the frame
+					await chrome.navigate(got.link[0]);
+					await chrome.waitFor(`window.crossOriginIsolated && document.querySelectorAll('#checks li').length >= 5`, 60000, 'the page at the address of the link, isolated');
+					same(await chrome.evaluate(`[document.getElementById('frame-note').hidden, document.getElementById('summary-browser-value').textContent !== 'Needs a tab of its own']`), [true, true], 'the page of its own [the note of the frame is hidden, the line of This browser is the launcher\'s]');
+				} finally {
+					await new Promise((resolve) => { parent.closeAllConnections(); parent.close(resolve); });
+					await firstVisit(site.url, QUERY);
+				}
+			}],
 			['server-mismatch-reason: a server of another network version says in the title of its button that the versions differ, which this site supports, and that this is why it cannot be joined', async () => {
 				const got = await chrome.evaluate(`(async () => {
 					const stamp = await (await fetch('version.json', { cache: 'no-cache' })).json();

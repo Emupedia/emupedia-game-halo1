@@ -148,6 +148,16 @@ test('Game data has the controls for a disc image or a folder of maps in a block
 	assert.match(boot, /remedy: \(\) => \(document\.getElementById\('download-block'\)\?\.hidden === false/);
 });
 
+test('a launcher that another page frames says that the game needs a tab of its own: the note and its link are in Ready to play, hidden until framed-page.js shows them', () => {
+	assert.match(page, /<p id="frame-note" class="help note" hidden>[^<]*inside another page[^<]*<a id="frame-link" href="[^"]*" target="_blank" rel="noopener">[^<]*tab of its own[^<]*<\/a>[^<]*<\/p>/);
+	assert.ok(idsInside(page, 'play-panel').includes('frame-note'), 'it is under the rows of Ready to play');
+	assert.ok(page.indexOf('id="play-note"') < page.indexOf('id="frame-note"') && page.indexOf('id="frame-note"') < page.indexOf('id="download-needed"'), 'after the note of the launcher, before what Play needs');
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ framedPage \} from '\.\/framed-page\.js';/);
+	assert.match(boot, /try \{\s*framedPage\(document\);\s*\} catch/);
+	assert.ok(boot.indexOf('launcherWords(document)') < boot.indexOf('framedPage(document)'), 'its note comes after the launcher\'s words are put right: the one it rewrites is the one that they leave');
+});
+
 test('Settings and data is a part of the Game data screen, after the maps, with its ids and buttons, and has no item in the menu', () => {
 	const menu = /<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
 	assert.doesNotMatch(menu, /Settings and data|settings-panel/);

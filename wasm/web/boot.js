@@ -30,6 +30,7 @@ import { menuToggle } from './menu-toggle.js';
 import { browserFold } from './browser-fold.js';
 import { serverLabels } from './servers-labels.js';
 import { launcherWords } from './launcher-words.js';
+import { framedPage } from './framed-page.js';
 import { tooltips } from './tooltips.js';
 import { titleKeeper } from './title-keeper.js';
 
@@ -135,6 +136,14 @@ try {
 	launcherWords(document);
 } catch (error) {
 	console.error('the words of the launcher could not be put right:', error);
+}
+
+// a launcher that another page frames cannot start the game, and OpenCE's words blame the browser and say to reload: the page says it is the frame and offers a tab of its own (framed-page.js);
+// a failure here leaves OpenCE's words
+try {
+	framedPage(document);
+} catch (error) {
+	console.error('the words about a frame could not be put right:', error);
 }
 
 // the tab says Halo: Combat Evolved while the game runs too: the game's window is called Halo, and the SDL port makes that the title of the page (title-keeper.js); a failure here leaves the title as the game makes it
