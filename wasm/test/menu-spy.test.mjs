@@ -108,7 +108,7 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0], border = null, dpr = undefined }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0], border = null, dpr = undefined, rowLinks = [] }) {
 	const classes = new Map();
 	const gaps = {}, reaches = {};
 	const links = screenTops.map((top, at) => {
@@ -134,16 +134,19 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	const launcher = { hidden: false, style: { setProperty: (name, value) => { properties[name] = value; } } };
 	// (the masthead, when the page has one: a box of the height it is given, at the top of the window)
 	const header = masthead === null ? null : { getBoundingClientRect: () => ({ top: 0, bottom: masthead.height, height: masthead.height }) };
+	const rows = rowLinks.map((id) => ({ getAttribute: () => `#${id}`, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } }));
 	const menu = { querySelectorAll: () => links, getBoundingClientRect: () => ({ top: menuTop, bottom: menuTop + 400 }) };
 	const document = {
 		querySelector: (selector) => (/masthead/.test(selector) ? header : menu),
 		getElementById: (id) => (id === 'launcher' ? launcher : sections[id] ?? null),
 		documentElement: { scrollHeight },
+		// (the links in the screens that go to another screen, which are rows: `rowLinks` is the ids that they go to)
+		querySelectorAll: () => rows,
 	};
 	const current = () => [...classes].filter(([, set]) => set.has('menu-current')).map(([id]) => id);
 	const frame = () => { while (frames.length) frames.shift()(); };
 	const runTimers = () => { while (timers.length) timers.shift()(); frame(); };
-	return { document, window, links, listeners, launcher, properties, gaps, reaches, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
+	return { document, window, links, rows, listeners, launcher, properties, gaps, reaches, current, frame, runTimers, setTops(tops) { tops.forEach((top, at) => { screenTops[at] = top; }); } };
 }
 
 test('the menu is set once the page is up, and follows the scroll, a frame after each scroll event', () => {
@@ -171,6 +174,23 @@ test('a click on an item makes it current at once and the scroll that follows it
 	assert.deepEqual(page.current(), ['s4-panel'], 'pinned while the browser scrolls there');
 	page.runTimers();
 	assert.deepEqual(page.current(), ['s3-panel'], 'the scroll rules again once the browser has scrolled');
+});
+
+test('a link in a screen to another screen (the Game data and Mods rows of Ready to play) makes that screen current at once, as an item of the menu does, and the scroll that it makes does not take that away; later the scroll rules again', () => {
+	const tops = [-900, -100, 600, 1500];
+	const page = fakePage({ screenTops: tops, rowLinks: ['s3-panel', 'nowhere'] });
+	menuSpy(page.document, page.window);
+	assert.equal(page.rows.length, 2);
+	page.rows[0].listeners.click();
+	assert.deepEqual(page.current(), ['s3-panel'], 'at once');
+	page.setTops([-1500, -700, -100, 600]);
+	page.listeners.scroll();
+	page.frame();
+	assert.deepEqual(page.current(), ['s3-panel'], 'pinned while the browser scrolls there');
+	page.runTimers();
+	assert.deepEqual(page.current(), ['s3-panel'], 'and the scroll then rules, with that screen holding its item');
+	// (a link to something that is not a screen does nothing here)
+	assert.equal(page.rows[1].listeners.click, undefined);
 });
 
 test('with the launcher hidden (the game is on) nothing is changed', () => {

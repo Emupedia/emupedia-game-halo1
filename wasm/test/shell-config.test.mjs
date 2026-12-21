@@ -150,3 +150,26 @@ test('How to play has the touch screen unless the touch controls are never used,
 	assert.equal(haloHowTo.more(fakeKit({}, { touchOff: true })), '');
 	assert.match(haloHowTo.mouseNote, /Move the mouse to look around/);
 });
+
+test('haloShell with the saved data gives the shell its Export, Import and Forget: the module is bar.data, Forget asks first and clears it, and the button says that the maps stay', async () => {
+	let cleared = 0;
+	const saved = { available() { return true; }, files() {}, importable() {}, read() {}, apply() {}, accept: '.zip', limits: {}, clear: async () => { cleared++; } };
+	const options = haloShell({ canvas: {}, mount: {}, frames: () => 0, stamp: STAMP, saved });
+	assert.equal(options.bar.data, saved);
+	assert.match(options.forget.confirm, /saved games and the settings/);
+	assert.match(options.forget.confirm, /maps that were downloaded stay/);
+	assert.equal(options.forget.clear.length, 0);
+	await options.forget.clear();
+	assert.equal(cleared, 1);
+	assert.match(options.stage.texts['b-forget'].title, /saved games and the settings/);
+	assert.match(options.stage.texts['b-forget'].title, /downloaded maps stay/);
+	assert.equal(options.stage.label, 'Halo: Combat Evolved');
+	assert.equal(options.stage.about, aboutHtml(STAMP), 'and the rest of the stage is as it was');
+});
+
+test('haloShell without the saved data has no data and no forget: the options are as they were', () => {
+	const options = haloShell({ canvas: {}, mount: {}, frames: () => 0, stamp: STAMP });
+	assert.equal(options.bar.data, undefined);
+	assert.equal(options.forget, undefined);
+	assert.equal(options.stage.texts, undefined);
+});

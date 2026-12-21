@@ -89,12 +89,15 @@ export const haloHowTo = {
 	more: (kit) => (kit.touchOff ? '' : TOUCH),
 };
 
+const FORGET_QUESTION = 'Delete the saved games and the settings that this browser keeps for Halo?\n\nThe maps that were downloaded stay.';
+const FORGET_TITLE = 'Delete the saved games and the settings that this browser keeps for the game. The downloaded maps stay.';
+
 /**
  * The options of createCanvasShell for the page: canvas, mount (where the stage goes: #game), frames (webFrames) and stamp (OpenCE's version.json, or null).  effects: false, because the game draws in a
  * worker and the page cannot copy its canvas.  rows is the game's own settings as rows of the bar (haloRows in rows.js), or none: the bar is then the shell's own, which is all that an engine without
- * the setting mailbox (OpenCE's own build) can have.  keys is the provider of the game's key bindings (haloKeys in halo-keys.js) for the key screens and How to play, or none.
+ * the setting mailbox (OpenCE's own build) can have.  keys is the provider of the game's key bindings (haloKeys in halo-keys.js) for the key screens and How to play, or none.  saved is the saved data (saved-data.js) for the Saved Data page's Export, Import and Forget, or none.
  */
-export function haloShell({ canvas, mount, frames, stamp, rows = null, keys = null }) {
+export function haloShell({ canvas, mount, frames, stamp, rows = null, keys = null, saved = null }) {
 	const menu = rows && keys ? { ...rows.menu, howTo: haloHowTo } : rows?.menu;
 	return {
 		id: 'halo',
@@ -105,8 +108,10 @@ export function haloShell({ canvas, mount, frames, stamp, rows = null, keys = nu
 		sdl: true,
 		capture: true,
 		fullscreenKeys: ['Escape'],
-		stage: { label: 'Halo: Combat Evolved', about: aboutHtml(stamp) },
+		stage: { label: 'Halo: Combat Evolved', about: aboutHtml(stamp), ...(saved ? { texts: { 'b-forget': { title: FORGET_TITLE } } } : {}) },
 		...(keys ? { keys } : {}),
-		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' }, ...(rows ? { menu } : {}) },
+		// (Export, Import and Forget on the Saved Data page: the saved games and the game's settings, not the maps)
+		...(saved ? { forget: { confirm: FORGET_QUESTION, clear: () => saved.clear() } } : {}),
+		bar: { about: { label: 'About Halo', help: 'What this page runs, and which build.' }, ...(rows ? { menu } : {}), ...(saved ? { data: saved } : {}) },
 	};
 }
