@@ -531,6 +531,23 @@ async function main() {
 						border: style.borderTopColor, background: style.backgroundColor, radius: style.borderTopLeftRadius, size: style.fontSize };
 				})()`);
 				try {
+					// (the page's own buttons and rows, which have a title each: Create server, Keep this site's data, the row of This browser)
+					for (const id of ['room-create', 'persist', 'summary-browser']) {
+						await chrome.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ block: 'center' })`);
+						await sleep(400);
+						const wanted = await chrome.evaluate(`document.getElementById(${JSON.stringify(id)}).getAttribute('title')`);
+						assert(wanted && wanted.length >= 20, `#${id} has no title`);
+						const at = await centre(id);
+						await move(at.x, at.y);
+						await sleep(900);
+						const up = await read(id);
+						same([up.shown, up.text, up.title], [true, wanted, null], `#${id}: the tooltip of the page (shown, its words, the title taken off while it is up)`);
+						await move(3, 3);
+						await sleep(400);
+						same((await read(id)).title, wanted, `#${id}: the title is back`);
+					}
+					await chrome.evaluate(`document.getElementById('tip-fixture').scrollIntoView({ block: 'center' })`);
+					await sleep(400);
 					for (const [id, title] of [['tip-enabled', ENABLED], ['tip-disabled', DISABLED]]) {
 						const at = await centre(id);
 						await move(at.x, at.y);
@@ -588,6 +605,69 @@ async function main() {
 				same([got.first.name, got.second.name, got.scrolled.name, got.back.name], ['Play', 'Game data', 'Game data', 'Play'], 'the chosen items');
 				for (const name of ['second', 'back']) assert(Math.abs(got[name].level) <= 1, `a screen taken to the top is ${got[name].level} px from level with the menu (${name})`);
 				for (const [name, state] of Object.entries(got)) same(state.attachment, 'fixed', `${name}: the edge of the screen is laid on the window`);
+				// (all the way down the page: the chosen item is never half in a gap between two screens, or below the end of its own: the screen that it names holds the whole of it; the screens are as far
+				// apart as the items are, which is what makes this so at every place and not only at the places that a few steps happen to land on; and every item is the chosen one somewhere, the last as well)
+				const walk = (step) => chrome.evaluate(`(async () => {
+					const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+					const bad = [], chosen = [];
+					window.scrollTo(0, 0); await wait(300);
+					for (let y = 0; ; y += ${step}) {
+						const max = document.documentElement.scrollHeight - innerHeight;
+						window.scrollTo(0, Math.min(y, max)); await wait(90);
+						const link = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(link.getAttribute('href').slice(1));
+						const item = link.getBoundingClientRect(), box = screen.getBoundingClientRect();
+						if (chosen[chosen.length - 1] !== link.textContent) chosen.push(link.textContent);
+						if (!(box.top <= item.top + 1 && box.bottom >= item.bottom - 1)) bad.push([Math.round(scrollY), link.textContent, Math.round(item.top), Math.round(item.bottom), Math.round(box.top), Math.round(box.bottom)]);
+						if (y >= max + ${step}) break;
+					}
+					window.scrollTo(0, 0);
+					return { bad, chosen, gaps: [getComputedStyle(document.querySelector('#launcher .screens')).rowGap, getComputedStyle(document.querySelector('#launcher .menu')).rowGap], height: innerHeight };
+				})()`);
+				const items = ['Play', 'Multiplayer', 'Game data', 'Custom maps', 'Mods', 'About'];
+				const away = await walk(37);
+				same(away.gaps[0], away.gaps[1], 'the gap between the screens, and the one between the items of the menu');
+				same(away.bad, [], 'the places where the chosen item is not wholly beside its screen: [scroll, top and bottom of the item, top and bottom of the screen]');
+				same(away.chosen, items, 'the items that are chosen as the page is scrolled to its end');
+				// (a window taller than the page needs: the last screen is as tall as its item needs, so that the last item is chosen at the end of the page too)
+				await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1250, deviceScaleFactor: 1, mobile: false });
+				try {
+					await sleep(700);
+					const tall = await walk(37);
+					same(tall.height, 1250, 'the height of the window');
+					same(tall.bad, [], 'the places where the chosen item is not wholly beside its screen, in a window of 1250 px: [scroll, top and bottom of the item, top and bottom of the screen]');
+					same(tall.chosen, items, 'the items that are chosen as the page is scrolled to its end, in a window of 1250 px');
+				} finally {
+					await chrome.send('Emulation.clearDeviceMetricsOverride', {});
+					await sleep(400);
+				}
+			}],
+			['menu-hover: an item that the pointer is on is lit but not joined to a screen, and the chosen item stays joined under the pointer', async () => {
+				await chrome.evaluate(`window.scrollTo(0, 0)`);
+				await sleep(400);
+				const move = (x, y) => chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' });
+				const centre = (label) => chrome.evaluate(`(() => { const r = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+				const look = (label) => chrome.evaluate(`(() => { const a = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)}); const s = getComputedStyle(a), screen = document.getElementById(a.getAttribute('href').slice(1)); return { border: s.borderTopColor, background: s.backgroundColor, joined: screen.style.getPropertyValue('--gap-top') !== '', hovered: a.matches(':hover') }; })()`);
+				const other = await centre('Game data');
+				await move(other.x, other.y);
+				await sleep(300);
+				const lit = await look('Game data');
+				same([lit.hovered, lit.border, lit.background, lit.joined], [true, 'rgba(0, 0, 0, 0)', 'rgba(34, 153, 255, 0.12)', false], 'an item under the pointer (hovered, its border, its fill, joined to its screen)');
+				const chosen = await centre('Play');
+				await move(chosen.x, chosen.y);
+				await sleep(300);
+				const kept = await look('Play');
+				same([kept.hovered, kept.border, kept.background, kept.joined], [true, 'rgb(34, 153, 255)', 'rgba(0, 10, 24, 0.55)', true], 'the chosen item under the pointer (hovered, its border, its fill, joined to its screen)');
+				await move(3, 3);
+			}],
+			['row-links: Game data and Mods of Ready to play are links that take the reader to their screens, like the arrow of This browser', async () => {
+				const go = (id) => chrome.evaluate(`(async () => { window.scrollTo(0, 0); await new Promise((resolve) => setTimeout(resolve, 400)); const row = document.getElementById(${JSON.stringify(id)}); const tag = row.tagName, href = row.getAttribute('href'); row.click(); await new Promise((resolve) => setTimeout(resolve, 1500));
+					const link = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(href.slice(1)), box = screen.getBoundingClientRect(), item = link.getBoundingClientRect();
+					return { tag, href, hash: location.hash, current: link.textContent, beside: box.top <= (item.top + item.bottom) / 2 && box.bottom >= (item.top + item.bottom) / 2, seen: box.top < innerHeight && box.bottom > 0, arrow: getComputedStyle(row, '::after').content }; })()`);
+				const data = await go('summary-data');
+				same([data.tag, data.href, data.hash, data.current, data.beside, data.seen, data.arrow], ['A', '#data-panel', '#data-panel', 'Game data', true, true, '""'], 'the Game data row (tag, link, where it went, the chosen item, beside its screen, in view, an arrow)');
+				const mods = await go('summary-mods');
+				same([mods.tag, mods.href, mods.hash, mods.current, mods.beside, mods.seen, mods.arrow], ['A', '#mods-panel', '#mods-panel', 'Mods', true, true, '""'], 'the Mods row (the same)');
+				await chrome.evaluate(`window.scrollTo(0, 0)`);
 			}],
 			['launcher-background: the background is the blue of OpenCE\'s own page at the top of the window, over the same lengths, and it does not change as the page scrolls', async () => {
 				const read = (scroll) => chrome.evaluate(`(async () => { window.scrollTo(0, ${scroll}); await new Promise((resolve) => setTimeout(resolve, 250)); return [getComputedStyle(document.getElementById('launcher'), '::before').backgroundImage, Math.ceil(document.querySelector('#launcher .masthead').getBoundingClientRect().height)]; })()`);

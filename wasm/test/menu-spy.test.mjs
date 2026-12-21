@@ -17,6 +17,85 @@ test('a screen whose title has been scrolled up to the line, or past it, is the 
 	assert.equal(currentScreen(screens(-1500, -600, 161)), 's2');
 });
 
+// a screen with the places of the window that it and its item have: { id, top, bottom, itemTop, itemBottom }, the item being 56 tall as the items of the menu are
+const beside = (id, top, bottom, itemTop) => ({ id, top, bottom, itemTop, itemBottom: itemTop + 56 });
+
+test('the current screen is one that is beside the whole of its own item, so that the item joins it: an item is never chosen while it is between two screens', () => {
+	// (Custom maps ends at 237 and its item is at 261 to 317, in the gap before Mods, which begins at 275 and has its item at 323 to 379: the item of Mods is the one that joins a screen)
+	assert.equal(currentScreen([beside('play', -900, 100, 181), beside('maps', -300, 237, 261), beside('mods', 275, 600, 323)]), 'mods');
+	// (while Custom maps still holds the whole of its item it is the current one, though Mods is on its way)
+	assert.equal(currentScreen([beside('play', -900, 100, 181), beside('maps', -300, 330, 261), beside('mods', 336, 700, 323)]), 'maps');
+	// (both hold their items: the one that is coming)
+	assert.equal(currentScreen([beside('maps', -300, 330, 261), beside('mods', 310, 700, 323)]), 'mods');
+	// (the first screen at the top of the page, with the others far below)
+	assert.equal(currentScreen([beside('play', 181, 700, 181), beside('multi', 736, 1500, 243)]), 'play');
+});
+
+test('an item that is half in a screen is not beside it: the screen must hold the whole of the item, with a pixel to spare for rounding', () => {
+	// (an item of 432 to 488 whose screen begins at 459, with the screen before it ending at 420: the item is half in the gap between them, as it was when the screens were 36 apart)
+	const maps = beside('maps', -300, 420, 370), mods = beside('mods', 459, 900, 432);
+	assert.equal(currentScreen([maps, mods], { line: 160 }), 'maps', 'by the line, not by an item that is half in the screen: neither screen holds its item');
+	// (a pixel over: the rounding of the browser)
+	assert.equal(currentScreen([beside('maps', -300, 500, 370), beside('mods', 432.6, 900, 432)]), 'mods');
+	assert.equal(currentScreen([beside('maps', -300, 500, 370), beside('mods', 434, 900, 432)], { line: 160 }), 'maps', 'two pixels over is a screen that does not hold its item');
+});
+
+// The screens of the launcher as the page lays them out, for a window of `height`: the menu's items (56.6 tall, 6 apart) stand at 182 and the screens begin there, `gap` apart; `scroll` is how far the page has
+// been scrolled.  Heights are those that the real page has (Play, Multiplayer, Game data, Custom maps, Mods, About), the last of them as short as About is.
+const HEIGHTS = [398, 4533, 1153, 626, 310, 352];
+const ITEM = 56.6, ITEM_GAP = 6, MENU_TOP = 182;
+function laid({ gap, heights = HEIGHTS, scroll }) {
+	let top = MENU_TOP - scroll;
+	return heights.map((height, at) => {
+		const screen = { id: `s${at + 1}`, top, bottom: top + height, itemTop: MENU_TOP + at * (ITEM + ITEM_GAP), itemBottom: MENU_TOP + at * (ITEM + ITEM_GAP) + ITEM };
+		top += height + gap;
+		return screen;
+	});
+}
+const holds = (screen, slack = 1) => screen.top <= screen.itemTop + slack && screen.bottom >= screen.itemBottom - slack;
+/** Walks the page a pixel at a time: the scroll positions at which the screen that is current does not hold its own item, and the screens that are current at some place of the page. */
+function walk({ gap, heights, window = 851, bottom = 64 }) {
+	const total = MENU_TOP + heights.reduce((sum, height) => sum + height, 0) + gap * (heights.length - 1) + bottom;
+	const max = total - window, bad = [], reached = new Set();
+	for (let scroll = 0; scroll <= max; scroll += 1) {
+		const screens = laid({ gap, heights, scroll });
+		const chosen = screens.find((screen) => screen.id === currentScreen(screens, { atBottom: scroll >= max - 2 }));
+		reached.add(chosen.id);
+		if (!holds(chosen)) bad.push(scroll);
+	}
+	return { bad, reached: [...reached] };
+}
+
+test('with the gap between the screens as wide as the gap between the items, the screen that is current holds its own item at every place of the page, and every screen is current somewhere', () => {
+	const { bad, reached } = walk({ gap: ITEM_GAP, heights: HEIGHTS });
+	assert.deepEqual(bad, []);
+	assert.deepEqual(reached, ['s1', 's2', 's3', 's4', 's5', 's6']);
+});
+
+test('with the screens further apart than the items there are places of the page where no screen holds its item, which is why the gaps are the same (style.css: --menu-gap)', () => {
+	const { bad } = walk({ gap: 36, heights: HEIGHTS });
+	assert.ok(bad.length >= 100, `${bad.length} places`);
+});
+
+test('in a window taller than the page needs, the last screen is never reached unless it is made tall enough to hold its item at the end of the page (style.css: the last screen\'s minimum height)', () => {
+	// (About is 352 tall: with a window of 1100 the end of the page has it beginning at 684, under its item at 495: no place of the page has it beside its item)
+	assert.ok(!walk({ gap: ITEM_GAP, heights: HEIGHTS, window: 1100 }).reached.includes('s6'));
+	// (the window less the masthead, the top of the layout, the distance from the menu's top to its last item and the layout's bottom: its top is then level with its item at the end of the page)
+	const tall = [...HEIGHTS.slice(0, -1), 1100 - 142 - 40 - 313 - 64];
+	const { bad, reached } = walk({ gap: ITEM_GAP, heights: tall, window: 1100 });
+	assert.deepEqual(bad, []);
+	assert.ok(reached.includes('s6'));
+});
+
+test('with no screen beside its item the line decides, as it did, and the end of the page still has the last screen', () => {
+	assert.equal(currentScreen([beside('a', -900, -100, 181), beside('b', 500, 900, 243)], { line: 160 }), 'a');
+	assert.equal(currentScreen([beside('a', -900, -100, 181), beside('b', 500, 900, 243)], { line: 160, atBottom: true }), 'b');
+});
+
+test('a screen that holds its item wins over the end of the page: the last screen is not the current one just because the page is at its end, when another holds its item', () => {
+	assert.equal(currentScreen([beside('a', -900, 300, 181), beside('b', 500, 900, 400)], { line: 160, atBottom: true }), 'a');
+});
+
 test('at the very end of the page the last screen is the current one, though it is too short to reach the line', () => {
 	assert.equal(currentScreen(screens(-2000, -900, 400), { atBottom: true }), 's3');
 	assert.equal(currentScreen(screens(-2000, -900, 400), { atBottom: false }), 's2');
@@ -29,7 +108,7 @@ test('no screens: nothing is current', () => {
 
 // ---- the wiring, on a page of fakes
 
-function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at) }) {
+function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5000, masthead = null, itemTops = screenTops.map((top, at) => 200 + 62 * at), menuTop = itemTops[0] }) {
 	const classes = new Map();
 	const gaps = {};
 	const links = screenTops.map((top, at) => {
@@ -40,7 +119,7 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	});
 	// (a screen, with the style that the page puts the item's place on)
 	const sections = Object.fromEntries(links.map((link, at) => [link.id, {
-		id: link.id, getBoundingClientRect: () => ({ top: screenTops[at] }),
+		id: link.id, getBoundingClientRect: () => ({ top: screenTops[at], bottom: screenTops[at] + 1000 }),
 		style: { setProperty: (name, value) => { (gaps[link.id] ??= {})[name] = value; }, removeProperty: (name) => { if (gaps[link.id]) delete gaps[link.id][name]; } },
 	}]));
 	const listeners = {};
@@ -53,7 +132,7 @@ function fakePage({ screenTops, scrollY = 0, innerHeight = 800, scrollHeight = 5
 	const launcher = { hidden: false, style: { setProperty: (name, value) => { properties[name] = value; } } };
 	// (the masthead, when the page has one: a box of the height it is given, at the top of the window)
 	const header = masthead === null ? null : { getBoundingClientRect: () => ({ top: 0, bottom: masthead.height, height: masthead.height }) };
-	const menu = { querySelectorAll: () => links };
+	const menu = { querySelectorAll: () => links, getBoundingClientRect: () => ({ top: menuTop, bottom: menuTop + 400 }) };
 	const document = {
 		querySelector: (selector) => (/masthead/.test(selector) ? header : menu),
 		getElementById: (id) => (id === 'launcher' ? launcher : sections[id] ?? null),
@@ -84,7 +163,7 @@ test('a click on an item makes it current at once and the scroll that follows it
 	menuSpy(page.document, page.window);
 	page.links[3].listeners.click();
 	assert.deepEqual(page.current(), ['s4-panel']);
-	page.setTops([-1500, -700, -100, 400]);       // (a short screen at the end of the page that does not reach the line)
+	page.setTops([-1500, -700, -100, 600]);       // (a short screen at the end of the page that is still below its own item)
 	page.listeners.scroll();
 	page.frame();
 	assert.deepEqual(page.current(), ['s4-panel'], 'pinned while the browser scrolls there');
@@ -104,11 +183,11 @@ test('with the launcher hidden (the game is on) nothing is changed', () => {
 
 test('the line is under the masthead, which stays at the top: a screen counts as reached once its title is just below it, and the page says how tall the masthead is', () => {
 	// (the line is 24 px below the masthead's bottom: the same screen, at 240, is reached under a masthead of 250 and not yet under one of 142)
-	const tall = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 250 } });
+	const tall = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 250 }, itemTops: [-5000, -5000, -5000] });      // (no item is beside its screen: the line decides)
 	menuSpy(tall.document, tall.window);
 	assert.deepEqual(tall.current(), ['s2-panel'], 'a screen at 240 is just under a masthead of 250 and 24 below its line');
 	assert.equal(tall.properties['--masthead-h'], '250px');
-	const short = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 142 } });
+	const short = fakePage({ screenTops: [-300, 240, 900], masthead: { height: 142 }, itemTops: [-5000, -5000, -5000] });
 	menuSpy(short.document, short.window);
 	assert.deepEqual(short.current(), ['s1-panel'], 'the same screen is not yet reached with a masthead of 142: its line is at 166');
 	assert.equal(short.properties['--masthead-h'], '142px');
@@ -159,6 +238,15 @@ test('a click on an item opens its screen at once, as the item makes itself the 
 	page.links[3].listeners.click();
 	assert.deepEqual(page.gaps['s4-panel'], { '--gap-top': '386px', '--gap-bottom': '442px' });
 	assert.deepEqual(page.gaps['s2-panel'], {}, 'and the one that was current has none');
+});
+
+test('the page says how far the last item is below the top of the menu, which the height of the last screen needs (style.css), whatever the places of the menu', () => {
+	const page = fakePage({ screenTops: [0, 700, 1500], itemTops: [200, 262.6, 325.2] });
+	menuSpy(page.document, page.window);
+	assert.equal(page.properties['--menu-last-top'], '125px', 'rounded down, so that the screen is a little taller, not shorter, than it needs to be');
+	const again = fakePage({ screenTops: [0, 700, 1500], itemTops: [40, 92, 144], menuTop: 40 });
+	menuSpy(again.document, again.window);
+	assert.equal(again.properties['--menu-last-top'], '104px');
 });
 
 test('the line is as far under the masthead as the screens stop when a link takes the reader to one: under the top of the menu, which is 40 px lower', () => {
