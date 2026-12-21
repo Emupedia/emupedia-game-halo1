@@ -463,6 +463,12 @@ test('every length that places the menu and its screens is a whole number of pix
 	assert.ok(multipleOf4(line + Number(padding[1]) + Number(padding[2]) + 4), 'an item: its line, its padding and the two lines of its border');
 });
 
+test('the first screen starts with the corner that its item has before menu-spy.js has run: Play is the chosen item and is level with the top of its screen, so that corner is square from the first frame', () => {
+	assert.match(page, /<a href="#play-panel" class="menu-current"/, 'Play is the chosen item in the markup');
+	assert.match(page, /<section class="screen" id="play-panel"[^>]*\sstyle="--clear-top: 0px"/, 'and its screen says it is level with it');
+	assert.equal([...page.matchAll(/\sstyle="--clear-top/g)].length, 1, 'no other screen does');
+});
+
 test('the page keeps its own title while the game runs: boot.js starts the title keeper, and its files are in the page', () => {
 	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
 	assert.match(boot, /import \{ titleKeeper \} from '\.\/title-keeper\.js';/);

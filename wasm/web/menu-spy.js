@@ -73,8 +73,14 @@ export function menuSpy(document, window = document.defaultView) {
 				continue;
 			}
 			const item = link.getBoundingClientRect(), box = section.getBoundingClientRect();
-			section.style.setProperty('--clear-top', `${Math.round(item.top - box.top)}px`);
-			section.style.setProperty('--clear-bottom', `${Math.round(box.bottom - item.bottom)}px`);
+			const top = item.top - box.top, bottom = box.bottom - item.bottom;
+			// (only while the item is beside the screen, with a pixel for rounding: an item above the screen, as the menu is in a narrow window, or below its end, is not joined to it, and the screen has its own corners)
+			if (top < -ROUNDING || bottom < -ROUNDING) {
+				for (const name of ENDS) section.style.removeProperty(name);
+				continue;
+			}
+			section.style.setProperty('--clear-top', `${Math.round(top)}px`);
+			section.style.setProperty('--clear-bottom', `${Math.round(bottom)}px`);
 		}
 	};
 	const show = (id) => {
