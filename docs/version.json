@@ -1,15 +1,16 @@
 {
- "version": "b1e16fe9d9282fff",
+ "version": "489acd290570d195",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "3815fa2771e8df2b0c1d33e77b4b71761e100d4c",
+ "commit": "979a882e020d045bed4a0868d4861fd2a5c7077f",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
   "app.js",
   "auto-pause.js",
   "boot.js",
+  "browser-fold.js",
   "ce-import-worker.js",
   "data-guard.js",
   "favicon.ico",
@@ -27,6 +28,7 @@
   "icons/icon-32.png",
   "icons/icon-512.png",
   "index.html",
+  "launcher-words.js",
   "licenses.txt",
   "manifest.webmanifest",
   "map-download-core.js",
@@ -47,6 +49,7 @@
   "net.js",
   "p2p.js",
   "rows.js",
+  "servers-labels.js",
   "servers.js",
   "settings-link.js",
   "shell-config.js",
@@ -209,6 +212,7 @@
   "shell/zip.js",
   "style.css",
   "sw.js",
+  "tooltips.js",
   "touch.js",
   "xiso-worker.js"
  ]

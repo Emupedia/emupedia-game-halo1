@@ -234,17 +234,15 @@ export function domUi(document) {
 	const span = (className, text) => Object.assign(document.createElement('span'), { className, textContent: text });
 
 	// What the launcher writes about the data while it has none ("Needed first", the note, Play shut) is put right, whenever it has written it (after a look at the data, an import, the checks): the row
-	// says what Play does, the note says what Play fetches, and Play can be pressed when the browser runs the game and nothing holds the storage.  It writes only what differs, so that its own writes
+	// says what Play does, the note does not say "needed first" (and says nothing in its place), and Play can be pressed when the browser runs the game and nothing holds the storage.  It writes only what differs, so that its own writes
 	// do not set it off again; and it leaves the launcher alone while the browser cannot run the game (that is the launcher's to say) and while the game runs.
 	const putPlayRight = () => {
 		if (!playFirst || !$('summary-browser').classList.contains('good') || $('launcher').hidden) return;
 		const row = $('summary-data'), value = $('summary-data-value'), note = $('play-note'), play = $('play');
 		for (const state of ['good', 'bad']) if (row.classList.contains(state)) row.classList.remove(state);
 		if (value.textContent !== playFirst.value) value.textContent = playFirst.value;
-		if (!note.textContent.includes(playFirst.note)) {
-			const rest = note.textContent.replace(LAUNCHER_NEEDS_DATA, '').trim();      // (a joined server adds a sentence of its own)
-			note.textContent = rest ? `${playFirst.note} ${rest}` : playFirst.note;
-		}
+		// (the launcher's "needed first" goes, and nothing is said in its place: the row says what Play does; a joined server adds a sentence of its own, which stays)
+		if (note.textContent.includes(LAUNCHER_NEEDS_DATA)) note.textContent = note.textContent.replace(LAUNCHER_NEEDS_DATA, '').trim();
 		// (an import holds the storage and shuts these inputs; so does a download of this page, which keeps Play shut itself)
 		if (play.disabled && !busy && !$('image-input').disabled) play.disabled = false;
 	};
@@ -272,7 +270,8 @@ export function domUi(document) {
 	const ask = (text) => document.defaultView.confirm(text);
 
 	return {
-		reveal() { $('download-block').hidden = false; },
+		// (the downloads are shown, and the controls for copying the maps out of a disc image or a folder, which do the same, are not: index.html's import-block)
+		reveal() { $('download-block').hidden = false; $('import-block').hidden = true; },
 		show(rows) {
 			const list = $('download-list');
 			list.replaceChildren();
@@ -298,7 +297,7 @@ export function domUi(document) {
 				label.append(span('map-name', row.label), span('map-size', row.size), span('map-state', row.state === 'ready' ? 'Ready' : ''));
 				item.append(label);
 				if (row.state === 'ready') {
-					const button = Object.assign(document.createElement('button'), { type: 'button', className: 'danger delete', textContent: 'Delete' });
+					const button = Object.assign(document.createElement('button'), { type: 'button', className: 'danger delete', textContent: 'Delete', title: 'Delete this map from this browser. It can be downloaded again.' });
 					button.setAttribute('aria-label', `Delete ${row.file}`);
 					button.addEventListener('click', () => handlers.remove?.(row.file));
 					item.append(button);

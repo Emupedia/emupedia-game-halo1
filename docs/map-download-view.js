@@ -58,20 +58,14 @@ export function needsText(manifest, have, query) {
 }
 
 /**
- * What Play does when the browser has no menus (ui.map: the game has nothing to show its menus with, and the launcher would call the data "needed first"): { files, value, note } with the files
- * that it fetches first (the menus, and the map of ?map= when there is one), the row's value and the note under it; null when the menus are there, or the manifest has none to fetch.  The other
- * maps are not fetched here: the game asks for each as it needs it (map-download-game.js).
+ * What Play does when the browser has no menus (ui.map: the game has nothing to show its menus with, and the launcher would call the data "needed first"): { files, value } with the files that
+ * it fetches first (the menus, and the map of ?map= when there is one) and the row's value; null when the menus are there, or the manifest has none to fetch.  There is no sentence under the rows
+ * for it: the row says what Play does.  The other maps are not fetched here: the game asks for each as it needs it (map-download-game.js).
  */
 export function playFirstText(manifest, have, query) {
 	const { files } = needsText(manifest, have, query);
 	if (!files.includes('ui.map')) return null;
-	const others = files.filter((file) => file !== 'ui.map');
-	const what = others.length ? `the menus and ${others.join(' and ')}` : 'the menus';
-	return {
-		files,
-		value: 'Downloads on Play',
-		note: `Press Play to download ${what} (${formatSize(sizeOfFiles(manifest, files))}) and start the game. The other maps are downloaded when the game needs them.`,
-	};
+	return { files, value: 'Downloads on Play' };
 }
 
 /** The progress line: "Downloading bloodgulch.map (2 of 2): 12 of 23 MB". */

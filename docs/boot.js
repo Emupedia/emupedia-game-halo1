@@ -25,12 +25,24 @@ import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
 import { domPanel, gameMapDownload } from './map-download-game.js';
 import { menuSpy } from './menu-spy.js';
+import { browserFold } from './browser-fold.js';
+import { serverLabels } from './servers-labels.js';
+import { launcherWords } from './launcher-words.js';
+import { tooltips } from './tooltips.js';
 
 let stamp = null;          // OpenCE's version.json, for About
+let labels = null;          // the buttons of the Servers list (servers-labels.js), which say why they cannot join once the stamp has the network versions
 let game = null;            // the game's module, once the page has it
 let built = false;
 
-fetch('version.json', { cache: 'no-cache' }).then((response) => response.json()).then((json) => { stamp = json; }, () => {});
+// the network versions of this build, as the list of servers needs them to say why a server of another version cannot be joined: null while version.json has not come
+const networkVersions = () => (Number.isInteger(stamp?.network_version)
+	? { current: stamp.network_version, minimum: Number.isInteger(stamp.network_version_min) ? stamp.network_version_min : stamp.network_version } : null);
+
+fetch('version.json', { cache: 'no-cache' }).then((response) => response.json()).then((json) => {
+	stamp = json;
+	labels?.update();
+}, () => {});
 
 // the rows have other values (the game's own Settings screens changed a setting): the panel draws them again, and the sliders move (a slider is not drawn again)
 function redraw(shell) {
@@ -65,6 +77,8 @@ try {
 	if (status && typeof globalThis.refreshData === 'function') {
 		dataGuard({
 			status, refresh: () => globalThis.refreshData(),
+				// (a page that offers the maps for download says to download them again; the other says to choose the disc image again)
+				remedy: () => (document.getElementById('download-block')?.hidden === false ? 'download the maps again' : 'choose your disc image of Halo: Combat Evolved for the Xbox again'),
 			observe: (node, fn) => {
 				const observer = new MutationObserver(fn);
 				observer.observe(node, { childList: true, characterData: true, subtree: true });
@@ -83,6 +97,36 @@ try {
 	menuSpy(document);
 } catch (error) {
 	console.error('the menu could not follow the scroll:', error);
+}
+
+// the row "This browser" of Ready to play opens the browser's checks under it, and has them open for a browser that cannot run the game (browser-fold.js); a failure here leaves the checks shut
+try {
+	browserFold(document);
+} catch (error) {
+	console.error('the checks of This browser could not be watched:', error);
+}
+
+// two lines of OpenCE's launcher that the page made untrue are said right (launcher-words.js): the one about the game data, which does not send the player to a disc image while the maps are offered
+// for download, and the note that points at This browser; a failure here leaves OpenCE's words
+try {
+	launcherWords(document);
+} catch (error) {
+	console.error('the words of the launcher could not be put right:', error);
+}
+
+// what has a title shows it in a tooltip of the page's own look, not the browser's (tooltips.js); a failure here leaves the browser's tooltips
+try {
+	tooltips(document);
+} catch (error) {
+	console.error('the tooltips could not be started:', error);
+}
+
+// the buttons of the Servers list say Join server, where OpenCE's servers.js writes Play here, and the title of one that cannot join a server of another network version says so, with the versions
+// that this build supports (servers-labels.js); a failure here leaves OpenCE's words
+try {
+	labels = serverLabels(document, undefined, { versions: networkVersions });
+} catch (error) {
+	console.error('the buttons of the servers could not be renamed:', error);
 }
 
 // the maps that the site offers for download (maps.json) are listed in the launcher's Game data panel, for a player with no disc image (map-download.js).  A site with no maps.json has no
