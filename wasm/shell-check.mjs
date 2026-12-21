@@ -862,6 +862,19 @@ async function main() {
 						return { small, join: [joinBox.width >= rowBox.width - 44, under], row: [look.display, Math.round(words.left) === Math.round(value.left), value.top >= words.bottom - 2], maps: [maps.maxHeight, maps.overflowY] };`);
 					same(taps.small, [], 'what is on the screen and is shorter than 44 px');
 					same([taps.join, taps.row, taps.maps], [[true, true], ['grid', true, true], ['none', 'visible']], 'a server\'s button (as wide as its row, under its words), a row that opens another place (a grid, the name and the value one under the other), the list of maps (no height of its own, no scroll of its own)');
+					// (nothing of a screen touches its edge: its titles and words, its rows and buttons are at least 12 px inside the line; the words are where the padding of their box ends)
+					const touching = await measure(`
+						const out = [];
+						for (const screen of document.querySelectorAll('#launcher .screens .screen')) {
+							const edge = screen.getBoundingClientRect().left;
+							for (const e of screen.querySelectorAll('h2, h3, p, label.help, .rows > *, .row, .button-bar > *, input[type="text"], ul.downloads, .progress-bar')) {
+								const r = e.getBoundingClientRect();
+								const words = /^(?:H2|H3|P|LABEL)$/.test(e.tagName), look = getComputedStyle(e), left = r.left + (words ? parseFloat(look.paddingLeft) + parseFloat(look.borderLeftWidth) : 0);
+								if (r.width > 0 && r.height > 0 && left - edge < 12) out.push(screen.id + ' ' + e.tagName.toLowerCase() + ' ' + (e.id || e.className || e.textContent.trim().slice(0, 20)) + ' ' + Math.round(left - edge));
+							}
+						}
+						return out;`);
+					same(touching, [], 'what is less than 12 px inside the edge of its screen');
 					// (a phone on its side, where the list is as tall as the window lets it be, and a tablet: the same masthead and the same button)
 					await phone(844, 390);
 					const side = await measure(`
