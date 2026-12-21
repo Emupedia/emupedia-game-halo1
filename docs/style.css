@@ -78,7 +78,8 @@ html, body { background: var(--ground); }
 #launcher .menu > a:hover { color: var(--text); }
 #launcher .menu > a:focus-visible { outline: var(--edge-width) solid var(--edge-bright); outline-offset: -2px; color: var(--text); }
 #launcher .menu > a.menu-current { border-color: var(--edge); background: var(--panel-fill); color: var(--text); text-shadow: 0 0 12px rgba(54, 175, 255, 0.8); outline: none; }
-#launcher .menu-note { margin: 18px 22px 0; font-size: 14px; line-height: 1.55; color: var(--soft); }
+/* (the link to Discord is right under the last item, About: the menu's gap is already between them, so that is taken off the note's own, which leaves 4px between the item's box and its line) */
+#launcher .menu-note { margin: calc(4px - var(--menu-gap)) 22px 0; font-size: 14px; line-height: 1.55; color: var(--soft); }
 /* (the screens are as far apart as the items of the menu: the chosen item is always beside the whole of a screen, and never half in the gap between two) */
 #launcher .screens { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--menu-gap); }
 /* a screen: a title, its rows, its help and its button bar, between the

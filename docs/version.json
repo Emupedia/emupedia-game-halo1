@@ -1,9 +1,9 @@
 {
- "version": "236655ac216266bd",
+ "version": "6150b40d8f1b569a",
  "release": "",
  "build": 640,
  "flavor": "release",
- "commit": "b571e5a099fa97cc00218a7c397ebf367e2b1bca",
+ "commit": "6408d61adc0902da0911593b5975268528f9da62",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -12,6 +12,7 @@
   "boot.js",
   "browser-fold.js",
   "ce-import-worker.js",
+  "coi-zero.js",
   "data-guard.js",
   "favicon.ico",
   "fonts/OpenCE-Regular.ttf",
@@ -49,6 +50,7 @@
   "menu-toggle.js",
   "mods-worker.js",
   "net.js",
+  "opfs-worker.js",
   "p2p.js",
   "rows.js",
   "saved-data.js",
