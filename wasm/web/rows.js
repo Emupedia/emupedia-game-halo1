@@ -35,10 +35,10 @@ const HELP = {
 	scale: 'How much of the screen\'s own resolution the game draws at. Native is all of it; 75% to 25% draw less and are lighter on the graphics card; Original is the Xbox\'s 480 lines.',
 	fov: 'How wide the view is on foot, in degrees, at 16:9. Default keeps the game\'s own view.',
 	renderer: 'What draws the picture. The game chose it when it started; it cannot be changed here.',
-	aspect: 'The shape of the picture in the window. The game fills its window, and the page cannot ask it to draw at another shape.',
+	aspect: 'The shape of the picture in the window. The game fills its window. Holding it to another shape needs the page to resize its picture, which it cannot do while the game draws on a thread of its own.',
 	scaler: 'How a picture smaller than the window is enlarged to it. The page cannot do that for this game: it gets no pixels from the game, which draws on a thread of its own. Scale, above, is how large the game draws.',
 	screenEffects: 'Screen effects (CRT, LCD and handheld looks) are drawn over a copy of the game\'s picture. The page gets no pixels from the game, which draws on a thread of its own, so there is nothing to draw them over.',
-	performance: 'Turns off what copies the game\'s picture on every frame: the screen effects and the Scaler. The page cannot copy this game\'s picture, so neither is here to turn off.',
+	performance: 'Turns off what copies the game\'s picture on every frame: the screen effects and the Scaler. The page cannot copy this game\'s picture while the game draws on a thread of its own, so neither is here to turn off.',
 	sensitivity: 'How far the view turns for each movement of the mouse. The game starts at 1.',
 	vertical: 'How far the view turns up and down for each movement of the mouse. Same follows the sensitivity above.',
 	invert: 'Move the mouse back to look up, and forward to look down, as a flight stick does.',
@@ -51,8 +51,6 @@ const HELP = {
 	leftStick: 'How far the left stick moves before you move. Default is the game\'s own, about 27%.',
 	rightStick: 'How far the right stick moves before the view turns. Default is the game\'s own, about 27%.',
 };
-// under the grayed rows of Video, which say why when the pointer is on them
-const GRAYED_NOTE = 'Grayed rows need the page to copy or resize the game\'s picture, which it cannot while the game draws on a thread of its own.';
 export const GAMEPAD_HELP ='The controller: its menu shortcuts, which buttons the game shows, and how far each stick moves before it does anything.';
 export const TOUCH_HELP = 'The touch controls for phones and tablets: when they show, and whether a swipe gets the aim assist.';
 
@@ -193,7 +191,7 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 			return d;
 		},
 		// The Video section is laid out as Half-Life's is: what draws, the frame rate, the shape and size of the picture, the Scaler and the Effects, then Brightness, and Performance mode.  The shell has put
-		// Brightness (and a separator) in `d` before this runs; the rows go around it.  The ones that the game cannot have are grayed, and say why: the game draws on a thread of its own and gives the page
+		// Brightness (and a separator) in `d` before this runs; the rows go around it.  The ones that the game cannot have are grayed, and their bubbles say why: the game draws on a thread of its own and gives the page
 		// no pixels (shell options `effects: false`), so what needs a copy of its picture, or a size that the page chooses, is not there.
 		video(d, ui) {
 			if (!link.available()) return d;
@@ -224,7 +222,6 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 			d.splice(brightness + above.length + 1, 0, fov);                    // (under Brightness, where Half-Life has Gamma)
 			if (d.at(-1)?.kind !== 'sep') d.push({ kind: 'sep' });
 			d.push({ kind: 'toggle', label: 'Performance mode', value: 'Off', help: HELP.performance, disabled: true, act() {} });
-			d.push({ kind: 'note', info: true, label: GRAYED_NOTE });
 			return d;
 		},
 		mouse: {

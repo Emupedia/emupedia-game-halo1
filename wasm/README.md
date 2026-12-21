@@ -32,7 +32,7 @@ key) are refused, with the reason. Reset the keys puts the game's own keys back,
 checked against the engine's sources (`test/halo-keys.test.mjs`: the Controls Setup table, the settings' defaults, the names of SDL's keys), so a change of the engine's shows as a failed test.
 
 Video has the rows of Half-Life's, in its order: Renderer, Frame rate, Aspect ratio, Scale, Scaler, Effects, Brightness, Field of view (where Half-Life has Gamma) and Performance mode. Renderer, Aspect ratio,
-Scaler, Effects and Performance mode are grayed, and each says why when the pointer is on it, with a note under them. There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
+Scaler, Effects and Performance mode are grayed, and each says why in its bubble when the pointer is on it (the menu itself has no text about them). There are no screen effects, GPU scalers or widescreen filler. EmuShell draws them by copying the game's canvas every frame, and OpenCE gives its canvas to the thread that runs the game, so
 the page cannot read it (`drawImage`, `texImage2D` and `createImageBitmap` give transparent black, `captureStream` gives no frames): the effects would be drawn black over the game. Brightness,
 which is a filter of the canvas as it is shown, does work. The rows are put in that order by `rows.js` after the shell has made its own (`menu.video` gets the list with Brightness in it), so the shell is as it is.
 

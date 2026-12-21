@@ -107,10 +107,10 @@ test('Sound has Music and Sound FX, 0 to 100 in the game\'s tenths of 1', async 
 
 test('Video is laid out as Half-Life\'s: what draws, frame rate, aspect ratio, scale, scaler and effects, then Brightness and the field of view, and Performance mode', () => {
 	const d = menus().video();
-	assert.deepEqual(d.filter((r) => r.kind !== 'sep' && r.kind !== 'note').map((r) => r.label),
+	assert.deepEqual(d.filter((r) => r.kind !== 'sep').map((r) => r.label),
 		['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Brightness', 'Field of view', 'Performance mode']);
 	const kinds = d.map((r) => r.kind);
-	assert.deepEqual(kinds.slice(kinds.indexOf('sep')), ['sep', 'toggle', 'note'], 'Performance mode and the note come after the separator');
+	assert.deepEqual(kinds.slice(kinds.indexOf('sep')), ['sep', 'toggle'], 'Performance mode comes after the separator, and nothing after it');
 	assert.equal(d.indexOf(row(d, 'Field of view')), d.indexOf(row(d, 'Brightness')) + 1, 'the field of view is right under Brightness');
 });
 
@@ -123,10 +123,10 @@ test('the rows that the game cannot have are grayed, each says why, and none doe
 		assert.ok(r.help && r.help.length > 40, `${r.label} says nothing of why`);
 		r.act();
 	}
-	for (const label of ['Aspect ratio', 'Scaler', 'Effects', 'Performance mode']) assert.match(row(d, label).help, /cannot|no pixels|only|fills/, label);
-	assert.match(row(d, 'Effects').help, /thread of its own/);
+	// (the reason is in the bubble of each row that has one, and not in a line of the menu)
+	for (const label of ['Aspect ratio', 'Scaler', 'Effects', 'Performance mode']) assert.match(row(d, label).help, /thread of its own/, `the bubble of ${label}`);
+	assert.deepEqual(d.filter((r) => r.kind === 'note'), [], 'no line of the menu says it');
 	for (const label of ['Frame rate', 'Scale', 'Field of view']) assert.ok(!row(d, label).disabled, `${label} works`);
-	assert.match(d.find((r) => r.kind === 'note').label, /thread of its own/);
 });
 
 test('Video keeps the shell\'s own rows where they are, and works on a list that has no Brightness', () => {
@@ -139,7 +139,7 @@ test('Video keeps the shell\'s own rows where they are, and works on a list that
 	assert.equal(seeded[8], separator, 'and so is its separator');
 	const bare = [];
 	m.rows.menu.video(bare, m.ui);
-	assert.deepEqual(bare.filter((r) => r.kind !== 'sep' && r.kind !== 'note').map((r) => r.label),
+	assert.deepEqual(bare.filter((r) => r.kind !== 'sep').map((r) => r.label),
 		['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Field of view', 'Performance mode']);
 });
 

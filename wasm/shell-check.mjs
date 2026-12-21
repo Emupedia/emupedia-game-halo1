@@ -469,7 +469,7 @@ async function main() {
 						if (section === 'Video') {
 							// (what the page cannot do for this game is grayed: it says why in its bubble, and a click on it opens nothing)
 							screens.grayed = [...document.querySelectorAll('#bar-panel [aria-disabled="true"]')].map((e) => e.querySelector('.rl').textContent.trim());
-							screens.effectsHelp = rowOf('Effects').dataset.help;
+							screens.bubbles = Object.fromEntries(['Aspect ratio', 'Scaler', 'Effects', 'Performance mode'].map((label) => [label, rowOf(label).dataset.help || '']));
 							rowOf('Effects').click(); await wait(400);
 							screens.afterEffects = title();
 							screens.note = [...document.querySelectorAll('#bar-panel .note')].map((e) => e.textContent);
@@ -490,9 +490,10 @@ async function main() {
 				// (Half-Life's order, with the game's own Field of view under Brightness)
 				same(screens.Video, ['Renderer', 'Frame rate', 'Aspect ratio', 'Scale', 'Scaler', 'Effects', 'Brightness', 'Field of view', 'Performance mode'], 'the rows of Video');
 				same(screens.grayed, ['Renderer', 'Aspect ratio', 'Scaler', 'Effects', 'Performance mode'], 'the grayed rows of Video');
-				assert(/thread of its own/.test(screens.effectsHelp), `the bubble of Effects does not say why: ${screens.effectsHelp}`);
+				// (the reason is in the bubble of each grayed row, not in a line of the menu)
+				for (const [label, help] of Object.entries(screens.bubbles)) assert(/thread of its own/.test(help), `the bubble of ${label} does not say why: ${help}`);
 				same(screens.afterEffects, 'Video', 'the screen after a click on the grayed Effects');
-				assert(screens.note.some((text) => /thread of its own/.test(text)), `Video has no note about the grayed rows: ${screens.note}`);
+				same(screens.note, [], 'lines of text in Video');
 			}],
 			['every row sets its setting, and the game says so', async () => {
 				await startGame();
