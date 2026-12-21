@@ -3,7 +3,7 @@
 // are the page's, and the page's own modules, and the files of the shell that the page needs (shell/), and a version.json for all of it.  The one other change is in halo.js: the folders of the
 // machine that built it are taken out of the comment lines that name a temporary file (pack/build-folders.mjs).
 //
-//   node wasm/pack-web.mjs --site=<OpenCE's site folder> [--out=dist/emupedia-halo] [--accept-upstream] [--record-upstream]
+//   node wasm/pack-web.mjs --site=<OpenCE's site folder> [--out=dist/emupedia-halo] [--st-site=<the build with no threads' folder>] [--accept-upstream] [--record-upstream]
 //
 // OpenCE's app.js and the other scripts of its launcher are not copied into the page's folder and not changed: the page reuses them, so that its launcher follows OpenCE's.  What the page then
 // depends on is recorded in upstream.json (the hash of each file of OpenCE's site but the ones each build has its own of), and a pack stops when a file differs: --accept-upstream goes on after
@@ -27,6 +27,9 @@ const repository = path.resolve(wasm, '..');
 const REPLACED = ['index.html', 'style.css', 'manifest.webmanifest', 'version.json'];
 // the files each build of OpenCE has its own of, which the record of OpenCE's files leaves out
 const BUILD_OUTPUTS = ['halo.js', 'halo.wasm', 'halo.data', 'licenses.txt', 'version.json'];
+// the build with no threads (ninja web_st; port/web/src/web_fibers.c), for a page that is not cross-origin isolated (?coi=0, wasm/web/coi-zero.js): its files go beside OpenCE's, and the ones that
+// are the game itself stay out of the files that version.json names, which sw.js keeps for every visitor (a second game of 30 MB is not for a visitor who has threads)
+const SINGLE_GAME = ['halo-st.js', 'halo-st.wasm', 'halo-st.data'];
 // 404.html is what GitHub Pages sends for an address that does not exist: the page, with the lines that find the site's root first in its head (pack/not-found.mjs).  Only Pages asks for it, so it is
 // not one of the build's files that version.json names and sw.js keeps.
 const NOT_FOUND = '404.html';
@@ -66,10 +69,11 @@ function pythonStamp({ out, files, flavor, build, commit, networkVersion }) {
 /**
  * Packs a site.  site: OpenCE's site folder; out: the folder to write (it is emptied first); web: the page's folder (wasm/web); shell: the shell's web folder (wasm/shell/web); upstreamFile: the
  * record of OpenCE's files (wasm/upstream.json); acceptUpstream: go on although files of OpenCE's differ from the record; record: write the record for this site, and go on; stamp: writes
- * out/version.json ({ out, files, flavor, build, commit }; OpenCE's stamp_version.py by default).  Answers { files }: the files of the output.
+ * out/version.json ({ out, files, flavor, build, commit }; OpenCE's stamp_version.py by default); singleSite: the folder that ninja web_st made (halo-st.js, its wasm and data, and the worker that holds
+ * the game's files), whose game is kept out of the files that the stamp names.  Answers { files }: the files of the output.
  */
-export async function packSite({ site, out, web, shell, upstreamFile, acceptUpstream = false, record = false, stamp = pythonStamp }) {
-	for (const kept of [site, web, shell]) {
+export async function packSite({ site, out, web, shell, upstreamFile, acceptUpstream = false, record = false, stamp = pythonStamp, singleSite = null }) {
+	for (const kept of [site, web, shell, ...(singleSite ? [singleSite] : [])]) {
 		if (inside(out, kept) || inside(kept, out)) throw new Error(`the output folder ${out} is, or holds, or is inside ${kept}, which must stay as it is: it is emptied first`);
 	}
 	// the output is emptied first, so only a folder that is empty or is an earlier pack (it has the version.json and the boot.js of one) is taken
@@ -99,10 +103,16 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 	for (const name of filesUnder(site)) if (!REPLACED.includes(name)) copy(path.join(site, name), path.join(out, name));
 	for (const name of filesUnder(web)) copy(path.join(web, name), path.join(out, name));
 	for (const name of shellFiles(shell)) copy(path.join(shell, name), path.join(out, 'shell', name));
+	if (singleSite) {
+		const names = filesUnder(singleSite);
+		for (const name of SINGLE_GAME) if (!names.includes(name)) throw new Error(`the build with no threads, ${singleSite}, lacks ${name}`);
+		for (const name of names) copy(path.join(singleSite, name), path.join(out, name));
+	}
 
 	// read and written as bytes (latin1), so that only the lines that name a folder of the build machine change
-	const glue = path.join(out, 'halo.js');
-	if (fs.existsSync(glue)) {
+	for (const name of ['halo.js', 'halo-st.js']) {
+		const glue = path.join(out, name);
+		if (!fs.existsSync(glue)) continue;
 		const text = fs.readFileSync(glue, 'latin1'), clean = withoutBuildFolders(text);
 		if (clean !== text) fs.writeFileSync(glue, clean, 'latin1');
 	}
@@ -113,7 +123,7 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 	fs.writeFileSync(licenses, `${kept}${kept && !kept.endsWith('\n') ? '\n' : ''}\n---------- EmuShell (the game bar and the settings panel of this page)\n\n${shellLicence}\n${KEY_DRAWINGS}\n`);
 
 	fs.writeFileSync(path.join(out, NOT_FOUND), notFoundPage(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), 'boot.js'));
-	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json' && name !== NOT_FOUND), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
+	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json' && name !== NOT_FOUND && !SINGLE_GAME.includes(name)), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
 	return { files: filesUnder(out) };
 }
 
@@ -121,15 +131,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 	const option = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 	const flag = (name) => process.argv.includes(`--${name}`);
 	const site = option('site');
+	const singleSite = option('st-site');
 	if (!site) {
-		console.error('usage: node wasm/pack-web.mjs --site=<OpenCE\'s site folder> [--out=dist/emupedia-halo] [--accept-upstream] [--record-upstream]');
+		console.error('usage: node wasm/pack-web.mjs --site=<OpenCE\'s site folder> [--out=dist/emupedia-halo] [--st-site=<the build with no threads\' folder>] [--accept-upstream] [--record-upstream]');
 		process.exit(2);
 	}
 	const out = path.resolve(option('out') ?? path.join(repository, 'dist', 'emupedia-halo'));
 	try {
 		const { files } = await packSite({
 			site: path.resolve(site), out, web: path.join(wasm, 'web'), shell: path.join(wasm, 'shell', 'web'), upstreamFile: path.join(wasm, 'upstream.json'),
-			acceptUpstream: flag('accept-upstream'), record: flag('record-upstream'),
+			acceptUpstream: flag('accept-upstream'), record: flag('record-upstream'), singleSite: singleSite ? path.resolve(singleSite) : null,
 		});
 		const stamp = JSON.parse(fs.readFileSync(path.join(out, 'version.json'), 'utf8'));
 		console.log(`packed ${files.length} files of OpenCE build ${stamp.build} (${String(stamp.commit).slice(0, 8)}), version ${stamp.version}, into ${out}`);
