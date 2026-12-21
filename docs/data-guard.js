@@ -61,10 +61,11 @@ export async function checkData(root) {
 
 /**
  * Watches the data line of the launcher.  status: the element (#data-status); getRoot(): the private storage's root; refresh(): asks OpenCE's launcher to look at the storage again (its
- * refreshData); observe(node, fn): calls fn when the node's text changes, answers a function that stops it; log(text): where the finding goes.  Looks once now, and again whenever the line
+ * refreshData); observe(node, fn): calls fn when the node's text changes, answers a function that stops it; log(text): where the finding goes; remedy(): what the player is to do about a damaged copy,
+ * after the colon (choose the disc image again, or, on a page that offers the maps for download, download them again).  Looks once now, and again whenever the line
  * says ready (the launcher says so at the start, and after each copy).  Answers { check, stop }; check() is what a look does, and answers when it is done.
  */
-export function dataGuard({ status, getRoot = () => navigator.storage.getDirectory(), refresh, observe, log = (text) => console.warn(text) }) {
+export function dataGuard({ status, getRoot = () => navigator.storage.getDirectory(), refresh, observe, log = (text) => console.warn(text), remedy = () => 'choose your disc image of Halo: Combat Evolved for the Xbox again' }) {
 	let running = null;     // the look that is going on, if one is
 	let again = false;      // the line changed while it was: one more look follows it
 
@@ -83,7 +84,7 @@ export function dataGuard({ status, getRoot = () => navigator.storage.getDirecto
 					// (gone already: whoever did it did the same)
 				}
 				await refresh();
-				status.textContent = `The game data in this browser is damaged (${found.reason}): choose your disc image of Halo: Combat Evolved for the Xbox again.`;
+				status.textContent = `The game data in this browser is damaged (${found.reason}): ${remedy()}.`;
 			} while (again);
 		} catch (error) {
 			log(`the game data could not be looked at: ${error && error.message ? error.message : error}`);

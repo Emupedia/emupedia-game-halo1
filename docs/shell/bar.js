@@ -1082,13 +1082,16 @@ function howToGameKeysHtml() {
   const buttons = mouseButtons.filter((b) => labelOf.has(bindings[b.key]));
   const colours = [...new Set(buttons.map((b) => bindings[b.key]))];
   const tintOf = (key) => (labelOf.has(bindings[key]) ? colours.indexOf(bindings[key]) % 4 : undefined);
-  const wheel = ['MWHEELUP', 'MWHEELDOWN'].find((key) => tintOf(key) !== undefined);
+  // which of the picture's three buttons (left, right, middle) a button of the game paints: its `paints` (left, right, middle or wheel), or by Half-Life's names for the ones that give none.  The wheel paints the
+  // middle place when the middle button does nothing itself.
+  const PAINTS = { MOUSE1: 'left', MOUSE2: 'right', MOUSE3: 'middle', MWHEELUP: 'wheel', MWHEELDOWN: 'wheel' };
+  const paintedBy = (place) => { const b = mouseButtons.find((x) => (x.paints ?? PAINTS[x.key]) === place && tintOf(x.key) !== undefined); return b ? tintOf(b.key) : undefined; };
   // A game whose mouse buttons cannot be changed gives what the left, right and middle one do instead (menu.howTo.mouse: a text each, or nothing), drawn the same way
   const fixed = mouseButtons.length ? [] : menu.howTo?.mouse ?? [];
   const listed = mouseButtons.length
     ? buttons.map((b) => ({ name: b.label, tint: tintOf(b.key), what: labelOf.get(bindings[b.key]) }))
     : ['Left button', 'Right button', 'Middle button'].map((name, i) => ({ name, tint: i, what: fixed[i] })).filter((b) => b.what);
-  const painted = mouseButtons.length ? [tintOf('MOUSE1'), tintOf('MOUSE2'), tintOf('MOUSE3') ?? (wheel ? tintOf(wheel) : undefined)] : [0, 1, 2].map((i) => (fixed[i] ? i : undefined));
+  const painted = mouseButtons.length ? [paintedBy('left'), paintedBy('right'), paintedBy('middle') ?? paintedBy('wheel')] : [0, 1, 2].map((i) => (fixed[i] ? i : undefined));
   const mouseSec = listed.length
     ? `<section class="how-sec"><h3>Mouse</h3><div class="how-mouse">${mouseSvg(painted)}`
       + `<ul class="how-list">${listed.map((b) => `<li><b>${esc(b.name)}</b><span class="what">${dot(b.tint)}${esc(b.what)}</span></li>`).join('')}</ul></div>`
