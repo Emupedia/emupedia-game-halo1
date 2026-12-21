@@ -192,6 +192,10 @@ test('the masthead stays at the top of the window and the background stays where
 	assert.doesNotMatch(rule('#launcher .stage'), /gradient/, 'a gradient on the stage would scroll with the page');
 	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\)/);
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
+	// (the menu sticks where it already is: under the masthead by the layout's own top padding, so it never moves before it sticks)
+	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\) \+ var\(--layout-top\)\); \}/);
+	assert.match(rule('#launcher .layout'), /padding:\s*var\(--layout-top\) 32px 64px/);
+	assert.match(rule('#launcher'), /--layout-top:\s*40px/);
 	assert.match(rule('#launcher'), /--masthead-h:\s*\d+px/, 'a height for it until the page has measured the masthead');
 });
 

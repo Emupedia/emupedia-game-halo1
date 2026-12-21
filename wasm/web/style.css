@@ -32,7 +32,7 @@ html, body { background: var(--ground); }
 /* what OpenCE's style gives to *, html and body, and its variables that the shell has no use for, are the launcher's */
 #launcher, #launcher * { box-sizing: border-box; }
 /* (--masthead-h is the height of the masthead, which stays at the top of the window: menu-spy.js sets it to the height that the masthead has, 142px is about what it has until then; the menu and the screens keep clear of it) */
-#launcher { display: block; width: auto; margin: 0; min-height: 100vh; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground); color: var(--text); font: 750 16px/1.5 var(--label-font); color-scheme: dark; --text: #ffffff; --glow: rgba(54, 175, 255, 0.45); --masthead-h: 142px; isolation: isolate; }
+#launcher { display: block; width: auto; margin: 0; min-height: 100vh; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground); color: var(--text); font: 750 16px/1.5 var(--label-font); color-scheme: dark; --text: #ffffff; --glow: rgba(54, 175, 255, 0.45); --masthead-h: 142px; --layout-top: 40px; isolation: isolate; }
 /* the background of the page, the stage's blue fading to the ground colour: fixed to the window (not to the page), so that scrolling does not take it away and show the ground colour under it */
 #launcher::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, #072852 0%, #062247 25%, #031122 60%, var(--ground) 100%); }
 
@@ -44,12 +44,13 @@ html, body { background: var(--ground); }
 #launcher .tagline { margin: 4px 0 0; color: var(--soft); }
 
 /* ---------- the stage: the menu beside the screens */
-#launcher .layout { max-width: 1180px; margin: 0 auto; padding: 40px 32px 64px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px; }
+#launcher .layout { max-width: 1180px; margin: 0 auto; padding: var(--layout-top) 32px 64px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px; }
 /* the main menu's list: each item its words, the current one the redraws'
    selected list item (a rounded left end, open on the right) */
 #launcher .menu { flex: 1 1 260px; max-width: 340px; display: flex; flex-direction: column; gap: 6px; }
 @media (min-width: 939px) {
-  #launcher .menu { position: sticky; top: calc(var(--masthead-h) + 20px); }
+  /* (it sticks where it already is, under the masthead by the layout's own top padding, so that it does not move at all before it sticks) */
+  #launcher .menu { position: sticky; top: calc(var(--masthead-h) + var(--layout-top)); }
 }
 #launcher .menu > a { display: block; padding: calc(12px + 0.11em) 22px calc(12px - 0.11em); border: 2px solid transparent; border-right: none; border-radius: 18px 0 0 18px; color: var(--label); text-decoration: none; font: 900 22px/1.3 var(--label-font); letter-spacing: 0.06em; text-transform: uppercase; }
 #launcher .menu > a:hover, #launcher .menu > a:focus-visible, #launcher .menu > a.menu-current { border-color: var(--edge); background: var(--navy-deep); color: var(--text); text-shadow: 0 0 12px rgba(54, 175, 255, 0.8); outline: none; }
