@@ -1087,6 +1087,92 @@ async function main() {
 					await chrome.evaluate(`(async () => { await window.emupediaHalo.link.set('display.vsync', ${JSON.stringify(was[0])}); await window.emupediaHalo.link.set('display.max_fps', ${JSON.stringify(was[1])}); })()`);
 				}
 			}],
+			['game-page: the Game page has the HUD and menu options that the engine offers, each writes the game\'s setting, the page keeps its title, and Saved Data lists, exports and forgets over the real storage while the game runs', async () => {
+				await startGame();
+				const got = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					await panelOpen();
+					const out = { title: document.title, top: rowsOf() };
+					const read = async (name) => (await window.emupediaHalo.link.get(name)).value;
+					await enter('Game');
+					out.game = rowsOf();
+					out.matchBefore = await read('display.match_timer');
+					flip('Match timer'); await wait(700); out.matchAfter = await read('display.match_timer');
+					flip('Match timer'); await wait(700); out.matchBack = await read('display.match_timer');
+					await choose('Player names', 'None'); out.names = await read('display.player_names');
+					await choose('Player names', 'All'); out.namesBack = await read('display.player_names');
+					await choose('Player name size', '1.5x'); out.size = await read('display.player_name_scale');
+					await choose('Player name size', '1x'); out.sizeBack = await read('display.player_name_scale');
+					slide('Timer volume', 60); await wait(900); out.volume = await read('audio.timer_volume');
+					slide('Timer volume', 80); await wait(900); out.volumeBack = await read('audio.timer_volume');
+					await enter('Menu appearance');
+					out.appearance = rowsOf();
+					await choose('Menu style', 'Modern'); out.style = await read('display.map_selection_layout');
+					await choose('Menu style', 'Default'); out.styleBack = await read('display.map_selection_layout');
+					await leave();
+					document.querySelector('#b-settings').click();
+					return out;
+				})()`);
+				same(got.title, 'Halo: Combat Evolved', 'the title of the page while the game runs');
+				assert(got.top.includes('Game'), `the panel has no Game section: ${got.top}`);
+				same(got.game, ['High-res HUD', 'High-res text', 'Match timer', 'Time remaining', 'Text chat', 'Chat text', 'Player names', 'Player name size', 'Scoreboard layout', 'Scoreboard panel', 'Talking timer', 'Timer volume', 'Menu appearance', 'Saved Data'], 'the rows of Game');
+				same([got.matchBefore, got.matchAfter, got.matchBack], ['false', 'true', 'false'], 'Match timer, written to the game and back');
+				same([got.names, got.namesBack, got.size, got.sizeBack], ['none', 'all', '1.5', '1'], 'Player names and their size, written and back');
+				same([got.volume, got.volumeBack], ['0.6', '0.8'], 'Timer volume');
+				same(got.appearance, ['Menu style', 'Thumbnail style', 'Widescreen loading'], 'the rows of Menu appearance');
+				same([got.style, got.styleBack], ['filmstrip', 'original'], 'Menu style');
+				// the saved data, over the storage that the game is running on: a saved game made here is listed, exported with the settings, and forgotten with them and with the game's own files, which are put back after
+				const saved = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
+					const saved = window.emupediaHalo.saved, out = {};
+					const backup = await saved.files();
+					out.backedUp = backup.map((file) => file.name);
+					out.backupNotes = backup.notes;
+					await saved.refresh();
+					try { await saved.apply([{ path: 'save/u/check/blam.sav', bytes: new TextEncoder().encode('a saved game of the check') }]); out.applied = ''; } catch (error) { out.applied = String(error.message); }
+					await saved.refresh();
+					out.listed = saved.list().map((entry) => entry.path).filter((path) => path.startsWith('save/u/'));
+					out.groups = saved.groups().map((group) => group.label);
+					await panelOpen();
+					await enter('Game');
+					await until(() => rowOf('Saved Data')?.querySelector('.rv')?.textContent.trim() === saved.summary(), 'the summary of the saved files on the Game page: ' + JSON.stringify([saved.summary(), rowOf('Saved Data')?.textContent]), 80);
+					out.row = rowOf('Saved Data').querySelector('.rv').textContent.trim();
+					await enter('Saved Data');
+					const infos = () => [...document.querySelectorAll('#bar-panel .pinfo .rl')].map((e) => e.textContent.trim());
+					await until(() => infos().includes('u/check'), 'the folder in the list: ' + JSON.stringify(infos()), 80);
+					out.page = [...infos(), ...rowsOf()];
+					await leave(); await leave();
+					document.querySelector('#b-settings').click();
+					const files = await saved.files();
+					out.exported = files.map((file) => file.name);
+					out.notes = files.notes;
+					try { await saved.clear(); out.cleared = ''; } catch (error) { out.cleared = String(error.message); }
+					await saved.refresh();
+					out.after = saved.list().map((entry) => entry.path);
+					out.pending = JSON.parse(localStorage.getItem('halo.saved-data.pending') || 'null');
+					out.settingsAfter = (await saved.files()).some((file) => file.name === 'config.toml');
+					try { await saved.apply(backup.map((file) => ({ path: file.name, bytes: file.bytes }))); out.putBack = ''; } catch (error) { out.putBack = String(error.message); }
+					await saved.refresh();
+					out.restored = saved.list().length;
+					out.stage = JSON.parse(localStorage.getItem('halo.saved-data.pending') || 'null');
+					// (what the page keeps to finish at its next load is not left behind: the game goes on with the files that it has)
+					localStorage.removeItem('halo.saved-data.pending');
+					await (await navigator.storage.getDirectory()).removeEntry('import-pending', { recursive: true }).catch(() => {});
+					return out;
+				})()`);
+				assert(saved.backedUp.includes('config.toml'), `the game has no config.toml to export: ${saved.backedUp}`);
+				same(saved.backupNotes, [], 'what could not be read of the game\'s files while it runs');
+				same(saved.listed, ['save/u/check/blam.sav'], 'the saved file that was made here, listed');
+				assert(saved.groups.includes('u/check'), `the folders of the saved files: ${saved.groups}`);
+				assert(/^\d+ files?, /.test(saved.row), `what the Game page says of the saved files: ${saved.row}`);
+				assert(saved.page.includes('u/check') && saved.page.slice(-3).join('|') === 'Export data|Import data…|Forget data', `the rows of Saved Data (the folders, then the rows of the shell): ${saved.page}`);
+				assert(saved.exported.includes('save/u/check/blam.sav') && saved.exported.includes('config.toml'), `what Export data takes: ${saved.exported}`);
+				same(saved.notes, [], 'what it could not read');
+				// (the game has its saved game, save/z/savegame.bin, open while it runs: Forget cannot remove it now, and says that the page will, when it next loads and the game is not running)
+				same([saved.cleared, saved.settingsAfter], ['', false], 'Forget: what went wrong, and whether the settings are left');
+				assert(saved.after.every((path) => path === 'save/z/savegame.bin'), `what Forget left of the saved files: ${saved.after}`);
+				same(saved.pending?.forget ?? [], saved.after, 'what the page will forget when it next loads');
+				same((saved.stage?.import ?? []).every((path) => path === 'save/z/savegame.bin'), true, 'and what it will import (the game open file, waiting)');
+				same(saved.restored, saved.backedUp.length - 1, 'the saved files that were put back (the settings are the other)');
+			}],
 			['a setting changed behind the bar moves its row', async () => {
 				await startGame();
 				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);

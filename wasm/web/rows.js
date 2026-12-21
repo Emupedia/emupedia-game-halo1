@@ -7,11 +7,18 @@
 
 import { ACTIONS } from './halo-keys.js';
 
+// the settings of the Game page: the HUD, the talking timer and the look of the menus, which the game's own Multiplayer HUD and User Interface screens have (tools/port_settings.py)
+const GAME_SETTINGS = [
+	'display.high_res_hud', 'display.high_res_text', 'display.match_timer', 'display.time_remaining', 'display.text_chat', 'display.chat_style', 'display.player_names', 'display.player_name_scale',
+	'display.scoreboard_team_layout', 'display.scoreboard_background', 'audio.talking_timer', 'audio.timer_volume', 'display.map_selection_layout', 'display.map_thumbnail_style', 'display.widescreen_loading',
+];
+
 // the settings that the rows show: read when the game starts, and again when the game says one changed
 export const SETTINGS = [
 	'audio.music_volume', 'audio.effects_volume', 'display.vsync', 'display.max_fps', 'display.resolution_scaling', 'display.fov',
 	'input.mouse_sensitivity', 'input.mouse_vertical_sensitivity', 'input.invert_mouse', 'input.mouse_aim_assist', 'display.direct_camera', 'input.touch_controls', 'input.touch_aim_assist',
 	'input.controller_navigation', 'input.auto_button_detection', 'input.left_stick_dead_zone', 'input.right_stick_dead_zone',
+	...GAME_SETTINGS,
 	...ACTIONS.map((action) => action.id),
 ];
 
@@ -25,6 +32,14 @@ export const SCALES = [['Native', 'native'], ['75%', '75%'], ['50%', '50%'], ['2
 const SHOW = [['Auto', 'auto'], ['On', 'on'], ['Off', 'off']];
 // the field of view goes from 80 to 150 degrees, with the game's own, 0, before it: the slider's first position is Default (75)
 const FOV = { min: 75, max: 150, step: 5, dflt: 75 };
+// the words of the game's own screens for the Game page's choices (tools/port_settings.py)
+const TEXT_CHAT = [['Show', 'true'], ['Hide', 'false']];
+const CHAT_STYLE = [['Colors', 'colors'], ['White', 'white']];
+const PLAYER_NAMES = [['All', 'all'], ['Allies', 'allies'], ['Enemies', 'enemies'], ['None', 'none']];
+const NAME_SIZES = [0.5, 0.75, 1, 1.25, 1.5, 2].map((size) => [`${size}x`, String(size)]);
+const SCOREBOARD = [['Teams', 'teams'], ['By score', 'score']];
+const MENU_STYLES = [['Default', 'original'], ['Modern', 'filmstrip'], ['Xbox', 'xbox']];
+const THUMBNAILS = [['Default', 'default'], ['Original', 'original']];
 const SENSITIVITY = { min: 0.1, max: 4, step: 0.1, dflt: 1 };
 const VERTICAL = { min: 0, max: 4, step: 0.1, dflt: 0 };
 
@@ -50,10 +65,30 @@ const HELP = {
 	buttons: 'Show the controller\'s buttons in the game while a pad is connected, and the keyboard\'s again when it is unplugged.',
 	leftStick: 'How far the left stick moves before you move. Default is the game\'s own, about 27%.',
 	rightStick: 'How far the right stick moves before the view turns. Default is the game\'s own, about 27%.',
+	highResHud: 'Draw the HUD from the high-res redraws. Off draws the game\'s own pictures, as the Xbox had them.',
+	highResText: 'Draw text and titles with high-res fonts. Off draws the game\'s own.',
+	matchTimer: 'Draw a clock at the bottom right in multiplayer, counting up from the start of the game.',
+	timeRemaining: 'Count down a time limit\'s end in the HUD\'s messages, as Halo PC does.',
+	textChat: 'Show the text chat in multiplayer, or hide it: no lines, and its keys open nothing.',
+	chatText: 'The text chat\'s colors: Colors gives each name its team\'s color; White is as Custom Edition has it.',
+	playerNames: 'In multiplayer, whose names are drawn above their heads.',
+	nameSize: 'How large the players\' names are drawn.',
+	scoreboardLayout: 'A team game\'s scoreboard: a column for each team, or every player in order of score.',
+	scoreboardPanel: 'Draw a panel behind the scoreboard, for clearer text.',
+	talkingTimer: 'Call the game clock aloud in multiplayer: the seconds left, a countdown, and each new minute.',
+	timerVolume: 'The talking timer\'s voice. 80% plays it as recorded; 100% is 25% louder.',
+	appearance: 'How the game\'s menus list the maps: the style of the list, its thumbnails, and the loading screen.',
+	menuStyle: 'Default lists names. Modern adds thumbnails. Xbox shows three cards side by side.',
+	thumbnails: 'Default fills the panel. Original centres a smaller picture with a border.',
+	widescreenLoading: 'Widen the original loading screen, keeping its stock sweep and glow trails.',
+	saved: 'The saved games and settings that this browser keeps for the game: export them, import them, or forget them.',
 };
+export const GAME_HELP = 'The game\'s HUD and the look of its menus, the talking timer, and its saved games.';
 export const GAMEPAD_HELP ='The controller: its menu shortcuts, which buttons the game shows, and how far each stick moves before it does anything.';
 export const TOUCH_HELP = 'The touch controls for phones and tablets: when they show, and whether a swipe gets the aim assist.';
 
+// the folders of saved files that the Saved Data page lists; the rest are counted
+const SHOWN_SAVES = 12;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const number = (text) => {
 	if (text === null || text === '') return null;
@@ -108,7 +143,7 @@ export function throttled(send, { interval = 125, schedule = (fn, ms) => setTime
  * video, mouse.rows, touch), each of them a function that adds its rows to the shell's list `d` (with the shell's helpers `ui`) and adds none while the engine has no mailbox; watch(onChange) looks, every
  * `period` ms, at whether the game says a setting changed, reads the settings again when it does, and calls onChange() when a value moved (never in the middle of a slider being dragged); it answers a function that stops it.
  */
-export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now = () => performance.now(), onNotKept = () => {} } = {}) {
+export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now = () => performance.now(), onNotKept = () => {}, saved = null } = {}) {
 	let seen = null;            // the game's count of changed settings when the settings were last read
 	let ownBase = 0;            // how many of the rows' own writes had been answered by then
 	let ownAnswered = 0;        // how many of the rows' own writes have been answered: each moved the game's count by one
@@ -150,9 +185,9 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		const value = number(link.cached(name));
 		return value === null ? null : clamp(Math.round(value * 100), 0, 100);
 	};
-	const volume = (label, name, help) => ({
-		kind: 'range', label, min: 0, max: 100, step: 1, dflt: 100, live: true, help, fmt: (value) => `${Math.round(value)}%`,
-		get: () => held(name, () => percent(name) ?? 100),
+	const volume = (label, name, help, { step = 1, dflt = 100 } = {}) => ({
+		kind: 'range', label, min: 0, max: 100, step, dflt, live: true, help, fmt: (value) => `${Math.round(value)}%`,
+		get: () => held(name, () => percent(name) ?? dflt),
 		set: (value) => send(name, value, String(Math.round(value) / 100)),
 	});
 	const toggle = (ui, label, name, dflt, help) => {
@@ -161,12 +196,14 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 		return { kind: 'toggle', label, value: on ? 'On' : 'Off', help, act: () => { write(name, String(!on)).then(() => ui.render()); } };
 	};
 	// a list of the labels of a setting's words: the row shows the one it has, and a choice is made at once
+	// (the game says a size as 1.0, and the list has 1: the same size, so a number is compared as one)
+	const same = (a, b) => a === b || (a !== null && b !== null && a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b));
 	const words = (ui, label, help, name, list) => {
 		const cached = link.cached(name);
-		const shown = list.find(([, word]) => word === cached);
+		const shown = list.find(([, word]) => same(word, cached));
 		return ui.choiceRow({
 			label, help, value: shown ? shown[0] : cached ?? '',
-			choices: () => list.map(([text, word]) => ({ label: text, checked: link.cached(name) === word, set: () => writeAll([[name, word]], ui) })),
+			choices: () => list.map(([text, word]) => ({ label: text, checked: same(link.cached(name), word), set: () => writeAll([[name, word]], ui) })),
 		});
 	};
 
@@ -184,6 +221,10 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 	const menu = {
 		icons: {
 			Music: 'note', 'Sound FX': 'sparkles', 'Field of view': 'eye', 'Mouse sensitivity': 'gauge', 'Vertical sensitivity': 'vmove', 'Invert mouse': 'repeat', 'Aim assist': 'target', 'Instant aim': 'gauge',
+			// (Game and About Halo have Master Chief's helmet, which the shell draws as an outline: ICON.halo, bar.js)
+			Game: 'halo', 'About Halo': 'halo', 'High-res HUD': 'image', 'High-res text': 'type', 'Match timer': 'stopwatch', 'Time remaining': 'stopwatch', 'Text chat': 'voice', 'Chat text': 'type', 'Player names': 'tag',
+			'Player name size': 'zoom', 'Scoreboard layout': 'list', 'Scoreboard panel': 'layers', 'Talking timer': 'volume', 'Timer volume': 'volume', 'Menu appearance': 'list', 'Menu style': 'grid',
+			'Thumbnail style': 'image', 'Widescreen loading': 'wide',
 		},
 		sound(d) {
 			if (!link.available()) return d;
@@ -258,6 +299,53 @@ export function haloRows(link, { schedule = (fn, ms) => setTimeout(fn, ms), now 
 				d.push(words(ui, 'Show controls', HELP.show, 'input.touch_controls', SHOW));
 				d.push(toggle(ui, 'Aim assist', 'input.touch_aim_assist', true, HELP.assist));
 				return d;
+			},
+		},
+		// The Game page: the HUD, the talking timer and the look of the menus, then the saved games.  Without the mailbox it has the saved games alone, which the page reads from the browser's files itself.
+		game: {
+			help: GAME_HELP,
+			rows(d, ui) {
+				if (link.available()) {
+					d.push({ kind: 'grp', label: 'HUD' });
+					d.push(toggle(ui, 'High-res HUD', 'display.high_res_hud', true, HELP.highResHud));
+					d.push(toggle(ui, 'High-res text', 'display.high_res_text', true, HELP.highResText));
+					d.push(toggle(ui, 'Match timer', 'display.match_timer', false, HELP.matchTimer));
+					d.push(toggle(ui, 'Time remaining', 'display.time_remaining', true, HELP.timeRemaining));
+					d.push(words(ui, 'Text chat', HELP.textChat, 'display.text_chat', TEXT_CHAT));
+					d.push(words(ui, 'Chat text', HELP.chatText, 'display.chat_style', CHAT_STYLE));
+					d.push(words(ui, 'Player names', HELP.playerNames, 'display.player_names', PLAYER_NAMES));
+					d.push(words(ui, 'Player name size', HELP.nameSize, 'display.player_name_scale', NAME_SIZES));
+					d.push(words(ui, 'Scoreboard layout', HELP.scoreboardLayout, 'display.scoreboard_team_layout', SCOREBOARD));
+					d.push(toggle(ui, 'Scoreboard panel', 'display.scoreboard_background', true, HELP.scoreboardPanel));
+					d.push({ kind: 'sep' });
+					d.push(toggle(ui, 'Talking timer', 'audio.talking_timer', false, HELP.talkingTimer));
+					d.push(volume('Timer volume', 'audio.timer_volume', HELP.timerVolume, { step: 10, dflt: 80 }));
+					d.push({ kind: 'sep' });
+					const style = MENU_STYLES.find(([, word]) => word === link.cached('display.map_selection_layout'));
+					d.push(ui.goRow('Menu appearance', 'appearance', style ? style[0] : '', HELP.appearance));
+				}
+				d.push(ui.goRow('Saved Data', 'saved', saved?.summary() ?? '', HELP.saved));
+				return d;
+			},
+		},
+		// the pages of the game's own that the Game page opens (the shell's `bar.menu.views`)
+		views: {
+			appearance(d, ui) {
+				if (!link.available()) return d;
+				d.push(words(ui, 'Menu style', HELP.menuStyle, 'display.map_selection_layout', MENU_STYLES));
+				d.push(words(ui, 'Thumbnail style', HELP.thumbnails, 'display.map_thumbnail_style', THUMBNAILS));
+				d.push(toggle(ui, 'Widescreen loading', 'display.widescreen_loading', true, HELP.widescreenLoading));
+				return d;
+			},
+			saved(d, ui) {
+				const groups = saved?.groups() ?? [];
+				if (!groups.length) d.push({ kind: 'note', label: 'No saved games yet.', info: true });
+				else {
+					d.push({ kind: 'grp', label: 'Saved games' });
+					for (const { label, text } of groups.slice(0, SHOWN_SAVES)) d.push({ kind: 'info', label, value: text });
+					if (groups.length > SHOWN_SAVES) d.push({ kind: 'note', label: `and ${groups.length - SHOWN_SAVES} more`, info: true });
+				}
+				return ui.dataRows(d);
 			},
 		},
 	};

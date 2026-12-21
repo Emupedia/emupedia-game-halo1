@@ -29,7 +29,7 @@ function fakeLink({ available = true, values = {}, primed = true } = {}) {
 
 /** The shell's helpers as a row needs them. */
 function fakeUi() {
-	const ui = { renders: 0, choiceRow: (spec) => ({ kind: 'go', ...spec, act() {} }), render() { ui.renders++; } };
+	const ui = { renders: 0, choiceRow: (spec) => ({ kind: 'go', ...spec, act() {} }), goRow: (label, bind, value, help) => ({ kind: 'go', label, bind, value, help }), dataRows: (d) => { d.push({ kind: 'sep' }, { kind: 'action', label: 'Export data' }); return d; }, render() { ui.renders++; } };
 	return ui;
 }
 
@@ -71,6 +71,9 @@ function menus(values = START, options = {}) {
 		mouse: () => of(rows.menu.mouse.rows),
 		touch: () => of(rows.menu.touch.rows),
 		gamepad: () => of(rows.menu.gamepad.rows),
+		game: () => of(rows.menu.game.rows),
+		appearance: () => of(rows.menu.views.appearance),
+		saved: () => of(rows.menu.views.saved),
 	};
 }
 // (the chain of promises of a write is over by the next turn of the real timers)
@@ -486,4 +489,161 @@ test('the dead zones that the row offers are the game\'s own list (tools/port_se
 	const source = fs.readFileSync(path.join(root, 'tools/port_settings.py'), 'utf8');
 	assert.ok(source.includes('DEAD_ZONES = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]'), 'the game\'s list of dead zones is not the one that the row repeats');
 	assert.deepEqual(DEAD_ZONES, [['Default', '-1'], ...Array.from({ length: 11 }, (_, i) => [`${i * 5}%`, String(i * 5)])]);
+});
+
+
+// ---- the Game page: what the engine offers of the HUD, the menus' look and the talking timer (the settings of the game's own Multiplayer HUD and User Interface screens, tools/port_settings.py)
+
+const GAME = {
+	'display.high_res_hud': 'true', 'display.high_res_text': 'true', 'display.match_timer': 'false', 'display.time_remaining': 'true', 'display.text_chat': 'true', 'display.chat_style': 'colors',
+	'display.player_names': 'all', 'display.player_name_scale': '1.0', 'display.scoreboard_team_layout': 'teams', 'display.scoreboard_background': 'true', 'audio.talking_timer': 'false', 'audio.timer_volume': '0.8',
+	'display.map_selection_layout': 'original', 'display.map_thumbnail_style': 'default', 'display.widescreen_loading': 'true',
+};
+const GAME_NAMES = Object.keys(GAME);
+const kinds = (d) => d.map((r) => r.label ?? r.kind);
+
+test('the Game page lists the HUD, then the talking timer, then Menu appearance and Saved Data, each group under its heading or a separator', () => {
+	const m = menus({ ...START, ...GAME });
+	assert.deepEqual(kinds(m.game()), ['HUD', 'High-res HUD', 'High-res text', 'Match timer', 'Time remaining', 'Text chat', 'Chat text', 'Player names', 'Player name size', 'Scoreboard layout', 'Scoreboard panel',
+		'sep', 'Talking timer', 'Timer volume', 'sep', 'Menu appearance', 'Saved Data']);
+	assert.equal(row(m.game(), 'Menu appearance').bind, 'appearance');
+	assert.equal(row(m.game(), 'Saved Data').bind, 'saved');
+});
+
+test('every setting of the Game page is one that the engine\'s mailbox allows (audio., display., input. or controls.), and is read when the game starts and when it says one changed', () => {
+	for (const name of GAME_NAMES) {
+		assert.ok(/^(audio|display|input|controls)\./.test(name), `${name} is in a section that the mailbox allows`);
+		assert.ok(SETTINGS.includes(name), `${name} is read`);
+	}
+	assert.ok(!SETTINGS.some((name) => name.startsWith('game.') || name.startsWith('network.') || name.startsWith('streamer.')), 'nothing that the mailbox would refuse');
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const engine = fs.readFileSync(path.join(root, 'port/web/src/web_settings.c'), 'latin1');
+	assert.match(engine, /sections\[\] = \{ "audio\.", "display\.", "input\.", "controls\." \}/, 'the allow-list that this relies on');
+});
+
+test('the toggles of the Game page show the game\'s own start before it is asked, and write the game\'s own words for the other one', async () => {
+	const m = menus({ ...START, ...GAME }, { primed: false });
+	const d = m.game();
+	for (const [label, name] of [['High-res HUD', 'display.high_res_hud'], ['High-res text', 'display.high_res_text'], ['Match timer', 'display.match_timer'], ['Time remaining', 'display.time_remaining'],
+		['Scoreboard panel', 'display.scoreboard_background'], ['Talking timer', 'audio.talking_timer']]) {
+		assert.equal(row(d, label).value, engineDefault(name) === 'true' ? 'On' : 'Off', `${label} starts as the engine's ${name}`);
+	}
+	const primed = menus({ ...START, ...GAME });
+	row(primed.game(), 'Match timer').act();
+	row(primed.game(), 'High-res HUD').act();
+	await settle();
+	assert.deepEqual(primed.link.written, [['display.match_timer', 'true'], ['display.high_res_hud', 'false']]);
+});
+
+test('the choices of the Game page are the words of the game\'s own screens, the one it has checked, and a choice is written at once', async () => {
+	const m = menus({ ...START, ...GAME });
+	const d = m.game();
+	const choices = (label) => row(d, label).choices().map((c) => [c.label, c.checked]);
+	assert.deepEqual(choices('Text chat'), [['Show', true], ['Hide', false]]);
+	assert.deepEqual(choices('Chat text'), [['Colors', true], ['White', false]]);
+	assert.deepEqual(choices('Player names'), [['All', true], ['Allies', false], ['Enemies', false], ['None', false]]);
+	assert.deepEqual(choices('Scoreboard layout'), [['Teams', true], ['By score', false]]);
+	assert.deepEqual(choices('Player name size').map(([label]) => label), ['0.5x', '0.75x', '1x', '1.25x', '1.5x', '2x']);
+	assert.equal(row(d, 'Player name size').value, '1x', 'the game says 1.0 and the list 1: the same size');
+	row(d, 'Player names').choices()[3].set();
+	row(d, 'Text chat').choices()[1].set();
+	row(d, 'Player name size').choices()[0].set();
+	await settle();
+	assert.deepEqual(m.link.written, [['display.player_names', 'none'], ['display.text_chat', 'false'], ['display.player_name_scale', '0.5']]);
+});
+
+test('a value that the game has and a list does not (a config.toml that was edited) is shown as it is, with none checked, and opening the page writes nothing', () => {
+	const m = menus({ ...START, ...GAME, 'display.player_names': 'everyone', 'display.player_name_scale': '3.0' });
+	const d = m.game();
+	assert.equal(row(d, 'Player names').value, 'everyone');
+	assert.ok(row(d, 'Player names').choices().every((c) => !c.checked));
+	assert.equal(row(d, 'Player name size').value, '3.0');
+	assert.deepEqual(m.link.written, []);
+});
+
+test('Timer volume is a slider from 0 to 100 in steps of 10, as the game\'s own screen has it, whose 80 is the talking timer as recorded', async () => {
+	const m = menus({ ...START, ...GAME });
+	const slider = row(m.game(), 'Timer volume');
+	assert.deepEqual([slider.kind, slider.min, slider.max, slider.step, slider.dflt], ['range', 0, 100, 10, 80]);
+	assert.equal(slider.get(), 80);
+	assert.equal(slider.fmt(80), '80%');
+	slider.set(60);
+	await settle();
+	assert.deepEqual(m.link.written, [['audio.timer_volume', '0.6']]);
+});
+
+test('Menu appearance has Menu style, Thumbnail style and Widescreen loading, on the game\'s own words', async () => {
+	const m = menus({ ...START, ...GAME });
+	const d = m.appearance();
+	assert.deepEqual(kinds(d), ['Menu style', 'Thumbnail style', 'Widescreen loading']);
+	assert.deepEqual(row(d, 'Menu style').choices().map((c) => [c.label, c.checked]), [['Default', true], ['Modern', false], ['Xbox', false]]);
+	assert.deepEqual(row(d, 'Thumbnail style').choices().map((c) => [c.label, c.checked]), [['Default', true], ['Original', false]]);
+	assert.equal(row(d, 'Widescreen loading').value, 'On');
+	row(d, 'Menu style').choices()[1].set();
+	await settle();
+	row(d, 'Thumbnail style').choices()[1].set();
+	await settle();
+	row(d, 'Widescreen loading').act();
+	await settle();
+	assert.deepEqual(m.link.written, [['display.map_selection_layout', 'filmstrip'], ['display.map_thumbnail_style', 'original'], ['display.widescreen_loading', 'false']]);
+	// (the menus' style starts on original everywhere but Android, which starts on filmstrip: a macro of port_config.c, not a literal of the setting's line)
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const engine = fs.readFileSync(path.join(root, 'port/linux/src/port_config.c'), 'latin1');
+	assert.deepEqual([...engine.matchAll(/#define MAP_SELECTION_LAYOUT "\\"(\w+)\\""/g)].map((found) => found[1]), ['filmstrip', 'original']);
+	assert.match(engine, /"display.map_thumbnail_style", _config_string, "\\"default\\""/, 'the thumbnails start on default');
+});
+
+test('the values that the Game page offers are the game\'s own lists (tools/port_settings.py)', () => {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const source = fs.readFileSync(path.join(root, 'tools/port_settings.py'), 'utf8');
+	for (const text of ['[("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies"), ("NONE", "none")]', '(0.5, 0.75, 1, 1.25, 1.5, 2)', '[("TEAMS", "teams"), ("BY SCORE", "score")]', '[("SHOW", "true"), ("HIDE", "false")]',
+		'[("COLORS", "colors"), ("WHITE", "white")]', '[("DEFAULT", "original"), ("MODERN", "filmstrip"), ("XBOX", "xbox")]', '[("DEFAULT", "default"), ("ORIGINAL", "original")]', 'VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]']) {
+		assert.ok(source.includes(text), `the game's list ${text} is not in tools/port_settings.py`);
+	}
+});
+
+test('without the mailbox the Game page has Saved Data alone, and Menu appearance has nothing', () => {
+	const link = fakeLink({ available: false });
+	const { menu } = haloRows(link);
+	const d = menu.game.rows([], fakeUi());
+	assert.deepEqual(kinds(d), ['Saved Data']);
+	assert.deepEqual(menu.views.appearance([], fakeUi()), []);
+});
+
+// ---- the Saved Data page: the saved files by the folder they are in, with how many and how large, then Export, Import and Forget (the shell's rows)
+
+const fakeSaved = (groups) => ({ groups: () => groups, summary: () => (groups.length ? `${groups.length} folders` : 'None yet') });
+
+test('the Game page\'s Saved Data row says what there is, and opens the page of the saved data', () => {
+	const m = menus({ ...START, ...GAME }, { saved: fakeSaved([{ label: 'a', text: '1 file, 1 KB' }, { label: 'b', text: '2 files, 2 KB' }]) });
+	assert.equal(row(m.game(), 'Saved Data').value, '2 folders');
+	assert.equal(row(m.game(), 'Saved Data').bind, 'saved');
+	assert.equal(row(menus({ ...START, ...GAME }).game(), 'Saved Data').value, '', 'with no saved data module nothing is said');
+});
+
+test('the Saved Data page lists the folders of the saved files with how many files and how much, and the rows of the shell that export, import and forget', () => {
+	const m = menus(START, { saved: fakeSaved([{ label: 'player_profiles/default_profile', text: '2 files, 1 KB' }, { label: 'playlists/default_playlist', text: '40 files, 20 KB' }, { label: 'Other files', text: '1 file, 1 KB' }]) });
+	const d = m.saved();
+	assert.deepEqual(d.slice(0, 4).map((r) => [r.kind, r.label, r.value]), [['grp', 'Saved games', undefined], ['info', 'player_profiles/default_profile', '2 files, 1 KB'], ['info', 'playlists/default_playlist', '40 files, 20 KB'], ['info', 'Other files', '1 file, 1 KB']]);
+	assert.deepEqual(d.slice(4).map((r) => r.label ?? r.kind), ['sep', 'Export data'], 'then the shell\'s rows');
+});
+
+test('the Saved Data page says when there is none, and lists no more than a dozen folders, with how many more there are', () => {
+	// (a note that the shell draws as a plain line, not as a warning: info)
+	assert.deepEqual(menus(START, { saved: fakeSaved([]) }).saved().slice(0, 1), [{ kind: 'note', label: 'No saved games yet.', info: true }]);
+	const many = Array.from({ length: 15 }, (_, i) => ({ label: `f${String(i).padStart(2, '0')}`, text: '1 file, 1 KB' }));
+	const d = menus(START, { saved: fakeSaved(many) }).saved();
+	assert.equal(d.filter((r) => r.kind === 'info').length, 12);
+	assert.deepEqual(d.find((r) => r.kind === 'note'), { kind: 'note', label: 'and 3 more', info: true });
+});
+
+test('every icon that the rows name is a drawing in the shell\'s table, and Game and About Halo have the helmet of Master Chief', () => {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+	const shell = fs.readFileSync(path.join(root, 'wasm/shell/web/bar.js'), 'utf8');
+	const table = /const ICON = \{([\s\S]*?)\n\};/.exec(shell)[1];
+	const drawn = new Set([...table.matchAll(/^ {2}(\w+): '/gm)].map((found) => found[1]));
+	const { menu } = haloRows(fakeLink({ values: START }));
+	for (const [label, icon] of Object.entries(menu.icons)) assert.ok(drawn.has(icon), `${label} names ${icon}, which the shell does not draw`);
+	assert.equal(menu.icons.Game, 'halo');
+	assert.equal(menu.icons['About Halo'], 'halo');
 });

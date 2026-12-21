@@ -463,6 +463,14 @@ test('every length that places the menu and its screens is a whole number of pix
 	assert.ok(multipleOf4(line + Number(padding[1]) + Number(padding[2]) + 4), 'an item: its line, its padding and the two lines of its border');
 });
 
+test('the page keeps its own title while the game runs: boot.js starts the title keeper, and its files are in the page', () => {
+	const boot = fs.readFileSync(path.join(repository, 'wasm', 'web', 'boot.js'), 'utf8');
+	assert.match(boot, /import \{ titleKeeper \} from '\.\/title-keeper\.js';/);
+	assert.match(boot, /try \{\s*titleKeeper\(document\);\s*\} catch/, 'and a failure of it leaves the title as the game makes it');
+	assert.ok(fs.existsSync(path.join(repository, 'wasm', 'web', 'title-keeper.js')));
+	assert.match(page, /<title>Halo: Combat Evolved<\/title>/, 'the title that it keeps is the one of the page itself');
+});
+
 test('the screens are as far apart as the items of the menu are (one length, --menu-gap), so that the chosen item is always beside the whole of a screen, and the box that the last screen is in is as tall as its item needs', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
@@ -611,5 +619,14 @@ test('boot.js gives the shell the game\'s key provider, made on the link that th
 	assert.match(boot, /import \{ haloKeys \} from '\.\/halo-keys\.js';/);
 	const build = /function buildShell\(options\) \{[\s\S]*?\n\}/.exec(boot)?.[0] ?? '';
 	assert.match(build, /const link = settingsLink\(\(\) => game\);[\s\S]*const keys = haloKeys\(\{ link, onNotKept: [^}]*could not be saved[^}]*\}\);/);
-	assert.match(build, /createCanvasShell\(haloShell\(\{ canvas, mount: document\.getElementById\('game'\), frames, stamp, rows, keys \}\)\)/);
+	assert.match(build, /createCanvasShell\(haloShell\(\{ canvas, mount: document\.getElementById\('game'\), frames, stamp, rows, keys, saved \}\)\)/);
+	// (and the saved data, which the Saved Data page lists, exports, imports and forgets, is the same one for the rows and for the shell, listed when the game starts and now and then while it runs)
+	assert.match(boot, /import \{ savedData \} from '\.\/saved-data\.js';/);
+	assert.match(boot, /^const saved = savedData\(\);/m, 'one for the page, made when it loads');
+	assert.match(boot, /saved\.finishPending\(\)\.catch\(/, 'what the game had open when the page last was used is finished before the game can start');
+	assert.ok(boot.indexOf('saved.finishPending()') < boot.indexOf('function buildShell'), 'at the load, not at the start of the game');
+	assert.match(build, /const rows = haloRows\(link, \{[^}]*, saved \}\);/);
+	assert.match(build, /saved\.refresh\(\)/);
+	assert.match(build, /setInterval\(list, SAVED_LISTING_MS\)/);
+	assert.match(build, /\(\) => clearInterval\(listing\)/, 'and the listing stops when the game ends');
 });
