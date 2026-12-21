@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChrome, sleep } from './shell/tools/lib/chrome.mjs';
 import { ACTIONS, engineName, keyLabel, splitKeys } from './web/halo-keys.js';
 import { formatManifest, splitMaps } from './test/split-maps.mjs';
+import { decodePng, isEdgeColour } from './pixels.mjs';
 
 const wasm = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(wasm, '..');
@@ -583,10 +584,10 @@ async function main() {
 					const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 					const read = () => {
 						const link = document.querySelector('#launcher .menu .menu-current'), screen = document.getElementById(link.getAttribute('href').slice(1)), item = link.getBoundingClientRect(), box = screen.getBoundingClientRect();
-						const others = [...document.querySelectorAll('#launcher .screen')].filter((other) => other !== screen).map((other) => other.style.getPropertyValue('--gap-top') + other.style.getPropertyValue('--gap-bottom'));
-						// (the opening is in the window's own places, as the item is, and the line that it opens is a gradient fixed to the window: the screen moves, the opening stays)
+						const others = [...document.querySelectorAll('#launcher .screen')].filter((other) => other !== screen).map((other) => other.style.getPropertyValue('--clear-top') + other.style.getPropertyValue('--clear-bottom'));
+						// (the item draws its own connection to the edge: a bar in its box, laid on the window; the screen is told only how far the item is from its ends)
 						return { name: link.textContent, radii: ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((side) => parseFloat(getComputedStyle(screen)[side])),
-							clear: [parseFloat(screen.style.getPropertyValue('--clear-top')), parseFloat(screen.style.getPropertyValue('--clear-bottom'))], gapTop: parseFloat(screen.style.getPropertyValue('--gap-top')), gapBottom: parseFloat(screen.style.getPropertyValue('--gap-bottom')), wantTop: item.top, wantBottom: item.bottom, level: box.top - document.querySelector('#launcher .menu').getBoundingClientRect().top, othersHave: others.filter(Boolean).length, attachment: getComputedStyle(screen, '::before').backgroundAttachment };
+							clear: [parseFloat(screen.style.getPropertyValue('--clear-top')), parseFloat(screen.style.getPropertyValue('--clear-bottom'))], level: box.top - document.querySelector('#launcher .menu').getBoundingClientRect().top, othersHave: others.filter(Boolean).length, bar: (() => { const b = getComputedStyle(link, '::after'); return [b.position, b.backgroundAttachment, parseFloat(b.width)]; })(), gaps: [screen.style.getPropertyValue('--gap-top'), screen.style.getPropertyValue('--gap-bottom')], ring: getComputedStyle(screen, '::before').content };
 					};
 					window.scrollTo(0, 0); await wait(400);
 					const first = read();
@@ -600,16 +601,16 @@ async function main() {
 					return { first, second, scrolled, back: read() };
 				})()`);
 				for (const [name, state] of Object.entries(got)) {
-					// (the edge runs through the corners where the lines of the item meet it: it is open from the bottom of the item's top line, 2 px down, to the top of its bottom line, whole pixels outward)
-					assert(state.gapTop >= state.wantTop + 2 - 0.01 && state.gapTop < state.wantTop + 3 && state.gapBottom <= state.wantBottom - 2 + 0.01 && state.gapBottom > state.wantBottom - 3, `${name} (${state.name}): the opening is ${state.gapTop} to ${state.gapBottom}, the item is ${state.wantTop} to ${state.wantBottom}`);
-					same(state.othersHave, 0, `${name} (${state.name}): screens that have an opening besides the current one`);
+					// (the connection is a bar of the item, which is laid on the window as the page's own gradient is: the screen has no opening to be placed, no ring, and only the current one is told its distances)
+					same([state.bar[0], state.bar[1], state.bar[2]], ['absolute', 'fixed', 4], `${name} (${state.name}): the bar of the item (position, attachment, width: the line, 2, and a pixel on each side)`);
+					same([state.gaps, state.ring], [['', ''], 'none'], `${name} (${state.name}): what the screen has of an opening, and of a ring`);
+					same(state.othersHave, 0, `${name} (${state.name}): screens that are told their item's distances besides the current one`);
 					// (the corners of the screen are round, the left ones no rounder than the edge above and below the item is long: [top left, top right, bottom right, bottom left])
 					const round = (clear) => Math.min(18, Math.max(0, clear));
 					assert(Math.abs(state.radii[0] - round(state.clear[0])) <= 1 && Math.abs(state.radii[3] - round(state.clear[1])) <= 1 && state.radii[1] === 18 && state.radii[2] === 18, `${name} (${state.name}): the corners are ${state.radii}, the item is ${state.clear} from the ends of the screen`);
 				}
 				same([got.first.name, got.second.name, got.scrolled.name, got.back.name], ['Play', 'Game data', 'Game data', 'Play'], 'the chosen items');
 				for (const name of ['second', 'back']) assert(Math.abs(got[name].level) <= 1, `a screen taken to the top is ${got[name].level} px from level with the menu (${name})`);
-				for (const [name, state] of Object.entries(got)) same(state.attachment, 'scroll, scroll, scroll, fixed', `${name}: the left end of the edge of the screen (the last layer) is laid on the window, the rest of it is not`);
 				// (all the way down the page: the chosen item is never half in a gap between two screens, or below the end of its own: the screen that it names holds the whole of it; the screens are as far
 				// apart as the items are, which is what makes this so at every place and not only at the places that a few steps happen to land on; and every item is the chosen one somewhere, the last as well)
 				const walk = (step) => chrome.evaluate(`(async () => {
@@ -655,17 +656,87 @@ async function main() {
 					await sleep(400);
 				}
 			}],
+			['menu-junction-pixels: where the chosen item meets the edge of its screen, the edge ends on the same device pixel as the line of the item does, at every pixel ratio: no notch, and no overhang', async () => {
+				const shoot = async () => decodePng(Buffer.from((await chrome.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+				const wrong = [];
+				for (const ratio of [1, 1.25, 1.5, 1.75, 2, 3]) {
+					await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: ratio, mobile: false });
+					try {
+						await sleep(600);
+						for (const target of ['multiplayer-panel', 'data-panel', 'maps-panel', 'play-panel']) {
+							await chrome.evaluate(`document.querySelector('#launcher .menu a[href="#${target}"]').click()`);
+							await sleep(1600);
+							const where = await chrome.evaluate(`(() => { const link = document.querySelector('#launcher .menu .menu-current'), r = link.getBoundingClientRect(); return { name: link.textContent, top: r.top, right: r.right, bottom: r.bottom, ratio: devicePixelRatio }; })()`);
+							const picture = await shoot(), device = (css) => Math.round(css * where.ratio), label = `${ratio} ${where.name}`;
+							const lit = (x, y) => isEdgeColour(picture.at(x, y));
+							// (the first column of the edge of the screen: where two lit pixels are side by side in a row under the item, within a few of where the item ends)
+							let edge = null;
+							for (let x = device(where.right) - 3; x <= device(where.right) + 4 && edge === null; x++) if (lit(x, device(where.bottom) + 3) && lit(x + 1, device(where.bottom) + 3)) edge = x;
+							if (edge === null) { wrong.push(`${label}: no edge of the screen under the item`); continue; }
+							const inside = edge - 4;       // (a column inside the item, near its right end: its lines are lit there)
+							// the lines of the item, as drawn: the rows that are lit in that column near the top and near the bottom of the item
+							const run = (x, from, to) => { const rows = []; for (let y = from; y < to; y++) if (lit(x, y)) rows.push(y); return rows; };
+							const top = run(inside, device(where.top) - 3, device(where.top) + 8), bottom = run(inside, device(where.bottom) - 8, device(where.bottom) + 3);
+							// (at a pixel ratio that is not a whole number the browser smooths the lines of the item, and the top and the bottom of it may show a different number of rows lit: what is asked is where they end)
+							if (!top.length || !bottom.length) { wrong.push(`${label}: the lines of the item are ${top.length} and ${bottom.length} rows`); continue; }
+							// the bottom junction: under the item, from inside the opening on, the edge begins on the first row of the bottom line
+							const opening = top[top.length - 1] + 3;
+							let below = null;
+							for (let y = opening; y < bottom[bottom.length - 1] + 12 && below === null; y++) if (lit(edge, y) && lit(edge, y + 1)) below = y;
+							if (below !== bottom[0]) wrong.push(`${label}: the edge begins again at row ${below} under the item, its bottom line begins at row ${bottom[0]}`);
+							// the top junction: above the item, the edge ends on the last row of the top line (an item at the top of its screen has no edge above it: its line goes on into the screen's)
+							if (where.name !== 'Play') {
+								let above = null;
+								for (let y = opening; y >= device(where.top) - 12 && above === null; y--) if (lit(edge, y) && lit(edge, y - 1)) above = y;
+								if (above !== top[top.length - 1]) wrong.push(`${label}: the edge ends at row ${above} above the item, its top line ends at row ${top[top.length - 1]}`);
+							}
+						}
+					} finally {
+						await chrome.send('Emulation.clearDeviceMetricsOverride', {});
+					}
+				}
+				await sleep(400);
+				same(wrong, [], 'the places where the edge and the lines of the item do not meet on the same device pixel');
+			}],
+			['menu-text-centred: the capitals of every item of the menu are within half a pixel of the middle of the item, at 1, 2 and 4 device pixels to the pixel, and every item is a whole number of pixels tall', async () => {
+				const wrong = [];
+				for (const ratio of [1, 2, 4]) {
+					await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: ratio, mobile: false });
+					try {
+						await sleep(600);
+						await chrome.evaluate(`window.scrollTo(0, 0)`);
+						await sleep(500);
+						const items = await chrome.evaluate(`[...document.querySelectorAll('#launcher .menu > a')].map((a) => { const r = a.getBoundingClientRect(); return { name: a.textContent, left: r.left, top: r.top, width: r.width, height: r.height }; })`);
+						const picture = decodePng(Buffer.from((await chrome.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+						for (const item of items) {
+							if (!Number.isInteger(item.height)) wrong.push(`${item.name}: ${item.height} px tall`);
+							// the lit pixels that are the words: not the item's own lines (they are inside the border) and, for the chosen item, not the glow (it is far dimmer than white)
+							let first = Infinity, last = -Infinity;
+							for (let y = Math.round((item.top + 4) * ratio); y < Math.round((item.top + item.height - 4) * ratio); y++) for (let x = Math.round((item.left + 12) * ratio); x < Math.round((item.left + item.width - 12) * ratio); x++) {
+								const [r, g, b] = picture.at(x, y);
+								if (b > 200 && (Math.max(r, g) > 120 || b > 240)) { first = Math.min(first, y); last = Math.max(last, y); }
+							}
+							const middle = ((first / ratio - item.top) + ((last + 1) / ratio - item.top)) / 2, off = middle - item.height / 2;
+							if (!(Math.abs(off) <= 0.75)) wrong.push(`${ratio} ${item.name}: the capitals are ${off.toFixed(2)} px from the middle`);
+						}
+					} finally {
+						await chrome.send('Emulation.clearDeviceMetricsOverride', {});
+					}
+				}
+				await sleep(400);
+				same(wrong, [], 'the items whose words are not in the middle');
+			}],
 			['menu-hover: an item that the pointer is on is lit but not joined to a screen, and the chosen item stays joined under the pointer', async () => {
 				await chrome.evaluate(`window.scrollTo(0, 0)`);
 				await sleep(400);
 				const move = (x, y) => chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' });
 				const centre = (label) => chrome.evaluate(`(() => { const r = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-				const look = (label) => chrome.evaluate(`(() => { const a = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)}); const s = getComputedStyle(a), screen = document.getElementById(a.getAttribute('href').slice(1)); return { border: s.borderTopColor, background: s.backgroundColor, joined: screen.style.getPropertyValue('--gap-top') !== '', hovered: a.matches(':hover') }; })()`);
+				const look = (label) => chrome.evaluate(`(() => { const a = [...document.querySelectorAll('#launcher .menu > a')].find((a) => a.textContent === ${JSON.stringify(label)}); const s = getComputedStyle(a), screen = document.getElementById(a.getAttribute('href').slice(1)); return { border: s.borderTopColor, background: s.backgroundColor, joined: screen.style.getPropertyValue('--clear-top') !== '', hovered: a.matches(':hover') }; })()`);
 				const other = await centre('Game data');
 				await move(other.x, other.y);
 				await sleep(300);
 				const lit = await look('Game data');
-				same([lit.hovered, lit.border, lit.background, lit.joined], [true, 'rgba(0, 0, 0, 0)', 'rgba(34, 153, 255, 0.12)', false], 'an item under the pointer (hovered, its border, its fill, joined to its screen)');
+				same([lit.hovered, lit.border, lit.background, lit.joined], [true, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', false], 'an item under the pointer (hovered, its border, its fill: none, the white words are enough, joined to its screen)');
 				const chosen = await centre('Play');
 				await move(chosen.x, chosen.y);
 				await sleep(300);

@@ -317,34 +317,55 @@ test('the links of the launcher are in the theme\'s blues, visited or not, and n
 	assert.doesNotMatch(css, /#launcher a(?:\s*[{,]|:)/, 'no rule for every link, which would take the menu\'s from it (a row that is a link, a.row, has its own)');
 });
 
-test('a screen is outlined as the game\'s panel is: a line of the edge colour all round, rounded at every corner, drawn by a ring that the chosen item of the menu opens at the left, where the item is', () => {
+test('a screen is outlined as the game\'s panel is: a line of the edge colour all round, rounded at every corner, the left ones no rounder than the edge above (or below) the chosen item is long', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 	assert.match(rule('#launcher'), /--screen-radius:\s*18px/);
 	const screen = rule('#launcher .screen');
 	assert.match(screen, /position:\s*relative/);
-	// (its own lines are not drawn: the ring is, so that the left corners and the opening are the ring's; the left border is no width, as it was, so that nothing is moved)
-	assert.match(screen, /border:\s*var\(--edge-width\) solid transparent;\s*border-left-width:\s*0/);
+	assert.match(screen, /border:\s*var\(--edge-width\) solid var\(--edge\)/, 'a plain border, which the browser draws rounded at every corner, with the same width and colour all round');
 	assert.match(screen, /border-radius:\s*var\(--round-top\) var\(--screen-radius\) var\(--screen-radius\) var\(--round-bottom\)/, 'rounded at every corner');
 	// (a left corner is no rounder than the edge above (or below) the item is long: menu-spy.js says how far the item is from the ends of the screen, --clear-top and --clear-bottom; with no item all four are the radius)
 	assert.match(screen, /--round-top:\s*min\(var\(--screen-radius\), max\(0px, var\(--clear-top, var\(--screen-radius\)\)\)\)/);
 	assert.match(screen, /--round-bottom:\s*min\(var\(--screen-radius\), max\(0px, var\(--clear-bottom, var\(--screen-radius\)\)\)\)/);
-	const ring = rule('#launcher .screen::before');
-	assert.match(ring, /position:\s*absolute/);
-	assert.match(ring, /inset:\s*calc\(-1 \* var\(--edge-width\)\) calc\(-1 \* var\(--edge-width\)\) calc\(-1 \* var\(--edge-width\)\) 0/, 'over the box of the screen');
-	assert.match(ring, /border:\s*var\(--edge-width\) solid transparent/);
-	assert.match(ring, /border-radius:\s*inherit/, 'the screen\'s corners');
-	assert.match(ring, /pointer-events:\s*none/);
-	// (the ring is the border of its box and no more: the whole box painted, and the middle taken out of it)
-	assert.match(ring, /mask-composite:\s*exclude/);
-	assert.match(ring, /-webkit-mask-composite:\s*xor/);
-	// four layers: the top line from the corner on, the bottom line from the corner on, everything but the left end, and the left end, which is the edge colour except from --gap-top to --gap-bottom, which
-	// menu-spy.js puts on the current screen from where its item is (no gap on the others)
-	assert.match(ring, /background-image:\s*linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(var\(--edge\), var\(--edge\)\), linear-gradient\(180deg, var\(--edge\) var\(--gap-top, 100%\), transparent var\(--gap-top, 100%\), transparent var\(--gap-bottom, 100%\), var\(--edge\) var\(--gap-bottom, 100%\)\)/);
-	assert.match(ring, /background-attachment:\s*scroll, scroll, scroll, fixed/, 'the opening is laid on the window, not on the screen, so it is where the item is however the page scrolls: the screen moves under it, as the item does not');
-	assert.match(ring, /background-position:\s*var\(--round-top\) 0, var\(--round-bottom\) 100%, 100% 0, 0 0/);
-	assert.match(ring, /background-size:\s*calc\(100% - var\(--round-top\)\) var\(--edge-width\), calc\(100% - var\(--round-bottom\)\) var\(--edge-width\), calc\(100% - var\(--screen-radius\) - var\(--edge-width\)\) 100%, auto/);
+	assert.doesNotMatch(css, /#launcher \.screen::before/, 'no ring, mask or gradient on the screen: the chosen item draws its own connection');
+	assert.doesNotMatch(css, /--gap-top|--gap-bottom/, 'and nothing says where the opening is in the window');
 	assert.doesNotMatch(css, /\.button-bar:last-child[^{]*\{[^}]*border-bottom-right-radius/, 'a band of buttons has no fill of its own that would need the corner');
+});
+
+test('a screen is as tall as its own item needs, where the menu is beside the screens: a screen that a link takes to the top of the menu would otherwise end above the bottom of its item, and the item that is chosen would be that of the screen after it', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
+	assert.match(wide, /#launcher \.screens > \.screen \{ min-height: var\(--item-reach, 0px\); \}/, 'the screens that are beside their items (the last has its box, which makes room for it below)');
+	assert.doesNotMatch(css.replace(wide, ''), /--item-reach/, 'and not where the menu is above the screens');
+	const module = fs.readFileSync(path.join(repository, 'wasm', 'web', 'menu-spy.js'), 'utf8');
+	assert.match(module, /'--item-reach'/, 'menu-spy.js says how far each item reaches');
+});
+
+test('the chosen item draws its own connection to the edge of its screen: a bar in its own box, between its top and bottom lines, over the edge, in the colour that the screen is there (the page behind it, with the fill of the screen on it), so that it is where the lines of the item are at every pixel ratio and as the page scrolls', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
+	const bar = /#launcher \.menu > a\.menu-current::after \{([^}]*)\}/.exec(wide)?.[1] ?? '';
+	assert.ok(bar, 'a bar, where the menu is beside the screens (a menu above them has no edge to join)');
+	assert.doesNotMatch(css.replace(wide, ''), /a\.menu-current::after/);
+	assert.match(bar, /content:\s*""/);
+	assert.match(bar, /position:\s*absolute/);
+	assert.match(bar, /top:\s*0;/, 'under the top line of the item: the padding box of the item is between its lines');
+	assert.match(bar, /bottom:\s*0;/);
+	// (over the edge of the screen, which is the width of the line, and a pixel more on each side, in the item and in the screen, where it is their own colour, so that no pixel of the edge is left at the sides of it)
+	assert.match(bar, /right:\s*calc\(-1 \* \(var\(--edge-width\) \+ 1px\)\)/);
+	assert.match(bar, /width:\s*calc\(var\(--edge-width\) \+ 2px\)/);
+	assert.match(bar, /pointer-events:\s*none/);
+	assert.match(bar, /background-attachment:\s*fixed/);
+	assert.match(/#launcher \.menu > a \{([^}]*)\}/.exec(css)?.[1] ?? '', /position:\s*relative/, 'the bar is in the box of the item');
+	assert.match(wide, /#launcher \.menu \{[^}]*z-index:\s*1/, 'over the screens, which come after it');
+	// (the stops of the page's own gradient, #launcher::before, each with the screen's fill on it: the same colours at the same lengths)
+	const stops = (text, pattern) => [...text.matchAll(pattern)].map((found) => found.slice(1).join(' '));
+	const page = stops(/#launcher::before \{([^}]*)\}/.exec(css)?.[1] ?? '', /(#[0-9a-f]{6}|var\(--ground\)) ((?:calc\()?var\(--masthead-h\)(?: \+ \d+px\))?)/g);
+	const mixed = stops(bar, /color-mix\(in srgb, var\(--panel-tint\) 55%, (#[0-9a-f]{6}|var\(--ground\))\) ((?:calc\()?var\(--masthead-h\)(?: \+ \d+px\))?)/g);
+	assert.equal(page.length, 4);
+	assert.deepEqual(mixed, page);
+	assert.match(css, /--panel-tint:\s*#000a18;/, 'the screen\'s fill without its alpha: rgb(0, 10, 24)');
 });
 
 test('a screen and the chosen item of the menu are one shape: the same fill, and the same colour of line on every edge, so that there is no seam where they join', () => {
@@ -353,16 +374,14 @@ test('a screen and the chosen item of the menu are one shape: the same fill, and
 	assert.equal([...css.matchAll(/--panel-fill:\s*rgba\(0, 10, 24, 0\.55\);/g)].length, 1, 'the fill is kept once');
 	const screen = rule('#launcher .screen');
 	assert.match(screen, /background:\s*var\(--panel-fill\)/);
-	const ring = rule('#launcher .screen::before');
-	assert.doesNotMatch(/background-image:([^;]*);/.exec(ring)?.[1] ?? '', /--edge-bright|#[0-9a-f]{3,6}\b/i, 'the ring is of the edge colour only, as the lines of the item are');
-	assert.match(ring, /var\(--edge\) var\(--gap-top/, 'with the opening at the left');
+	assert.match(screen, /border:\s*var\(--edge-width\) solid var\(--edge\)/, 'the same line as the item\'s, all round');
 	const chosen = /#launcher \.menu > a\.menu-current \{([^}]*)\}/.exec(css)?.[1] ?? '';
 	assert.match(chosen, /border-color:\s*var\(--edge\)/);
 	assert.match(chosen, /background:\s*var\(--panel-fill\)/);
-	// (an item that the pointer is on, or that has the keyboard, is not the chosen one and does not look joined to a screen: no border, no fill of the screen's; it is lit, and has an outline for the keyboard)
+	// (an item that the pointer is on, or that has the keyboard, is not the chosen one and does not look joined to a screen: no border, no fill at all; its words are white, and it has an outline for the keyboard)
 	const hover = /#launcher \.menu > a:hover \{([^}]*)\}/.exec(css)?.[1] ?? '';
 	assert.match(hover, /color:\s*var\(--text\)/);
-	assert.match(hover, /background:\s*rgba\(34, 153, 255, 0\.12\)/);
+	assert.doesNotMatch(hover, /background/, 'the white words are enough');
 	assert.doesNotMatch(hover, /border-color|--panel-fill|--edge\b/, 'no border, and not the screen\'s fill');
 	const focus = /#launcher \.menu > a:focus-visible \{([^}]*)\}/.exec(css)?.[1] ?? '';
 	assert.match(focus, /outline:\s*var\(--edge-width\) solid var\(--edge-bright\)/);
@@ -380,7 +399,7 @@ test('the lines of the launcher are as thick as the border of the chosen item of
 	assert.equal([...bare.matchAll(/--edge-width:\s*2px;/g)].length, 1, 'the width is kept once, as the chosen item of the menu has it');
 	assert.match(/#launcher \.menu > a \{([^}]*)\}/.exec(bare)?.[1] ?? '', /border:\s*var\(--edge-width\) solid transparent/, 'the menu\'s items');
 	// (the lines that were 1 px: the masthead's, the screens', the parts', the button bars' and the sheets', and the borders of 2 px of the rest, which are the same width)
-	for (const selector of ['#launcher .masthead', '#launcher .screen::before', '#launcher .part.later', '#launcher .button-bar', '.sheet h2', '.sheet .actions']) {
+	for (const selector of ['#launcher .masthead', '#launcher .screen', '#launcher .part.later', '#launcher .button-bar', '.sheet h2', '.sheet .actions']) {
 		const declared = new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? '';
 		assert.match(declared, /border(?:-top|-bottom)?: var\(--edge-width\) solid/, `${selector} draws its line with the width`);
 	}
@@ -409,24 +428,52 @@ test('the masthead stays at the top of the window and the background stays where
 	assert.match(rule('#launcher .screen'), /scroll-margin-top:\s*calc\(var\(--masthead-h\) \+ var\(--layout-top\)\)/);
 	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\)/);
 	// (the menu sticks where it already is: under the masthead by the layout's own top padding, so it never moves before it sticks)
-	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\) \+ var\(--layout-top\)\); \}/);
+	assert.match(css, /#launcher \.menu \{ position: sticky; top: calc\(var\(--masthead-h\) \+ var\(--layout-top\)\); z-index: 1; \}/);
 	assert.match(rule('#launcher .layout'), /padding:\s*var\(--layout-top\) 32px var\(--layout-bottom\)/);
 	assert.match(rule('#launcher'), /--layout-top:\s*40px/);
 	assert.match(rule('#launcher'), /--layout-bottom:\s*64px/);
 	assert.match(rule('#launcher'), /--masthead-h:\s*\d+px/, 'a height for it until the page has measured the masthead');
 });
 
+test('the items of the menu are a whole number of pixels tall, so that they and the lines that they draw are on the same device pixels wherever they are, and their words are in the middle of them', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const item = /#launcher \.menu > a \{([^}]*)\}/.exec(css)?.[1] ?? '';
+	// (the height is the line, 28, and the padding, 24, and the two lines of the border, 4: 56, which with the gap of 6 between the items is 62, and every item is on the same fraction of a pixel)
+	assert.match(item, /font:\s*900 22px\/28px /);
+	const padding = /padding:\s*([\d.]+)px 22px ([\d.]+)px;/.exec(item);
+	assert.ok(padding, 'a padding in pixels');
+	assert.equal(Number(padding[1]) + Number(padding[2]), 24, 'the padding adds up to a whole 24');
+	// (the words are drawn on whole pixels, and the padding that is above them puts the middle of their capitals within half a pixel of the middle of the item, a little below it: measured on the real engine at 1, 2 and 4 device pixels to the pixel)
+	assert.equal(padding[1], '14.5');
+	assert.doesNotMatch(item, /0\.11em/, 'the lengths do not depend on the size of the words');
+});
+
+test('every length that places the menu and its screens is a whole number of pixels and a multiple of 4, so that the lines of the menu and of the screens are on whole device pixels at every pixel ratio that is a multiple of a quarter (1.25, 1.5, 1.75, 2, 3, 4), and the opening of the edge meets them', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#>*:[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+	const multipleOf4 = (text) => Number(text) % 4 === 0;
+	assert.ok(multipleOf4(/--menu-gap:\s*(\d+)px/.exec(rule('#launcher'))?.[1]), 'the gap between the items and the screens');
+	assert.ok(multipleOf4(/--layout-top:\s*(\d+)px/.exec(rule('#launcher'))?.[1]), 'the top of the layout, under the masthead');
+	assert.ok(multipleOf4(/--masthead-h:\s*(\d+)px/.exec(rule('#launcher'))?.[1]), 'the height of the masthead until the page has measured it');
+	// (the masthead is as tall as its words and its padding make it: 88 of title and line under it, 29 and 25 of padding, 2 of line: 144)
+	const inner = /padding:\s*(\d+)px 32px (\d+)px/.exec(rule('#launcher .masthead-inner'));
+	assert.equal(Number(inner[1]) + Number(inner[2]) + 88 + 2, Number(/--masthead-h:\s*(\d+)px/.exec(rule('#launcher'))[1]), 'the masthead is the height that is said');
+	const item = rule('#launcher .menu > a');
+	const line = Number(/font:\s*900 22px\/(\d+)px /.exec(item)?.[1]), padding = /padding:\s*([\d.]+)px 22px ([\d.]+)px;/.exec(item);
+	assert.ok(multipleOf4(line + Number(padding[1]) + Number(padding[2]) + 4), 'an item: its line, its padding and the two lines of its border');
+});
+
 test('the screens are as far apart as the items of the menu are (one length, --menu-gap), so that the chosen item is always beside the whole of a screen, and the box that the last screen is in is as tall as its item needs', () => {
 	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
 	const rule = (selector) => new RegExp(`(?:^|\\n)${selector.replace(/[.#:]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-	assert.match(rule('#launcher'), /--menu-gap:\s*6px/);
+	assert.match(rule('#launcher'), /--menu-gap:\s*8px/, 'a multiple of 4 px, like every length that the menu and its screens are placed by (see the test of the lengths below)');
 	assert.match(rule('#launcher .menu'), /\bgap:\s*var\(--menu-gap\)/, 'the items');
 	assert.match(rule('#launcher .screens'), /\bgap:\s*var\(--menu-gap\)/, 'the screens: not further apart than the items, or there are places of the page where the chosen item is half in a gap');
 	assert.doesNotMatch(css, /#launcher \.screens \{[^}]*\bgap:\s*\d/, 'no length of its own');
 	// (the menu sticks and stands beside the screens from 939 px: there the box of the last screen reaches down far enough for the screen to reach its own item at the end of the page, in a window taller
 	// than the page needs; the screen is as tall as its words and the room is below it, outside it; menu-spy.js says how far the last item is below the top of the menu)
 	const wide = /@media \(min-width: 939px\) \{([^@]*)\}/.exec(css)?.[1] ?? '';
-	assert.match(wide, /#launcher \.screen-end \{ min-height: calc\(100vh - var\(--masthead-h\) - var\(--layout-top\) - var\(--menu-last-top, 0px\) - var\(--layout-bottom\)\); \}/);
+	assert.match(wide, /#launcher \.screen-end \{ min-height: calc\(100vh - var\(--masthead-h\) - var\(--layout-top\) - var\(--menu-last-top, 0px\) - var\(--layout-bottom\) \+ 4px\); \}/);
 	assert.doesNotMatch(css.replace(wide, ''), /\.screen-end[^{]*\{[^}]*min-height/, 'not on a narrow window, where the menu is above the screens and the last screen needs no more than its words');
 	assert.doesNotMatch(css, /\.screen:last-child[^{]*\{[^}]*min-height/, 'and no minimum height on a screen, which would be an empty part of it');
 	assert.match(page, /<div class="screen-end">\s*<section class="screen" id="about-panel"[\s\S]*?<\/section>\s*<\/div>/, 'the last screen is in the box');

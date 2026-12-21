@@ -10,13 +10,14 @@
 export const LINE = 160;
 export const BELOW_MASTHEAD = 48;       // more than the 40 that the top of the menu is under it, where a screen that a link took to the top stops (style.css: --layout-top)
 const PIN_MS = 900;
-const OPENING = ['--gap-top', '--gap-bottom', '--clear-top', '--clear-bottom'];       // what the current screen is told about its item (style.css)
+const ENDS = ['--clear-top', '--clear-bottom'];       // what the current screen is told about its item (style.css)
 const ROUNDING = 1;     // pixels: the places that the browser reports are rounded to a fraction of a pixel, and an item that is that much outside its screen is still beside it
 
 /**
  * The id of the current screen, from `screens` ({ id, top, bottom?, itemTop?, itemBottom? } in the order of the page: `top` and `bottom` the places of the screen in the viewport, `itemTop` and
- * `itemBottom` those of its item in the menu).  It is the last screen that holds the whole of its own item (`top` at or above `itemTop` and `bottom` at or below `itemBottom`, with a pixel to
- * spare), so that the item that is chosen joins a screen: with the item in a gap between two screens, or below the end of its screen, the screen that holds its item is the next one.  With no
+ * `itemBottom` those of its item in the menu).  It is the first screen that holds the whole of its own item (`top` at or above `itemTop` and `bottom` at or below `itemBottom`, with a pixel to
+ * spare), so that the item that is chosen joins a screen: with the item in a gap between two screens, or below the end of its screen, the screen that holds its item is the next one.  Two screens at once hold their
+ * items at the place where one ends (less the gap) at the top of the next one's item, as a screen that a link has taken to the top of the menu does: the first keeps it until it no longer reaches its own.  With no
  * such screen (or with no places given) it is the last screen when the page is scrolled to its end, and otherwise the last screen whose top is at the line or above it, the first when none is.
  * null when there are no screens.
  */
@@ -24,7 +25,7 @@ export function currentScreen(screens, { line = LINE, atBottom = false } = {}) {
 	if (!screens.length) return null;
 	const beside = screens.filter((screen) => screen.itemTop !== undefined && screen.itemBottom !== undefined && screen.bottom !== undefined
 		&& screen.top <= screen.itemTop + ROUNDING && screen.bottom >= screen.itemBottom - ROUNDING);
-	if (beside.length) return beside[beside.length - 1].id;
+	if (beside.length) return beside[0].id;
 	if (atBottom) return screens[screens.length - 1].id;
 	let current = screens[0].id;
 	for (const { id, top } of screens) if (top <= line) current = id;
@@ -50,29 +51,28 @@ export function menuSpy(document, window = document.defaultView) {
 		launcher?.style?.setProperty('--masthead-h', `${Math.ceil(box.height)}px`);
 		return box.bottom + BELOW_MASTHEAD;
 	};
-	// The last screen has to be tall enough to hold its own item at the end of the page, in a window taller than the page needs, or its item is never the current one (style.css: the last screen's
-	// minimum height): the page tells how far the last item is below the top of the menu, which does not change as the menu sticks.
+	// A screen has to be tall enough for its own item: one that a link has taken to the top of the menu holds the item only if it reaches the bottom of it, or the item that is chosen is the next one's
+	// (style.css: --item-reach).  The page says how far the bottom of each item is below the top of the menu, which does not change as the menu sticks; and for the last screen, how far the last
+	// item is below the top of the menu, with which it has the room to reach its item at the end of the page, in a window taller than the page needs, or its item is never the current one (style.css:
+	// the box of the last screen).
 	const last = items[items.length - 1].link;
 	const reach = () => {
 		if (typeof menu.getBoundingClientRect !== 'function' || typeof last.getBoundingClientRect !== 'function') return;
-		launcher?.style?.setProperty('--menu-last-top', `${Math.floor(last.getBoundingClientRect().top - menu.getBoundingClientRect().top)}px`);
+		const top = menu.getBoundingClientRect().top;
+		for (const { link, section } of items) section.style?.setProperty('--item-reach', `${Math.ceil(link.getBoundingClientRect().bottom - top)}px`);
+		launcher?.style?.setProperty('--menu-last-top', `${Math.floor(last.getBoundingClientRect().top - top)}px`);
 	};
-	// The chosen item opens the left edge of its screen, as the game's menu opens into its panel: the screen is told where the item is in the window (--gap-top and --gap-bottom), and its edge
-	// (style.css, .screen::before, a gradient fixed to the window) is drawn except between them.  The item keeps its place in the window while the page scrolls and the screen moves under it, so the
-	// opening is in the window's own places and does not have to be moved with the scroll; it is said again whenever the item may have moved (a scroll, a resize), and the other screens have the whole edge.
+	// The chosen item draws its own connection to the edge of its screen (style.css, a.menu-current::after, in the item's own box, so that it is where the item's lines are at every pixel ratio), and the
+	// screen is told how far the item is from its ends: a left corner of the screen is no rounder than the edge above (or below) the item is long, so that the corner ends where the item begins.  The
+	// other screens are told nothing and have the corners of their own size.  It is said again whenever the item may have moved against the screen (a scroll, a resize).
 	const connect = (id) => {
 		for (const { link, section } of items) {
 			if (!section.style) continue;
 			if (section.id !== id || typeof link.getBoundingClientRect !== 'function') {
-				for (const name of OPENING) section.style.removeProperty(name);
+				for (const name of ENDS) section.style.removeProperty(name);
 				continue;
 			}
 			const item = link.getBoundingClientRect(), box = section.getBoundingClientRect();
-			const line = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(link) : null;
-			// (the edge runs through the corners where the lines of the item meet it: it is open from the bottom of the item's top line to the top of its bottom line, whole pixels outward)
-			section.style.setProperty('--gap-top', `${Math.ceil(item.top + (parseFloat(line?.borderTopWidth) || 0))}px`);
-			section.style.setProperty('--gap-bottom', `${Math.floor(item.bottom - (parseFloat(line?.borderBottomWidth) || 0))}px`);
-			// (how far the item is from the ends of the screen: its left corners are no rounder than the edge above or below the item is long, so that a corner ends where the opening begins)
 			section.style.setProperty('--clear-top', `${Math.round(item.top - box.top)}px`);
 			section.style.setProperty('--clear-bottom', `${Math.round(box.bottom - item.bottom)}px`);
 		}
