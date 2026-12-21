@@ -104,15 +104,21 @@ export function menuSpy(document, window = document.defaultView) {
 			update();
 		});
 	};
-	for (const { link, section } of items) {
-		link.addEventListener('click', () => {
-			pinned = section.id;
-			show(pinned);
-			window.setTimeout(() => {
-				pinned = null;
-				request();
-			}, PIN_MS);
-		});
+	// A click makes the screen current at once, and the scroll that the browser makes there does not take it away for a moment: a screen that is short never reaches the top.  The links of the menu do this, and
+	// so do the links in the screens that go to another screen (the Game data and Mods rows of Ready to play).
+	const pin = (id) => {
+		pinned = id;
+		show(pinned);
+		window.setTimeout(() => {
+			pinned = null;
+			request();
+		}, PIN_MS);
+	};
+	for (const { link, section } of items) link.addEventListener('click', () => pin(section.id));
+	const known = new Set(items.map(({ section }) => section.id));
+	for (const row of typeof document.querySelectorAll === 'function' ? document.querySelectorAll('#launcher .screens a[href^="#"]') : []) {
+		const id = row.getAttribute('href').slice(1);
+		if (known.has(id)) row.addEventListener('click', () => pin(id));
 	}
 	window.addEventListener('scroll', request, { passive: true });
 	window.addEventListener('resize', request);

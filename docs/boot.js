@@ -20,6 +20,7 @@ import { haloShell, moveLayers, webFrames } from './shell-config.js';
 import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
 import { haloKeys } from './halo-keys.js';
+import { savedData } from './saved-data.js';
 import { autoPause } from './auto-pause.js';
 import { dataGuard } from './data-guard.js';
 import { domUi, mapDownload } from './map-download.js';
@@ -29,7 +30,13 @@ import { browserFold } from './browser-fold.js';
 import { serverLabels } from './servers-labels.js';
 import { launcherWords } from './launcher-words.js';
 import { tooltips } from './tooltips.js';
+import { titleKeeper } from './title-keeper.js';
 
+const SAVED_LISTING_MS = 5000;        // how often the saved files are listed again while the game runs
+// the saved games and the game's settings, which the Saved Data page lists, exports, imports and forgets (saved-data.js).  What the game had open when the page was last used (a forget, an import) is finished now,
+// as the page loads and before the game can start: the game holds a saved game open while it runs
+const saved = savedData();
+saved.finishPending().catch((error) => console.error('the saved data could not be finished:', error));
 let stamp = null;          // OpenCE's version.json, for About
 let labels = null;          // the buttons of the Servers list (servers-labels.js), which say why they cannot join once the stamp has the network versions
 let game = null;            // the game's module, once the page has it
@@ -56,19 +63,27 @@ function buildShell(options) {
 	const canvas = document.getElementById('canvas');
 	const link = settingsLink(() => game);
 	let shell = null;
-	const rows = haloRows(link, { onNotKept: () => shell?.toast('That setting could not be saved: it stays for this session.', 3500) });
+	const rows = haloRows(link, { onNotKept: () => shell?.toast('That setting could not be saved: it stays for this session.', 3500), saved });
 	// (the key screens and How to play: the game's bindings are its settings, written through the same link)
 	const keys = haloKeys({ link, onNotKept: () => shell?.toast('That key could not be saved: it stays for this session.', 3500) });
-	shell = createCanvasShell(haloShell({ canvas, mount: document.getElementById('game'), frames, stamp, rows, keys }));
+	shell = createCanvasShell(haloShell({ canvas, mount: document.getElementById('game'), frames, stamp, rows, keys, saved }));
 	moveLayers(shell.el.frame);
 	shell.show();
 	shell.start();
 	document.getElementById('toolbar').hidden = true;
 	// (what is started for the game stops when it ends)
-	const stops = [rows.watch(() => redraw(shell)), autoPause({ element: canvas, link, toast: (text) => shell.toast(text, 3000) })];
+	// (the saved files are listed now, and again now and then while the game runs, as it writes them: the panel is drawn again when the list is not the one that it shows)
+	let listed = '';
+	const list = () => saved.refresh().then((files) => {
+		const now = JSON.stringify(files);
+		if (now !== listed) { listed = now; redraw(shell); }
+	}, () => {});
+	list();
+	const listing = setInterval(list, SAVED_LISTING_MS);
+	const stops = [rows.watch(() => redraw(shell)), () => clearInterval(listing), autoPause({ element: canvas, link, toast: (text) => shell.toast(text, 3000) })];
 	wrapGameOptions(options, () => endGame({ shell, stops }));
-	// (for the page's own checks, wasm/shell-check.mjs: the shell, the options the game was given, the frame count, the game's module and the link to its settings)
-	window.emupediaHalo = { shell, options, frames, game: () => game, link };
+	// (for the page's own checks, wasm/shell-check.mjs: the shell, the options the game was given, the frame count, the game's module, the link to its settings and the saved data)
+	window.emupediaHalo = { shell, options, frames, game: () => game, link, saved };
 }
 
 // the launcher's line about the game data is looked at against the files (data-guard.js): a copy that was cut short must not pass for the data
@@ -112,6 +127,13 @@ try {
 	launcherWords(document);
 } catch (error) {
 	console.error('the words of the launcher could not be put right:', error);
+}
+
+// the tab says Halo: Combat Evolved while the game runs too: the game's window is called Halo, and the SDL port makes that the title of the page (title-keeper.js); a failure here leaves the title as the game makes it
+try {
+	titleKeeper(document);
+} catch (error) {
+	console.error('the title could not be kept:', error);
 }
 
 // what has a title shows it in a tooltip of the page's own look, not the browser's (tooltips.js); a failure here leaves the browser's tooltips
