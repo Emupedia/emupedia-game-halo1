@@ -204,6 +204,14 @@ test('the launcher has no long explainers: not under the menu, and not in About'
 	assert.match(shown, /not affiliated with Microsoft or Bungie/);
 });
 
+test('the link to Discord is right under About, the last item of the menu: nothing between them, and the menu\'s own gap is taken off the note\'s, so that 4 px are left', () => {
+	const shown = page.replace(/<!--[\s\S]*?-->/g, '');
+	assert.match(shown, /<a href="#about-panel"[^>]*>About<\/a>\s*<p class="menu-note">/, 'the note follows the About item at once, in the menu\'s own list');
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	assert.match(css, /#launcher \.menu-note \{ margin: calc\(4px - var\(--menu-gap\)\) 22px 0;/, 'a flex list puts its gap before the note: the margin is what is left of 4 px');
+	assert.doesNotMatch(css, /#launcher \.menu-note \{[^}]*margin:\s*1[0-9]px/, 'no margin of its own on top of the gap, which put it a whole item away');
+});
+
 test('the link to Discord under the menu has the Discord icon before its words: 18 px, in the colour of the link, and hidden from a screen reader (the words are its name)', () => {
 	const link = /<p class="menu-note"><a href="https:\/\/discord\.gg\/[^"]+"[^>]*>([\s\S]*?)<\/a><\/p>/.exec(page)?.[1] ?? '';
 	const svg = /^<svg\b([^>]*)>([\s\S]*?)<\/svg>Join us on Discord$/.exec(link.trim());
