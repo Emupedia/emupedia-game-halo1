@@ -307,6 +307,9 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
             # frames are stacks that Asyncify suspends, one running at a time
             "-sASYNCIFY=1",
             "-sASYNCIFY_STACK_SIZE=262144",
+            # (the page's frame, web_st_library.js: a function that Asyncify
+            # suspends the game in is listed, or the game goes on at once)
+            "-sASYNCIFY_IMPORTS=web_js_next_frame",
             *[f"-Wl,--wrap={name}" for name in WEB_FIBER_WRAPS],
         ]
         # (the game's main loop and files wait for the page: the page's thread, not a worker's)

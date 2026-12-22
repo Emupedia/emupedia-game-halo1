@@ -242,6 +242,8 @@ def test_the_build_with_no_threads_is_the_same_game_without_threads():
     assert "-pthread" not in text.split()
     link = re.search(r"^build build/web_st/site/halo-st\.js.*?\n  ldflags = ([^\n]*)", text, re.M | re.S).group(1).split()
     assert "-sASYNCIFY=1" in link
+    # (the page's frame, which the main loop waits for: an import that Asyncify is not told of is not waited for)
+    assert "-sASYNCIFY_IMPORTS=web_js_next_frame" in link
     assert not [flag for flag in link if "PTHREAD" in flag or "OFFSCREENCANVAS" in flag]
     for flag in ("-sMIN_WEBGL_VERSION=2", "-sWASMFS=1", "-lopfs.js", "-sALLOW_MEMORY_GROWTH=0", "-Wl,--fatal-warnings",
                  "-sEXPORT_NAME=createHalo", f"-sINITIAL_MEMORY={0x88000000}"):
