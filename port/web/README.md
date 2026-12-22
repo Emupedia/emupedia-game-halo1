@@ -214,7 +214,11 @@ maps from the same storage.
   (an event, a lock, a sleep, the page). The C library's `pthread_*`, `nanosleep` and `sched_yield` are
   replaced at the link (`-Wl,--wrap`), so that the platform layer and the game's sources are as they are.
   The main loop is the root fiber's own (the browser's timers would start an iteration while another fiber
-  waits for the page): it runs one iteration for each of the page's frames.
+  waits for the page): it runs one iteration for each of the page's frames, and gives the other fibers
+  their turn in each iteration, whether or not it drew (a game that is loading draws nothing, and the
+  thread that talks to the other machines would otherwise wait for the next frame that is shown). The wait
+  for the page's frame is `web_js_next_frame` (`web_st_library.js`), which the link lists in
+  `ASYNCIFY_IMPORTS`: Asyncify goes on at once past an import that it is not told of.
 - **The files are read and written as before, by another route.** WasmFS's OPFS backend works without
   threads when its calls are awaited (Asyncify), but the page's thread cannot open a sync access handle,
   and Emscripten's stand-in rewrites a whole file for each write (a 4 MB piece of a 300 MB cache file took
@@ -230,7 +234,8 @@ maps from the same storage.
   keeps them for no one who has not asked.
 - **Limits.** Only one thing waits at a time: a call from the page into the game (a socket's frame, an
   audio callback) must not wait, and a lock that a suspended fiber holds is not waited for there. Rooms
-  and internet play are untested on this build.
+  and internet play (by an invite and from the server browser) were played between two browsers of this
+  build, and between one and a browser of the build with threads, through a broker of their own.
 
 ## Updates
 
@@ -332,6 +337,11 @@ JavaScript half with fakes.
 `emcc` on the PATH; it skips without) around fakes of the engine's functions,
 and runs it with node: the names and values it takes and refuses, the
 128-byte texts' bounds, the order of the answer, and when a game is paused.
+
+`web_fibers.test.js` builds the build with no threads' fibers (`web_fibers.c`) and its wait for the page's
+frame (`web_st_library.js`), with the build's own Asyncify flags, around a main loop that shows no frame, and
+runs it with node (it skips without emcc): the loop waits for the page's frame in each iteration, and a
+thread it started goes on.
 
 The smoke test serves the site as GitHub Pages does, checks that the page
 isolates itself and passes its checks, and starts the game with an empty

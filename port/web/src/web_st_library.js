@@ -10,11 +10,14 @@ function here waits.
 addToLibrary({
   // the page's next frame (the build with no threads: web_fibers.c's main loop
   // waits here, so that the page draws what the iteration drew and its events
-  // and timers have their turn)
-  web_js_next_frame__async: true,
-  web_js_next_frame: async () => {
+  // and timers have their turn). Asyncify suspends the game only in a function
+  // that waits through handleAsync and that the link lists in ASYNCIFY_IMPORTS
+  // (tools/web_build.py): an async function is called, returns its promise at
+  // once, and nothing waits for it.
+  web_js_next_frame__deps: ['$Asyncify'],
+  web_js_next_frame: () => Asyncify.handleAsync(async () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
-  },
+  }),
 
   // The file system's OPFS files, for the build that has no threads (the
   // game is on the page's thread, which cannot open a sync access handle):

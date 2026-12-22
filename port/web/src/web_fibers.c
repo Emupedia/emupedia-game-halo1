@@ -21,7 +21,8 @@ A call from the page into the game (a socket's frame, SDL's audio callback) runs
 suspended in the page, as the current one; it must not wait, and takes only locks that are free.
 
 web_fibers_pump gives the other fibers their turn; the frame loop calls it
-once a frame, so that a thread that was woken by an event (a read the cache
+once an iteration (from the frame it shows, or, when it shows none, from the
+loop itself), so that a thread that was woken by an event (a read the cache
 file thread was asked for) runs without the game waiting for it.
 */
 
@@ -298,12 +299,19 @@ void web_js_next_frame(void);
 
 static void (*loop_function)(void);
 static int loop_stopped;
+/* whether the other fibers have had their turn since the loop began this iteration */
+static int pumped;
 
 /* The game's main loop is the browser's frames, one iteration of
 loop_function for each (source/main/main.c). Emscripten's own, which calls the
 function from the browser's timers, would start an iteration while another
 fiber is suspended in the page; here the loop is the root fiber's own, and the
-page's turn comes at the end of an iteration, as it does for any wait. */
+page's turn comes at the end of an iteration, as it does for any wait.
+
+An iteration that showed no frame (a game that is loading, or paused) gives the
+other fibers their turn here: a frame's does it (web_frame_shown), and the
+thread that talks to the other machines of a game, or the one that reads a map,
+would otherwise wait for the next frame that is shown. */
 void __wrap_emscripten_set_main_loop(void (*function)(void), int frames_per_second, int simulate_infinite_loop)
 {
 	(void)frames_per_second;
@@ -311,11 +319,15 @@ void __wrap_emscripten_set_main_loop(void (*function)(void), int frames_per_seco
 	fibers_initialize();
 	loop_function = function;
 	loop_stopped = 0;
+	pumped = 0;
 	while (!loop_stopped)
 	{
 		loop_function();
 		if (loop_stopped)
 			break;
+		if (!pumped)
+			web_fibers_pump();
+		pumped = 0;
 		web_js_next_frame();
 		last_browser_turn = emscripten_get_now();
 	}
@@ -328,6 +340,7 @@ void __wrap_emscripten_cancel_main_loop(void)
 
 void web_fibers_pump(void)
 {
+	pumped = 1;
 	if (!others_exist)
 		return;
 	/* the page's turn for what it was asked for, now and then, however busy
