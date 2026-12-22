@@ -10,6 +10,14 @@
   <a href="https://zenith.hosting/host/opence"><img src="https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg" alt="Deploy with Zenith" height="28"></a>
 </p>
 
+> [!IMPORTANT]
+> ## Slopcoded with AI
+>
+> The browser port in [`wasm/`](wasm/) (Halo: Combat Evolved in the browser, on EmuShell: the web page, the packing script, the checks, the tests and the documents), the
+> changes made to OpenCE for it (among them settings changed while the game runs, maps downloaded when a level asks for them, and the build with no threads) and the site in
+> [`docs/`](docs/) that it builds were written by an AI (Claude, through Claude Code), with a human giving the directions. It was not written by hand and has had no human
+> code review. See [`wasm/README.md`](wasm/README.md). The game is OpenCE, the Halo: Combat Evolved decompilation and its ports, which is other people's work.
+
 <h2 align="center">
 Halo: Combat Evolved for Linux, Windows, Android and the web
 </h2>
