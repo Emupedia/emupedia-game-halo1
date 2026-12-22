@@ -39,7 +39,7 @@ var ENVIRONMENT_IS_NODE = globalThis.process?.versions?.node && globalThis.proce
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: tmpf0zi9kd5.js
+// include: tmpr0gchc5t.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
@@ -156,7 +156,7 @@ Module["expectedDataFileDownloads"]++;
   });
 }))();
 
-// end include: tmpf0zi9kd5.js
+// end include: tmpr0gchc5t.js
 // include: port\web\src\web_pre.js
 // WEB_PRE.JS: runs first on the page and in each of the game's threads
 // (tools/web_build.py --pre-js). An error on one of the threads reaches the
@@ -2005,7 +2005,7 @@ var callUserCallback = (func, ...args) => {
 
 var Asyncify = {
   instrumentWasmImports(imports) {
-    var importPattern = /^(invoke_.*|__asyncjs__.*)$/;
+    var importPattern = /^(web_js_next_frame|invoke_.*|__asyncjs__.*)$/;
     for (let [x, original] of Object.entries(imports)) {
       if (typeof original == "function") {
         let isAsyncifyImport = original.isAsync || importPattern.test(x);
@@ -6438,11 +6438,9 @@ var _web_js_net_send = (address, reliable, frame, size) => {
   if (Module.haloNetSend) Module.haloNetSend(address >>> 0, reliable, bytes);
 };
 
-var _web_js_next_frame = async () => {
+var _web_js_next_frame = () => Asyncify.handleAsync(async () => {
   await new Promise(resolve => requestAnimationFrame(resolve));
-};
-
-_web_js_next_frame.isAsync = true;
+});
 
 var _web_js_p2p = (command, connection, data, size) => {
   var bytes = data ? HEAPU8.slice(data, data + size) : null;
