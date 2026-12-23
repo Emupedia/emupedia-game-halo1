@@ -64,6 +64,9 @@ page or the shell. It stops, and says why, when the site is a mix of two builds,
 `upstream.json`: read what changed, then pack again with `--accept-upstream`, and with `--record-upstream` to record the new build's files. Writing `upstream.json` for another build of OpenCE
 is `node wasm/pack-web.mjs --site=<its site> --record-upstream`.
 
+The `version.json` that the pack writes gives the SHA-256 of each file it names, so that an update downloads only the files that changed (`sw.js`, `port/web/README.md`, "Updates"): the game's pictures,
+fonts and menus are in `halo.data`, not in the program, and most builds leave them as they were.
+
 The game runs inside another page (a window of a desktop that is a page of its own, say), which cannot be cross-origin isolated and so cannot give the game threads, as the build with no threads, `halo-st.js`
 (`ninja web_st`, Emscripten 6.0.10; `port/web/README.md`, "No threads"): with `?coi=0` in the address, and by itself when the page is found not to be able to have threads (`web/coi-zero.js` has the rules;
 `?coi=1` keeps the threads). `--st-site=<build/web_st/site>` puts it into the pack beside OpenCE's game: `halo-st.js`, its wasm (27 MB) and data, and the worker that holds the game's files, and marks the page
@@ -99,8 +102,8 @@ python tools/ci_build.py web release                                   # the eng
 node wasm/pack-web.mjs --site=build/web/site --out=docs               # empties docs/ first, then writes the site
 ```
 
-Pages cannot send the headers that the game's threads need; OpenCE's `sw.js` adds them, so the first visit loads the page twice. `docs/halo.wasm` is 22 MB: each build committed adds about its compressed size
-to the repository, so a build is committed when it is to be published, not on every change. OpenCE's own documents are in `opence-docs/`, not here.
+Pages cannot send the headers that the game's threads need; OpenCE's `sw.js` adds them, so the first visit loads the page twice. `docs/halo.wasm` is about 6 MB and `docs/halo.data`, the game's pictures, about 14 MB, which changes only when they do. Git stores the files that
+did not change once, and packs the ones that did against the earlier ones; still, a build is committed when it is to be published, not on every change. OpenCE's own documents are in `opence-docs/`, not here.
 
 `docs/404.html` is what GitHub Pages sends for an address that does not exist, so that a wrong or old link opens the game instead of GitHub's error page (the HTTP status stays 404). `pack-web.mjs` writes it from `index.html`, with the lines of `wasm/pack/not-found.mjs` first in its head: Pages serves the file at the address that was asked for, whatever its depth (`/repository/a/b/c/`), and the page's relative addresses would start in the wrong folder, so the lines walk up from that address until a folder answers for `boot.js`, make it the `<base>` and put the site's own address in the address bar (the query and the hash stay). It is not one of the files that `version.json` names, which `sw.js` keeps: only Pages asks for it. The address in the bar matters here: `sw.js` answers every address of the site with the page it has kept, and the page reloads itself once after it has installed `sw.js`, so a reload that started at the wrong address would build the page there. `test/not-found.test.mjs` runs the lines against made-up addresses, and checks that `docs/404.html` is what the packer writes.
 
