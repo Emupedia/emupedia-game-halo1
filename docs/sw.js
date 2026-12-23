@@ -19,7 +19,10 @@ The site's service worker:
   .github/workflows/build.yml's pages job), checked against its SHA-256,
   and from the site only when that copy cannot be had: GitHub Pages serves
   100 GB a month. The page loads halo.wasm from the site as before, which
-  this worker then serves from its cache.
+  this worker then serves from its cache;
+- where version.json gives its files' SHA-256 (sha256: {name: hex}), a new
+  build takes each file that did not change from the build kept, and does not
+  download it again: the game's pictures (halo.data) seldom change.
 */
 
 'use strict';
@@ -70,14 +73,36 @@ async function mirroredWasm(stamp) {
   }
 }
 
-// a build's files into a cache of their own (its wasm from its copy where it
-// has one); then it is the one served, and the others go
+// the copy of a file in the build kept, when it is the file whose SHA-256 the
+// new build's version.json gives; null when it gives none, or there is no such
+// copy
+async function keptCopy(stamp, file) {
+  const sha256 = stamp.sha256 && stamp.sha256[file];
+  const version = sha256 ? await activeVersion() : null;
+  if (!version) return null;
+  const response = await (await caches.open(CACHE_PREFIX + version)).match(file);
+  if (!response) return null;
+  const bytes = await response.arrayBuffer();
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha256) return null;
+  return new Response(bytes, { status: 200, headers: response.headers });
+}
+
+// a build's files into a cache of their own (those that did not change from
+// the build kept; its wasm from its copy where it has one); then it is the one
+// served, and the others go
 async function installVersion(stamp) {
   const name = CACHE_PREFIX + stamp.version;
   const cache = await caches.open(name);
-  const wasm = stamp.files.includes(WASM) ? await mirroredWasm(stamp) : null;
+  const kept = new Set();
+  for (const file of stamp.files) {
+    const response = await keptCopy(stamp, file);
+    if (!response) continue;
+    await cache.put(new Request(file), response);
+    kept.add(file);
+  }
+  const wasm = stamp.files.includes(WASM) && !kept.has(WASM) ? await mirroredWasm(stamp) : null;
   const files = ['./', 'version.json',
-    ...stamp.files.filter((file) => file !== 'version.json' && !(wasm && file === WASM))];
+    ...stamp.files.filter((file) => file !== 'version.json' && !kept.has(file) && !(wasm && file === WASM))];
   await cache.addAll(files.map((path) => new Request(path, { cache: 'no-store' })));
   if (wasm) await cache.put(new Request(WASM), wasm);
   await setActiveVersion(stamp.version);
