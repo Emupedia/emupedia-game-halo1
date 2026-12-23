@@ -13,6 +13,7 @@ import io
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from tools import ninja_syntax, web_build  # noqa: E402
+from tools import embed_assets, ninja_syntax, web_build  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -284,3 +285,82 @@ def test_the_fibers_replace_what_the_link_wraps_and_nothing_else():
 def test_the_sources_of_the_fibers_are_among_those_that_have_the_c_libraries_abi():
     assert "web_fibers.c" in web_build.WEB_POSIX_SOURCES
     assert "web_fibers.c" in web_build.WEB_SINGLE_ONLY
+
+
+# ---------- the game's pictures, fonts and menus, beside the program instead of inside it
+
+
+def embed(tmp_path, *options):
+    """the C that tools/embed_assets.py writes, with its options"""
+    source = tmp_path / "assets.c"
+    subprocess.run([sys.executable, "tools/embed_assets.py", str(source), *options], check=True)
+    return source.read_text()
+
+
+def packed(tmp_path):
+    """the web build's: the C, and the pack of the files that its tables point into"""
+    pack = tmp_path / "web_art.bin"
+    return embed(tmp_path, "--web-pack", str(pack)), pack.read_bytes()
+
+
+def table(source, name):
+    """the lines of the table called name"""
+    return re.search(r"\b" + name + r"\[\] =\n\{\n(.*?)\n\};", source, re.S).group(1).split("\n")
+
+
+def test_the_web_builds_files_are_in_a_pack_that_the_tables_point_into(tmp_path):
+    source, pack = packed(tmp_path)
+    # the files' bytes are not in the program
+    assert "static const unsigned int" not in source
+    assert len(source) < 1_000_000
+    words = int(re.search(r"^unsigned int web_art\[(\d+)\];$", source, re.M).group(1))
+    assert len(pack) == 4 * words
+    assert re.search(r"^const unsigned long web_art_words = %d;$" % words, source, re.M)
+    # it starts with the id that the program checks it against (web_art.c)
+    identifier = re.search(r"^const unsigned int web_art_id\[4\] = \{ (.*) \};$", source, re.M).group(1)
+    assert pack[:16] == struct.pack("<4I", *[int(value.rstrip("u"), 16) for value in identifier.split(", ")])
+
+    def at(offset, size, path):
+        assert pack[4 * int(offset):4 * int(offset) + int(size)] == Path(path).read_bytes(), path
+
+    textures = embed_assets.textures()
+    lines = table(source, "hud_hires_embedded")
+    assert len(lines) == len(textures)
+    for line, (folder, asset, _) in zip(lines, textures):
+        offset, size = re.search(r"web_art \+ (\d+), (\d+) \},$", line).groups()
+        at(offset, size, folder / f"{asset['name']}.png")
+    fonts = table(source, "text_hires_embedded")
+    assert fonts
+    for line in fonts:
+        name, offset, size = re.search(r'"([^"]+)", web_art \+ (\d+), (\d+) \},$', line).groups()
+        at(offset, size, embed_assets.FONT_ASSETS / name)
+    for line in table(source, "menu_files_embedded"):
+        name, offset, size = re.search(r'\{ "([^"]+)", web_art \+ (\d+), (\d+) \},$', line).groups()
+        at(offset, size, embed_assets.MENU_ASSETS / name)
+
+
+def test_the_web_build_leaves_out_only_the_menu_pictures_that_no_web_menu_names(tmp_path):
+    source, _ = packed(tmp_path)
+    names = {re.search(r'\{ "([^"]+)"', line).group(1) for line in table(source, "menu_files_embedded")}
+    # the menus name the desktop's logo for the desktop alone, and the web another
+    assert set(embed_assets.menu_files()) - names == {"ce/shell/main_menu/halo_logo__0.png"}
+    assert "ce/shell/main_menu/halo_logo__0_3x.png" in names
+    # (named in C, menu_tags.c: not to be lost)
+    assert "ce/port/blank__0.png" in names
+
+
+def test_the_other_builds_keep_their_files_inside_the_program(tmp_path):
+    source = embed(tmp_path)
+    assert "static const unsigned int asset0[]" in source
+    assert "web_art" not in source
+    assert '"ce/shell/main_menu/halo_logo__0.png"' in source
+
+
+def test_both_web_builds_keep_the_pack_beside_the_program():
+    for text, label, page in ((graph(), "web", "halo.js"), (graph_single(), "web_st", "halo-st.js")):
+        pack = f"build/{label}/generated/web_art.bin"
+        assert re.search(rf"command = \$python tools/embed_assets\.py \$out --web-pack {re.escape(pack)}$", text, re.M)
+        edge = re.search(rf"^build build/{label}/site/{re.escape(page)}[^\n]*\n(?:  [^\n]*\n)*", text, re.M).group(0)
+        assert f"--preload-file {pack}@/web_art.bin" in edge
+        # (a pack that changed is linked again)
+        assert pack in edge.split("\n")[0]

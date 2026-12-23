@@ -107,6 +107,10 @@ PROTOTYPE_FILES = {
 
 # platform units a browser does without (updater.c and xiso.c compile to
 # nothing there: the site updates itself, and the page reads the disc image)
+# the pack of the game's pictures, fonts and menus in the data file
+# (port/web/src/web_art.h: WEB_ART_PATH)
+WEB_ART_NAME = "web_art.bin"
+
 WEB_EXCLUDE = {
     "memory_watch.c",       # page protection: port/web/src/web_memory_watch.c
     "posix_net.c",          # sockets: port/web/src/web_net.c
@@ -119,7 +123,7 @@ WEB_EXCLUDE = {
 
 # the web runtime's units that, like posix_*.c, are the C library's side of
 # the platform layer, with its own ABI
-WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c", "web_map_download.c", "web_fibers.c"}
+WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c", "web_settings.c", "web_map_download.c", "web_fibers.c", "web_art.c"}
 
 # The second build (ninja web_st, halo-st.js): the game for a page that has no
 # threads, which a page inside another page that is not cross-origin isolated
@@ -276,7 +280,10 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
         if source.name in WEB_EXCLUDE:
             continue
         add_object(source, posix_cflags if source.name.startswith("posix_") else platform_cflags)
-    for source in hud_assets_build(n, label, build_dir / "generated" / "hud_hires_assets.c"):
+    # (the game's pictures, fonts and menus go beside the program, in the data
+    # file that the page loads with it, not inside it: port/web/src/web_art.h)
+    art = build_dir / "generated" / WEB_ART_NAME
+    for source in hud_assets_build(n, label, build_dir / "generated" / "hud_hires_assets.c", web_pack=art):
         add_object(source, platform_cflags)
     for source in sorted((PORT_DIR / "src").glob("*.c")):
         if source.name in WEB_SINGLE_ONLY and not single:
@@ -336,6 +343,7 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
         "-sGL_ENABLE_GET_PROC_ADDRESS=1",
         "-sWASMFS=1",
         f"--preload-file {timer.as_posix()}@/{talking_timer_pack.NAME}",
+        f"--preload-file {art.as_posix()}@/{WEB_ART_NAME}",
         "-lopfs.js",
         f"-sINITIAL_MEMORY={WEB_MEMORY_BYTES}",
         "-sALLOW_MEMORY_GROWTH=0",
@@ -377,7 +385,7 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
         rspfile_content=" ".join(f'"{obj.as_posix()}"' for obj in objects),
     )
     n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule=link_rule, inputs=objects,
-            implicit=[timer, *libraries, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
+            implicit=[timer, art, *libraries, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
 
     # ---------- the site: the page, its service worker and the importer
 

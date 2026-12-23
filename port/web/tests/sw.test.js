@@ -181,3 +181,61 @@ test('a copy elsewhere than https is never fetched', async () => {
   assert.strictEqual(await sw.mirroredWasm(stamp), null);
   assert.deepStrictEqual(fetched, []);
 });
+
+// a build whose version.json gives its files' SHA-256, as the pack of the page does
+function serveHashed(version, files) {
+  serve(version, files);
+  const stamp = JSON.parse(served['version.json']);
+  stamp.sha256 = Object.fromEntries(Object.entries(files).map(([name, text]) =>
+    [name, createHash('sha256').update(text).digest('hex')]));
+  served['version.json'] = JSON.stringify(stamp);
+  return stamp;
+}
+
+const from = async (name) => (await sw.respond(new Request(ORIGIN + '/' + name))).text();
+
+test('a file that a new build leaves as it is comes from the build kept, not the network', async () => {
+  await sw.installVersion(serveHashed('jjjj', { 'halo.wasm': 'wasm j', 'halo.data': 'the art' }));
+  const stamp = serveHashed('kkkk', { 'halo.wasm': 'wasm k', 'halo.data': 'the art' });
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.ok(!fetched.includes(ORIGIN + '/halo.data'), 'the art was downloaded again');
+  assert.ok(fetched.includes(ORIGIN + '/halo.wasm'), 'the changed file was not downloaded');
+  assert.strictEqual(await from('halo.data'), 'the art');
+  assert.strictEqual(await from('halo.wasm'), 'wasm k');
+  assert.ok(!(await caches.keys()).includes(sw.CACHE_PREFIX + 'jjjj'));
+});
+
+test('a file that changed, or whose kept copy is not the file, is downloaded', async () => {
+  await sw.installVersion(serveHashed('llll', { 'halo.data': 'art one' }));
+  let stamp = serveHashed('mmmm', { 'halo.data': 'art two' });
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+  assert.strictEqual(await from('halo.data'), 'art two');
+  // the kept copy was damaged: the hash says so
+  await (await caches.open(sw.CACHE_PREFIX + 'mmmm')).put(new Request(ORIGIN + '/halo.data'), new Response('damaged'));
+  stamp = serveHashed('nnnn', { 'halo.data': 'art two' });
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+  assert.strictEqual(await from('halo.data'), 'art two');
+});
+
+test("a build whose version.json gives no hashes is downloaded whole, as OpenCE's is", async () => {
+  await sw.installVersion(serveHashed('oooo', { 'halo.data': 'same' }));
+  serve('pppp', { 'halo.data': 'same' });
+  fetched = [];
+  await sw.installVersion(JSON.parse(served['version.json']));
+  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+});
+
+test("an unchanged wasm is kept before its copy elsewhere is asked for", async () => {
+  await sw.installVersion(serveHashed('qqqq', { 'halo.wasm': 'wasm q', 'halo.js': 'js q' }));
+  const stamp = serveHashed('rrrr', { 'halo.wasm': 'wasm q', 'halo.js': 'js r' });
+  stamp.wasm = { url: MIRROR, sha256: createHash('sha256').update('wasm q').digest('hex') };
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.ok(!fetched.includes(MIRROR) && !fetched.includes(ORIGIN + '/halo.wasm'));
+  assert.strictEqual(await from('halo.wasm'), 'wasm q');
+});

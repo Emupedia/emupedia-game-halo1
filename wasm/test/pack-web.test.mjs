@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -230,4 +231,15 @@ test('the glue of the build with no threads loses the folders of the machine tha
 	await pack(f, { singleSite: singleFixture(f, { 'halo-st.js': GLUE(...MACHINE) }) });
 	const packed = fs.readFileSync(path.join(f.out, 'halo-st.js'), 'utf8');
 	assert.equal(packed, GLUE('tmp1.js', 'tmp2.js'));
+});
+
+test('version.json gives the SHA-256 of every file that it names, so that an update keeps the ones that did not change (sw.js)', async (t) => {
+	const f = fixture(t, { siteFiles: { 'halo.data': 'the art' } });
+	// (the glue loses the machine's folders as it is packed: its hash is the packed one's)
+	write(f.site, { 'halo.js': GLUE(...MACHINE) });
+	await pack(f);
+	const stamp = JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8'));
+	assert.ok(stamp.files.includes('halo.data'));
+	assert.deepEqual(Object.keys(stamp.sha256), stamp.files);
+	for (const name of stamp.files) assert.equal(stamp.sha256[name], createHash('sha256').update(fs.readFileSync(path.join(f.out, name))).digest('hex'), name);
 });

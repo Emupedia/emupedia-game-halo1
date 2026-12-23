@@ -68,6 +68,15 @@ function pythonStamp({ out, files, flavor, build, commit, networkVersion }) {
 	fs.writeFileSync(stampFile, `${JSON.stringify(stamp, null, 1)}\n`);
 }
 
+// version.json gives the SHA-256 of each file that it names, so that sw.js takes a file that a new build did not change from the one that it has, and does not download it again (the game's
+// pictures, halo.data, seldom change)
+function addHashes(out) {
+	const stampFile = path.join(out, 'version.json');
+	const stamped = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
+	stamped.sha256 = Object.fromEntries(stamped.files.map((name) => [name, sha256Of(path.join(out, name))]));
+	fs.writeFileSync(stampFile, `${JSON.stringify(stamped, null, 1)}\n`);
+}
+
 /**
  * Packs a site.  site: OpenCE's site folder; out: the folder to write (it is emptied first); web: the page's folder (wasm/web); shell: the shell's web folder (wasm/shell/web); upstreamFile: the
  * record of OpenCE's files (wasm/upstream.json); acceptUpstream: go on although files of OpenCE's differ from the record; record: write the record for this site, and go on; stamp: writes
@@ -130,6 +139,7 @@ export async function packSite({ site, out, web, shell, upstreamFile, acceptUpst
 
 	fs.writeFileSync(path.join(out, NOT_FOUND), notFoundPage(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), 'boot.js'));
 	await stamp({ out, files: filesUnder(out).filter((name) => name !== 'version.json' && name !== NOT_FOUND && !SINGLE_GAME.includes(name)), flavor: opence.flavor ?? 'release', build: opence.build, commit: opence.commit, networkVersion: opence.network_version });
+	addHashes(out);
 	return { files: filesUnder(out) };
 }
 

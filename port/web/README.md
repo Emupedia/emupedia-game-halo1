@@ -243,7 +243,16 @@ maps from the same storage.
 number, the commit and the network version). The service worker keeps the
 files of one build together, so that the site starts without the network.
 When a new build is out, the page says so; **Update** downloads it whole and
-reloads.
+reloads. Where `version.json` also gives its files' SHA-256 (`"sha256":
+{name: hex}`, which a page that packs its own site may add), the files that
+did not change are taken from the build kept instead of downloaded again.
+
+The game's pictures, fonts and menus are not inside the program: the build
+puts them in one pack in `halo.data`, the data file that the page loads with
+it (`tools/embed_assets.py --web-pack`), and `web_art.c` reads the pack into
+memory before the game starts. They are most of what a build would otherwise
+be, and they change seldom, so an update that keeps them downloads far less.
+The pictures that only another platform's menus name are left out.
 
 ## Limits
 
@@ -332,6 +341,11 @@ reports.
 `web_map_download.test.js` builds the request for a map (`web_map_download.c`)
 the same way, around a fake page, and `web_map_download_library.test.js` runs its
 JavaScript half with fakes.
+
+`web_art.test.js` builds the generated tables of the game's pictures, fonts
+and menus with their loader (`web_art.c`), with the pack preloaded as the
+build has it, and reads every file back through the tables (it skips without
+emcc).
 
 `web_settings.test.js` builds the setting mailbox with emcc (`WEB_EMCC`, or
 `emcc` on the PATH; it skips without) around fakes of the engine's functions,
@@ -653,6 +667,7 @@ jsDelivr).
 | `port/web/src/web_gl_host.c` | The renderer's services for WebGL 2 |
 | `port/web/src/web_stubs.c` | UPnP and an MSVC intrinsic |
 | `port/web/src/web_shared.h`, `web_touch.c` | The words of memory the page reads and writes: frames shown, the touch controls' state |
+| `port/web/src/web_art.h`, `web_art.c` | The game's pictures, fonts and menus, read from their pack in `halo.data` before the game starts |
 | `port/web/src/web_settings.h`, `web_settings.c` | The setting mailbox: the page's `set` and `get` of a setting, and its pause of a game played alone |
 | `port/web/src/web_map_download.h`, `web_map_download.c`, `web_map_download_library.js` | The request for a map that the game lacks: asked of the page, answered in words of memory |
 | `port/web/src/web_library.js`, `web_pre.js` | The JavaScript halves: messages to the page, the brokers' WebSockets, the workers' errors |

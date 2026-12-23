@@ -20,6 +20,7 @@ game (shell_xbox.c's main, renamed halo_game_main by tools/web_build.py).
 #ifdef HALO_WEB_NOTHREADS
 #include "web_fibers.h"
 #endif
+#include "web_art.h"
 #include "web_shared.h"
 #include "web_memory.h"
 #include "web_settings.h"
@@ -97,6 +98,13 @@ int main(int argc, char **argv)
 	fullscreen (a page may only do so from a click) */
 	set_default("HALO_DISPLAY_MODE", "windowed");
 	web_memory_initialize();
+	/* the game's pictures, fonts and menus, which the site keeps beside the
+	program (web_art.h) */
+	if (!web_art_load(WEB_ART_PATH))
+	{
+		web_js_post(3, "The game's pictures do not match the program. Reload the page, or press Update if it offers to.");
+		return EXIT_FAILURE;
+	}
 	/* (an invite link among them is joined: port/linux/src/p2p.c) */
 	web_net_arguments(argc, argv);
 	web_js_post(0, "starting");
