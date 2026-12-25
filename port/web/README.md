@@ -211,8 +211,9 @@ maps from the same storage.
 - **The game's threads are fibers.** Emscripten's Asyncify suspends a stack and runs another; the cache
   file thread, the decompression thread, the input thread, the renderer's vertical blank clock and the
   others are such stacks (`web_fibers.c`), one running at a time, each when the one before it waits
-  (an event, a lock, a sleep, the page). The C library's `pthread_*`, `nanosleep` and `sched_yield` are
-  replaced at the link (`-Wl,--wrap`), so that the platform layer and the game's sources are as they are.
+  (an event, a lock, a sleep, the page). The C library's `pthread_*`, `nanosleep`, `sched_yield` and
+  `emscripten_futex_wait` (which without threads returns at once) are replaced at the link
+  (`-Wl,--wrap`), so that the platform layer and the game's sources are as they are.
   The main loop is the root fiber's own (the browser's timers would start an iteration while another fiber
   waits for the page): it runs one iteration for each of the page's frames, and gives the other fibers
   their turn in each iteration, whether or not it drew (a game that is loading draws nothing, and the
