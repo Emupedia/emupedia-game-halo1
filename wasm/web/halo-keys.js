@@ -1,4 +1,4 @@
-// The game's keyboard and mouse controls, for the game bar's Redefine keyboard keys, Redefine mouse buttons and How to play.  The engine keeps each of its 23 actions as a setting,
+// The game's keyboard and mouse controls, for the game bar's Redefine keyboard keys, Redefine mouse buttons and How to play.  The engine keeps each of its 24 actions as a setting,
 // controls.<action>: up to two keys or mouse buttons, separated by a comma, a key by the name that SDL has for its place on a US keyboard ("W", "Space", "Left Ctrl"), a mouse button as "Mouse Left",
 // "Mouse 4", "Wheel Up" (port/linux/src/port_config.c, xinput_sdl.c).  What is repeated from the engine here is compared with the engine's own sources by wasm/test/halo-keys.test.mjs.
 //
@@ -14,6 +14,7 @@ const TABLE = [
 	['fire', 'Fire', 1, 'Mouse Left'], ['throw_grenade', 'Throw grenade', 1, 'Mouse Right, G'], ['melee', 'Melee', 1, 'F, Mouse 4'], ['reload', 'Reload', 1, 'R'], ['zoom', 'Zoom', 1, 'Z, Mouse Middle'],
 	['switch_weapon', 'Switch weapon', 1, 'Wheel, 1'], ['switch_grenade', 'Switch grenade', 1, 'X'],
 	['action', 'Action', 2, 'E'], ['flashlight', 'Flashlight', 2, 'Q'], ['scoreboard', 'Show scores', 2, 'Tab'], ['pause', 'Pause menu', 2, 'Escape'], ['screenshot', 'Screenshot', 2, 'F10'],
+	['teammate_names', 'Teammate names', 2, 'F3'],
 	['push_to_talk', 'Push to talk', 3, 'V'], ['chat', 'Chat', 3, 'T'], ['team_chat', 'Team chat', 3, 'Y'], ['vote_yes', 'Vote yes', 3, 'F1'], ['vote_no', 'Vote no', 3, 'F2'],
 ];
 

@@ -27,7 +27,7 @@ const START = { 'controls.move_forward': 'W', 'controls.move_backward': 'S', 'co
 test('it is a provider that the shell takes, with the game\'s actions, two keys each, and its mouse buttons', () => {
 	const keys = haloKeys({ link: fakeLink() });
 	checkKeysProvider(keys);
-	assert.equal(keys.actions.length, 23);
+	assert.equal(keys.actions.length, 24);
 	assert.deepEqual(keys.actions[0], { id: 'controls.move_forward', label: 'Move forward', group: 'Movement' });
 	assert.equal(keys.slots, 2);
 	assert.equal(keys.live, true);
