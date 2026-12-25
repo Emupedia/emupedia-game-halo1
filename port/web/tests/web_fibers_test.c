@@ -11,6 +11,9 @@ node by web_fibers.test.js.
 */
 
 #include <emscripten.h>
+#include <emscripten/threading.h>
+#include <errno.h>
+#include <stdint.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -60,8 +63,25 @@ static void loop(void)
 	}
 }
 
+/* waits on a word of memory that the page changes, as the file locks of the
+platform layer do (posix_files.c, web_mcc_storage.c) */
+static void waits_on_a_word(void)
+{
+	static volatile uint32_t word, other;
+	int answered, timed_out, differs;
+
+	EM_ASM({ var at = $0 >> 2; setTimeout(function () { HEAP32[at] = 1; }, 20); }, &word);
+	answered = emscripten_futex_wait(&word, 0, 1000.0);
+	timed_out = emscripten_futex_wait(&other, 0, 10.0);
+	differs = emscripten_futex_wait(&other, 1, 10.0);
+	printf("answered %d\n", answered == 0 && word == 1);
+	printf("timed out %d\n", timed_out == -ETIMEDOUT);
+	printf("differs %d\n", differs == -EWOULDBLOCK);
+}
+
 int main(void)
 {
+	waits_on_a_word();
 	emscripten_set_main_loop(loop, 0, 1);
 	printf("iterations %d\n", iterations);
 	printf("worked %d\n", worked);

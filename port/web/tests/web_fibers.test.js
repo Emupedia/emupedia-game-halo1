@@ -59,6 +59,8 @@ test('a thread goes on while the main loop shows no frame', (t) => {
     assert.doesNotMatch(compile.stderr, /warning:/, compile.stderr);
     const result = spawnSync(process.execPath, [output], { encoding: 'utf8', timeout: 60000 });
     assert.equal(result.status, 0, result.stdout + result.stderr);
+    // a wait on a word of memory ends when the page changes it, at its time, or at once when it holds another value
+    assert.match(result.stdout, /^answered 1\ntimed out 1\ndiffers 1$/m, result.stdout + result.stderr);
     const iterations = Number(/^iterations (\d+)$/m.exec(result.stdout)?.[1]);
     const worked = Number(/^worked (\d+)$/m.exec(result.stdout)?.[1]);
     const elapsed = Number(/^elapsed (\d+)$/m.exec(result.stdout)?.[1]);

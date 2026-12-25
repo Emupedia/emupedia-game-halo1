@@ -8,8 +8,8 @@ is a fiber (Emscripten's, which Asyncify suspends), and a fiber runs when the
 one before it waits: for an event, a lock, a sleep, or the page. Nothing runs
 at the same time.
 
-The C library's own waits (pthread_*, nanosleep, sched_yield) are replaced at
-the link (-Wl,--wrap), so the platform layer and the game's sources are as
+The C library's own waits (pthread_*, nanosleep, sched_yield, and the wait on
+a word of memory, emscripten_futex_wait) are replaced at the link (-Wl,--wrap), so the platform layer and the game's sources are as
 they are: xbox_kernel.c's events and threads, the renderer's vertical blank
 clock, the cache file thread.
 
@@ -29,6 +29,7 @@ file thread was asked for) runs without the game waiting for it.
 #include <emscripten.h>
 #include <emscripten/console.h>
 #include <emscripten/fiber.h>
+#include <emscripten/threading.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <pthread.h>
@@ -580,6 +581,29 @@ static void sleep_for(double milliseconds)
 	if (milliseconds < 0.001)
 		milliseconds = 0.001;
 	block(NULL, emscripten_get_now() + milliseconds);
+}
+
+/* the wait on a word of memory that something changes, which without threads
+returns at once: the platform layer asks the page for a lock or a file's time
+so (posix_files.c, web_mcc_storage.c), and the page answers in the word */
+int __wrap_emscripten_futex_wait(volatile void *address, uint32_t value, double milliseconds)
+{
+	double end;
+
+	if (!address)
+		return -EINVAL;
+	if (*(volatile uint32_t *)address != value)
+		return -EWOULDBLOCK;
+	end = emscripten_get_now() + milliseconds;
+	while (*(volatile uint32_t *)address == value)
+	{
+		double remaining = end - emscripten_get_now();
+
+		if (remaining <= 0.0)
+			return -ETIMEDOUT;
+		sleep_for(remaining < IDLE_POLL_MS ? remaining : IDLE_POLL_MS);
+	}
+	return 0;
 }
 
 int __wrap_sched_yield(void)
