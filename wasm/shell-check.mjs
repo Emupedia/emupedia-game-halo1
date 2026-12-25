@@ -1210,7 +1210,7 @@ async function main() {
 					await chrome.evaluate(`(async () => { for (const [name, value] of Object.entries(${JSON.stringify(before)})) await window.emupediaHalo.link.set(name, value); })()`);
 				}
 			}],
-			['keys-in-the-bar: the key screen has the game\'s 23 actions with the keys that the game has', async () => {
+			['keys-in-the-bar: the key screen has the game\'s 24 actions with the keys that the game has', async () => {
 				await startGame();
 				const get = (name) => chrome.evaluate(`window.emupediaHalo.link.get(${JSON.stringify(name)}).then((answer) => answer.value)`);
 				const shown = await chrome.evaluate(`(async () => { ${PANEL} ${ROWS}
@@ -1228,7 +1228,7 @@ async function main() {
 					same(got, keys, `the keys of ${action.label} on the screen, and the game's`);
 					assert(rows.length >= 2, `${action.label} has no empty row to add a key: ${JSON.stringify(rows)}`);
 				}
-				same(shown.filter(([label]) => ACTIONS.some((action) => action.label === label)).length, 23, 'the actions on the screen');
+				same(shown.filter(([label]) => ACTIONS.some((action) => action.label === label)).length, ACTIONS.length, 'the actions on the screen');
 			}],
 			['keys-in-the-bar: a key given in the bar is the game\'s setting, and a key that another action has moves', async () => {
 				await startGame();

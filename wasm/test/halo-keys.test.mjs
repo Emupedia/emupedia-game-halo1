@@ -23,7 +23,7 @@ function engineDefault(id) {
 
 test('the actions are the game\'s own table of its Controls Setup screen: the same, in its order, with its labels and its groups', () => {
 	const game = gameTable();
-	assert.equal(game.length, 23);
+	assert.equal(game.length, 24);
 	assert.deepEqual(ACTIONS.map((action) => action.id), game.map((action) => action.id));
 	assert.deepEqual(ACTIONS.map((action) => action.label.toUpperCase()), game.map((action) => action.label));
 	assert.deepEqual(ACTIONS.map((action) => action.group), game.map((action) => GROUPS[action.group]));
