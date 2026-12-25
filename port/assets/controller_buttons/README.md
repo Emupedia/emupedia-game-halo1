@@ -25,7 +25,7 @@ without an SVG renderer. After editing an SVG, export it at its intrinsic size
 with librsvg (e.g. `rsvg-convert file.svg -o file.png`), keep the matching
 basename and update its entry in `source-sha256.json`. Only the generated
 textures are embedded. The menu choices are listed in
-[Controller detection and button styles](../../../docs/reading/controller_buttons.md).
+[Controller detection and button styles](../../../opence-docs/reading/controller_buttons.md).
 
 Regenerate with `python tools/controller_button_assets.py` from the repository
 root. The script requires Pillow, NumPy and SciPy. It writes `buttons.json`, the

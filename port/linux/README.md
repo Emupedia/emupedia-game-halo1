@@ -652,7 +652,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
-| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. The server browser, lobbies and map votes can fetch missing Custom Edition previews even for maps you haven't installed. Off uses installed maps and cached listings and previews. When joining, off uses the host for missing maps. |
+| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../opence-docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. The server browser, lobbies and map votes can fetch missing Custom Edition previews even for maps you haven't installed. Off uses installed maps and cached listings and previews. When joining, off uses the host for missing maps. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. On by default, including when the setting is missing. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
@@ -1597,7 +1597,7 @@ for bounds, lifecycle and network version **44**.
 
 When you lack a Custom Edition map, **Share Maps** on the host lets you
 download it on LAN or Internet. With the catalogue online, choose
-[Community Maps](../../docs/mods.md#downloading-a-map-while-joining) for
+[Community Maps](../../opence-docs/mods.md#downloading-a-map-while-joining) for
 a matching repository copy or **Host** to download from players. With
 the catalogue offline, OpenCE uses the host automatically. Players also
 supply the resource maps the map needs
@@ -2014,22 +2014,22 @@ and E, the bumpers or a click or tap. Your changes stay pending until you
 choose **OK** (**Save** with Controller Navigation or Xbox cards) to save
 them in `mods/load_order.toml` or **Cancel** to discard them. The menu
 uses the same style as map selection.
-For a preview, put a [PNG, JPEG or BMP](../../docs/mods.md#a-mods-folder) beside
+For a preview, put a [PNG, JPEG or BMP](../../opence-docs/mods.md#a-mods-folder) beside
 `mod.toml`.
 
-[**Mods > Community Maps**](../../docs/mods.md#community-maps) shows installed
+[**Mods > Community Maps**](../../opence-docs/mods.md#community-maps) shows installed
 Custom Edition maps and refreshes all sources by default. Choose **Filters >
 Catalogue > Offline** and **OK** to use only installed maps and cached
 listings and previews. Search by title, file name or author, filter by source, category
 or format, and sort by name or file size.
-Online, choose [**Download**](../../docs/mods.md#downloading-a-map) to
+Online, choose [**Download**](../../opence-docs/mods.md#downloading-a-map) to
 review the version, select a folder and confirm. If a direct copy is
 unavailable, OpenCE can try HaloNet and its mirrors for the same version.
 The web build supports direct copies only. OpenCE checks the entire map
 against the signed index before installing it. The default folder is
 `custom_maps/Community Maps`. **Manage** shows where a map is installed
 and whether it needs a shared resource. You can also
-[**Remove**](../../docs/mods.md#removing-a-map) a verified browser
+[**Remove**](../../opence-docs/mods.md#removing-a-map) a verified browser
 download, even offline. Other files in the folder stay in place.
 **Back** returns to your pending mod changes.
 

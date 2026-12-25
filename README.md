@@ -15,7 +15,7 @@
 >
 > The browser port in [`wasm/`](wasm/) (Halo: Combat Evolved in the browser, on EmuShell: the web page, the packing script, the checks, the tests and the documents), the
 > changes made to OpenCE for it (among them settings changed while the game runs, maps downloaded when a level asks for them, and the build with no threads) and the site in
-> [`docs/`](docs/) that it builds were written by an AI (Claude, through Claude Code), with a human giving the directions. It was not written by hand and has had no human
+> [`docs/`](opence-docs/) that it builds were written by an AI (Claude, through Claude Code), with a human giving the directions. It was not written by hand and has had no human
 > code review. See [`wasm/README.md`](wasm/README.md). The game is OpenCE, the Halo: Combat Evolved decompilation and its ports, which is other people's work.
 
 <h2 align="center">
@@ -135,7 +135,7 @@ Campaign Missions is on by default and uses the package's metadata for mission o
 
 Put maps directly in `custom_maps` or group them one folder deep, such as `custom_maps/Friday Night/icefields.map`. Choose **Custom Edition** in the map list, open a folder to see its maps and press Back to return to the list.
 
-Keep `bitmaps.map`, `sounds.map` and `loc.map` together at the top of `custom_maps` if you supply them yourself. Windows and Linux can also [find the shared files](docs/custom_edition_caches.md) in a Custom Edition or MCC installation.
+Keep `bitmaps.map`, `sounds.map` and `loc.map` together at the top of `custom_maps` if you supply them yourself. Windows and Linux can also [find the shared files](opence-docs/custom_edition_caches.md) in a Custom Edition or MCC installation.
 
 The Gearbox multiplayer maps, such as Ice Fields and Death Island, can also be copied from your Custom Edition installation. They are not bundled with OpenCE. Maps that require OpenSauce are unsupported.
 
@@ -236,10 +236,10 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 
 Open **Mods** in the PC menus. Switch tabs with Q and E, the controller bumpers or a click or tap. Your selection and unsaved changes carry over when you switch.
 
-- [**Installed Mods**](docs/mods.md#the-mods-menu) lets you turn mods on or off and change their order. The top mod takes priority. New mods start enabled. Open **Conflict** to check an incompatibility before turning a mod on.
-- [**Community Maps**](docs/mods.md#community-maps) refreshes all sources when you open it by default. Choose **Filters > Catalogue > Offline** and **OK** to search installed Custom Edition maps and cached listings offline. OpenCE checks each download against the signed catalogue before installing it.
+- [**Installed Mods**](opence-docs/mods.md#the-mods-menu) lets you turn mods on or off and change their order. The top mod takes priority. New mods start enabled. Open **Conflict** to check an incompatibility before turning a mod on.
+- [**Community Maps**](opence-docs/mods.md#community-maps) refreshes all sources when you open it by default. Choose **Filters > Catalogue > Offline** and **OK** to search installed Custom Edition maps and cached listings offline. OpenCE checks each download against the signed catalogue before installing it.
 
-Put each [mod](docs/mods.md#a-mods-folder) in its own folder under `mods` with a `mod.toml`, a `tags` folder of Halo PC tag files and an optional PNG, JPEG or BMP preview. Mods apply to Xbox and Custom Edition maps. MCC packages use their own resources.
+Put each [mod](opence-docs/mods.md#a-mods-folder) in its own folder under `mods` with a `mod.toml`, a `tags` folder of Halo PC tag files and an optional PNG, JPEG or BMP preview. Mods apply to Xbox and Custom Edition maps. MCC packages use their own resources.
 
 Downloads go into `custom_maps/Community Maps` by default. You can choose a different folder before confirming. [**Manage > Remove**](opence-docs/mods.md#removing-a-map) removes one verified download and leaves the other maps in place. Supply your own [Custom Edition shared files](opence-docs/custom_edition_caches.md).
 
