@@ -40,11 +40,11 @@ test('the page has every id of OpenCE\'s index.html', () => {
 	assert.deepEqual(missingIds(opence, page), []);
 });
 
-test('the page loads coi-zero.js, then OpenCE\'s scripts in OpenCE\'s order, then boot.js as a module', () => {
+test('the page loads coi-zero.js, then OpenCE\'s scripts in OpenCE\'s order and game-after-bar.js, then boot.js as a module', () => {
 	const theirs = scripts(opence).filter((script) => script.src && !/^https?:/.test(script.src)).map((script) => script.src);
 	const ours = scripts(page);
-	// (the first runs before the others, which it gives what they ask for when the address has ?coi=0: wasm/web/coi-zero.js)
-	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), ['coi-zero.js', ...theirs]);
+	// (the first runs before the others, which it gives what they ask for when the address has ?coi=0: wasm/web/coi-zero.js; the one after them holds app.js's game back until boot.js is in)
+	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), ['coi-zero.js', ...theirs, 'game-after-bar.js']);
 	assert.ok(ours.slice(0, -1).every((script) => !script.module));
 	assert.deepEqual(ours.at(-1), { src: 'boot.js', module: true, async: false });
 });
@@ -814,4 +814,13 @@ test('boot.js gives the shell the game\'s key provider, made on the link that th
 	assert.match(build, /saved\.refresh\(\)/);
 	assert.match(build, /setInterval\(list, SAVED_LISTING_MS\)/);
 	assert.match(build, /\(\) => clearInterval\(listing\)/, 'and the listing stops when the game ends');
+});
+
+test('game-after-bar.js runs right after OpenCE\'s app.js, whose loadScript it holds back until the game bar\'s module has run', () => {
+	const ours = scripts(page).map((script) => script.src);
+	assert.equal(ours[ours.indexOf('app.js') + 1], 'game-after-bar.js');
+	// (OpenCE's app.js as it is: its own function, which its play() calls by its name before it gives the game's options to the bar)
+	const app = fs.readFileSync(path.join(repository, 'port', 'web', 'site', 'app.js'), 'utf8');
+	assert.match(app, /^function loadScript\(src\)/m);
+	assert.match(app, /await loadScript\('halo\.js'\);[\s\S]*window\.HaloP2P\.attach\(options\);/);
 });

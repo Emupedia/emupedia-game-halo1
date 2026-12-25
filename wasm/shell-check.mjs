@@ -1678,6 +1678,19 @@ async function main() {
 				await sleep(1500);
 				same(await chrome.evaluate(`document.getElementById('toast').textContent`), '', 'the toast');
 			}],
+			['a link with ?play starts the game with the game bar around it, though the page comes from the service worker\'s cache', async () => {
+				await load(site.url + 'version.json');
+				await forgetInit();
+				playing.on = false;
+				playing.error = null;
+				// (the worker has the site by now: from its cache app.js makes its checks before boot.js, with all its files, is in)
+				await load(`${site.url}${QUERY}${QUERY ? '&' : '?'}play`);
+				await chrome.waitFor(`document.getElementById('game').hidden === false && document.getElementById('starting').hidden`, START_SECONDS * 1000, 'the game that ?play asks for');
+				await sleep(3000);
+				assert(await chrome.evaluate(`!!navigator.serviceWorker.controller`), 'the page did not come from the worker: the case would say nothing about it');
+				same(await chrome.evaluate(`[document.querySelectorAll('#stage').length, !!(window.emupediaHalo && window.emupediaHalo.shell)]`), [1, true], 'the stage of the game bar, and its shell');
+				playing.on = true;
+			}],
 			['without the shell the launcher and OpenCE\'s toolbar still work', async () => {
 				const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-noshell-'));
 				fs.cpSync(siteFolder, copy, { recursive: true });
