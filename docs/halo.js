@@ -47,7 +47,7 @@ var ENVIRONMENT_IS_PTHREAD = ENVIRONMENT_IS_WORKER && globalThis.name == "em-pth
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: tmpfj6whq2o.js
+// include: tmpulihr9ti.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
@@ -162,13 +162,13 @@ Module["expectedDataFileDownloads"]++;
     }, {
       "filename": "/web_art.bin",
       "start": 112054,
-      "end": 13733906
+      "end": 14923986
     } ],
-    "remote_package_size": 13733906
+    "remote_package_size": 14923986
   });
 }))();
 
-// end include: tmpfj6whq2o.js
+// end include: tmpulihr9ti.js
 // include: port\web\src\web_pre.js
 // WEB_PRE.JS: runs first on the page and in each of the game's threads
 // (tools/web_build.py --pre-js). An error on one of the threads reaches the
@@ -6929,14 +6929,69 @@ var _web_js_ask = function(title, text, labels) {
   if (Module.haloAsk) Module.haloAsk(UTF8ToString(title), UTF8ToString(text), buttons, answer); else answer(0);
 };
 
-var _web_js_fetch = function(url, slot, id) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(35, 0, 0, url, slot, id);
+function _web_js_download_lock(slot, id) {
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(35, 0, 0, slot, id);
+  if (!slot) {
+    if (Module.communityWriter?.id === id) Module.communityWriter.release();
+    return;
+  }
+  const reply = value => {
+    const accepted = Atomics.compareExchange(HEAP32, slot >> 2, id, value) === id;
+    if (accepted) Atomics.notify(HEAP32, slot >> 2);
+    return accepted;
+  };
+  navigator.locks.request("opence-community-transfer", {
+    ifAvailable: true
+  }, async lock => {
+    if (!lock) {
+      reply(0);
+      return;
+    }
+    let release;
+    const done = new Promise(resolve => {
+      release = resolve;
+    });
+    Module.communityWriter = {
+      id,
+      release
+    };
+    if (reply(-id)) await done;
+    delete Module.communityWriter;
+  }).catch(() => reply(0));
+}
+
+var _web_js_download_stamp = function(path, slot, id) {
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 0, 0, path, slot, id);
+  var name = UTF8ToString(path);
+  _free(path);
+  var finish = time => {
+    var index = slot >> 2;
+    if (Atomics.load(HEAP32, index) !== id) return;
+    Atomics.store(HEAP32, index + 1, time / 4294967296);
+    Atomics.store(HEAP32, index + 2, time);
+    Atomics.compareExchange(HEAP32, index, id, time ? -id : 0);
+    Atomics.notify(HEAP32, index);
+  };
+  ((async () => {
+    if (!name.startsWith("/data/")) return 0;
+    var parts = name.substring(6).split("/");
+    if (parts.some(part => !part || part === "." || part === "..")) return 0;
+    var file = parts.pop();
+    var dir = await navigator.storage.getDirectory();
+    for (var part of parts) dir = await dir.getDirectoryHandle(part);
+    var handle = await dir.getFileHandle(file);
+    return (await handle.getFile()).lastModified;
+  }))().then(finish, () => finish(0));
+};
+
+var _web_js_fetch = function(url, slot, id, maximum, fixedOrigin, rangeStart) {
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 0, 0, url, slot, id, maximum, fixedOrigin, rangeStart);
   var address = UTF8ToString(url);
   _free(url);
   var finish = (status, bytes, signature, key) => {
     if (Atomics.compareExchange(HEAP32, slot >> 2, id, -id) !== id) return;
     var body = 0;
-    if (bytes && bytes.length <= 1048576) {
+    if (bytes && bytes.length <= maximum) {
       body = _malloc(bytes.length + 1);
       if (body) {
         HEAPU8.set(bytes, body >>> 0);
@@ -6952,17 +7007,40 @@ var _web_js_fetch = function(url, slot, id) {
   };
   var controller = new AbortController;
   var timer = setTimeout(() => controller.abort(), 1e4);
-  fetch(address, {
+  var options = {
     signal: controller.signal,
     cache: "no-store"
-  }).then(response => response.arrayBuffer().then(buffer => {
-    clearTimeout(timer);
-    finish(response.status, new Uint8Array(buffer), response.headers.get("Signature"), response.headers.get("Signature-Key"));
-  })).catch(() => finish(0, null, "", ""));
+  };
+  if (rangeStart) options.headers = {
+    Range: "bytes=" + (rangeStart - 1) + "-" + (rangeStart + maximum - 2)
+  };
+  if (fixedOrigin) {
+    options.redirect = "error";
+    options.credentials = "omit";
+    options.referrerPolicy = "no-referrer";
+  }
+  fetch(address, options).then(async response => {
+    var bytes = new Uint8Array(maximum);
+    var used = 0;
+    if (response.body) {
+      var reader = response.body.getReader();
+      for (;;) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        if (chunk.value.length > maximum - used) {
+          controller.abort();
+          throw new Error("Response too large");
+        }
+        bytes.set(chunk.value, used);
+        used += chunk.value.length;
+      }
+    }
+    finish(response.status, bytes.subarray(0, used), response.headers.get("Signature"), response.headers.get("Signature-Key"));
+  }).catch(() => finish(0, null, "", "")).finally(() => clearTimeout(timer));
 };
 
 var _web_js_map_download = function(namePtr, words, generation, ahead) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 0, 0, namePtr, words, generation, ahead);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 0, 0, namePtr, words, generation, ahead);
   const index = words >>> 2;
   // the game has asked for another map since: this request is nobody's
   if (Atomics.load(HEAP32, index) !== generation) return;
@@ -6988,7 +7066,7 @@ var _web_js_map_download = function(namePtr, words, generation, ahead) {
 };
 
 var _web_js_mcc_storage = function(actionPtr, payloadPtr, mailbox, generation) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 0, 0, actionPtr, payloadPtr, mailbox, generation);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 0, 0, actionPtr, payloadPtr, mailbox, generation);
   const index = mailbox >>> 2;
   if (Atomics.load(HEAP32, index) !== generation) return;
   const action = UTF8ToString(actionPtr);
@@ -7013,26 +7091,26 @@ var _web_js_mcc_storage = function(actionPtr, payloadPtr, mailbox, generation) {
 };
 
 function _web_js_mcc_storage_fence() {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 0, 0);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 0, 0);
   if (typeof Module.haloMccStorage === "function") Promise.resolve(Module.haloMccStorage("fence", {})).catch(() => {});
 }
 
 function _web_js_net_send(address, reliable, frame, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 0, 0, address, reliable, frame, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 0, 0, address, reliable, frame, size);
   var bytes = HEAPU8.slice(frame, frame + size);
   _free(frame);
   if (Module.haloNetSend) Module.haloNetSend(address >>> 0, reliable, bytes);
 }
 
 function _web_js_p2p(command, connection, data, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 0, 0, command, connection, data, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 0, 0, command, connection, data, size);
   var bytes = data ? HEAPU8.slice(data, data + size) : null;
   if (data) _free(data);
   if (Module.haloP2P) Module.haloP2P(command, connection, bytes);
 }
 
 function _web_js_post(kind, text) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 0, 1, kind, text);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 0, 1, kind, text);
   var message = UTF8ToString(text);
   if (Module.haloMessage) Module.haloMessage(kind, message); else if (kind == 3) console.error(message); else console.log(message);
 }
@@ -7040,7 +7118,7 @@ function _web_js_post(kind, text) {
 var webSockets = {};
 
 function _web_js_websocket_close(index, connection) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 0, 0, index, connection);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(44, 0, 0, index, connection);
   var entry = webSockets[index];
   if (!entry || entry.connection !== connection) return;
   delete webSockets[index];
@@ -7049,7 +7127,7 @@ function _web_js_websocket_close(index, connection) {
 }
 
 var _web_js_websocket_open = function(index, connection, url) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 0, 0, index, connection, url);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(45, 0, 0, index, connection, url);
   var socket;
   var closed = () => {
     if (webSockets[index] && webSockets[index].socket === socket) delete webSockets[index];
@@ -7081,7 +7159,7 @@ var _web_js_websocket_open = function(index, connection, url) {
 };
 
 function _web_js_websocket_send(index, connection, bytes, size) {
-  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(44, 0, 0, index, connection, bytes, size);
+  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(46, 0, 0, index, connection, bytes, size);
   var copy = HEAPU8.slice(bytes, bytes + size);
   var entry = webSockets[index];
   _free(bytes);
@@ -7832,10 +7910,10 @@ Module["FS_createDataFile"] = FS_createDataFile;
 // either synchronously or asynchronously from other threads in postMessage()d
 // or internally queued events. This way a pthread in a Worker can synchronously
 // access e.g. the DOM on the main thread.
-var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_fullscreen_status, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_orientationchange_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _web_js_ask, _web_js_fetch, _web_js_map_download, _web_js_mcc_storage, _web_js_mcc_storage_fence, _web_js_net_send, _web_js_p2p, _web_js_post, _web_js_websocket_close, _web_js_websocket_open, _web_js_websocket_send ];
+var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_fullscreen_status, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_orientationchange_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _web_js_ask, _web_js_download_lock, _web_js_download_stamp, _web_js_fetch, _web_js_map_download, _web_js_mcc_storage, _web_js_mcc_storage_fence, _web_js_net_send, _web_js_p2p, _web_js_post, _web_js_websocket_close, _web_js_websocket_open, _web_js_websocket_send ];
 
 var ASM_CONSTS = {
-  4751428: () => {
+  4770948: () => {
     if (typeof (Module["SDL3"]) === "undefined") {
       Module["SDL3"] = {};
     }
@@ -7851,11 +7929,11 @@ var ASM_CONSTS = {
       };
     }
   },
-  4751742: () => {
+  4771262: () => {
     Module["SDL3"].camera = {};
   },
-  4751774: () => (navigator.mediaDevices === undefined) ? 0 : 1,
-  4751833: ($0, $1, $2, $3, $4) => {
+  4771294: () => (navigator.mediaDevices === undefined) ? 0 : 1,
+  4771353: ($0, $1, $2, $3, $4) => {
     const device = $0;
     const w = $1;
     const h = $2;
@@ -7929,7 +8007,7 @@ var ASM_CONSTS = {
       outcome(device, 0, 0, 0, 0);
     });
   },
-  4754139: () => {
+  4773659: () => {
     const SDL3 = Module["SDL3"];
     if ((typeof (SDL3) === "undefined") || (typeof (SDL3.camera) === "undefined") || (typeof (SDL3.camera.stream) === "undefined")) {
       return;
@@ -7937,7 +8015,7 @@ var ASM_CONSTS = {
     SDL3.camera.stream.getTracks().forEach(track => track.stop());
     SDL3.camera = {};
   },
-  4754390: ($0, $1, $2) => {
+  4773910: ($0, $1, $2) => {
     const w = $0;
     const h = $1;
     const rgba = $2;
@@ -7950,18 +8028,18 @@ var ASM_CONSTS = {
     HEAPU8.set(imgrgba, rgba >>> 0);
     return 1;
   },
-  4754768: () => {
+  4774288: () => {
     if (typeof (Module["SDL3"]) !== "undefined") {
       Module["SDL3"].camera = undefined;
     }
   },
-  4754855: () => {
+  4774375: () => {
     Module["SDL3"].dummy_audio = {};
     Module["SDL3"].dummy_audio.timers = [];
     Module["SDL3"].dummy_audio.timers[0] = undefined;
     Module["SDL3"].dummy_audio.timers[1] = undefined;
   },
-  4755032: ($0, $1, $2, $3, $4) => {
+  4774552: ($0, $1, $2, $3, $4) => {
     var a = Module["SDL3"].dummy_audio;
     if (a.timers[$0] !== undefined) {
       clearInterval(a.timers[$0]);
@@ -7970,14 +8048,14 @@ var ASM_CONSTS = {
       dynCall("vi", $3, [ $4 ]);
     }, ($1 / $2) * 1e3);
   },
-  4755224: $0 => {
+  4774744: $0 => {
     var a = Module["SDL3"].dummy_audio;
     if (a.timers[$0] !== undefined) {
       clearInterval(a.timers[$0]);
     }
     a.timers[$0] = undefined;
   },
-  4755355: () => {
+  4774875: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -7985,13 +8063,13 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  4755502: () => {
+  4775022: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     }
     return false;
   },
-  4755656: () => {
+  4775176: () => {
     var SDL3 = Module["SDL3"];
     if (typeof (SDL3.audio_playback) === "undefined") {
       SDL3.audio_playback = {};
@@ -8013,8 +8091,8 @@ var ASM_CONSTS = {
     }
     return (SDL3.audioContext !== undefined);
   },
-  4756235: () => Module["SDL3"].audioContext.sampleRate,
-  4756286: ($0, $1, $2, $3) => {
+  4775755: () => Module["SDL3"].audioContext.sampleRate,
+  4775806: ($0, $1, $2, $3) => {
     var SDL3 = Module["SDL3"];
     var have_microphone = function(stream) {
       if (SDL3.audio_recording.silenceTimer !== undefined) {
@@ -8051,7 +8129,7 @@ var ASM_CONSTS = {
       }).then(have_microphone).catch(no_microphone);
     }
   },
-  4757977: ($0, $1, $2, $3) => {
+  4777497: ($0, $1, $2, $3) => {
     var SDL3 = Module["SDL3"];
     SDL3.audio_playback.scriptProcessorNode = SDL3.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL3.audio_playback.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -8083,7 +8161,7 @@ var ASM_CONSTS = {
       SDL3.audio_playback.silenceTimer = setInterval(silence_callback, ($1 / SDL3.audioContext.sampleRate) * 1e3);
     }
   },
-  4759293: $0 => {
+  4778813: $0 => {
     var SDL3 = Module["SDL3"];
     if ($0) {
       if (SDL3.audio_recording.silenceTimer !== undefined) {
@@ -8117,7 +8195,7 @@ var ASM_CONSTS = {
       SDL3.audioContext = undefined;
     }
   },
-  4760449: ($0, $1) => {
+  4779969: ($0, $1) => {
     var SDL3 = Module["SDL3"];
     var buf = SDL3.CPtrToHeap32Index($0);
     var numChannels = SDL3.audio_playback.currentPlaybackBuffer["numberOfChannels"];
@@ -8131,7 +8209,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  4760982: ($0, $1) => {
+  4780502: ($0, $1) => {
     var SDL3 = Module["SDL3"];
     var numChannels = SDL3.audio_recording.currentRecordingBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -8150,14 +8228,14 @@ var ASM_CONSTS = {
       }
     }
   },
-  4761609: $0 => {
+  4781129: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad || !gamepad["vibrationActuator"] || !gamepad["vibrationActuator"]["effects"] || !gamepad["vibrationActuator"]["effects"]["includes"]("trigger-rumble")) {
       return false;
     }
     return true;
   },
-  4761855: $0 => {
+  4781375: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
@@ -8173,7 +8251,7 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  4762320: $0 => {
+  4781840: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
@@ -8189,14 +8267,14 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  4762792: $0 => {
+  4782312: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return 0;
     }
     return gamepad["id"]["toLowerCase"]()["indexOf"]("xinput") >= 0;
   },
-  4762935: () => {
+  4782455: () => {
     const os = ([ "Android", "Linux", "iPhone", "Macintosh", "Windows" ]);
     const ua = navigator["userAgent"];
     for (let i = 0; i < os.length; i++) {
@@ -8206,7 +8284,7 @@ var ASM_CONSTS = {
     }
     return 0;
   },
-  4763145: ($0, $1, $2) => {
+  4782665: ($0, $1, $2) => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       stringToUTF8("\0", $1, $2);
@@ -8228,14 +8306,14 @@ var ASM_CONSTS = {
     }
     stringToUTF8(output.trim(), $1, $2);
   },
-  4763823: $0 => {
+  4783343: $0 => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad || !gamepad["vibrationActuator"]) {
       return false;
     }
     return true;
   },
-  4763951: ($0, $1, $2, $3, $4) => {
+  4783471: ($0, $1, $2, $3, $4) => {
     let gamepad = navigator["getGamepads"]()[$0];
     if (!gamepad) {
       return false;
@@ -8250,7 +8328,7 @@ var ASM_CONSTS = {
     });
     return true;
   },
-  4764264: ($0, $1, $2, $3) => {
+  4783784: ($0, $1, $2, $3) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -8281,7 +8359,7 @@ var ASM_CONSTS = {
     SDL3.ctx.putImageData(SDL3.image, 0, 0);
     return true;
   },
-  4765013: () => {
+  4784533: () => {
     var SDL3 = Module["SDL3"];
     SDL3["mouse_x"] = 0;
     SDL3["mouse_y"] = 0;
@@ -8307,7 +8385,7 @@ var ASM_CONSTS = {
       }
     });
   },
-  4765701: ($0, $1, $2, $3, $4) => {
+  4785221: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -8328,20 +8406,20 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  4766359: $0 => {
+  4785879: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  4766442: () => {
+  4785962: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  4766511: () => Module["SDL3"]["mouse_x"],
-  4766549: () => Module["SDL3"]["mouse_y"],
-  4766587: $0 => Module["SDL3"]["mouse_buttons"][$0],
-  4766635: $0 => {
+  4786031: () => Module["SDL3"]["mouse_x"],
+  4786069: () => Module["SDL3"]["mouse_y"],
+  4786107: $0 => Module["SDL3"]["mouse_buttons"][$0],
+  4786155: $0 => {
     var data = $0;
     if (document.sdlEventHandlerLockKeysCheck) {
       document.removeEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
@@ -8353,10 +8431,10 @@ var ASM_CONSTS = {
     };
     document.addEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
   },
-  4767189: () => {
+  4786709: () => {
     document.removeEventListener("keydown", document.sdlEventHandlerLockKeysCheck);
   },
-  4767273: $0 => {
+  4786793: $0 => {
     var target = document;
     if (target) {
       target.sdlEventHandlerMouseButtonUpGlobal = function(event) {
@@ -8370,7 +8448,7 @@ var ASM_CONSTS = {
       target.addEventListener("pointerup", target.sdlEventHandlerMouseButtonUpGlobal);
     }
   },
-  4767634: $0 => {
+  4787154: $0 => {
     var SDL3 = Module["SDL3"];
     if (SDL3.makePointerEventCStruct === undefined) {
       SDL3.makePointerEventCStruct = function(left, top, event) {
@@ -8408,7 +8486,7 @@ var ASM_CONSTS = {
       };
     }
   },
-  4768626: $0 => {
+  4788146: $0 => {
     var id = UTF8ToString($0);
     try {
       var canvas = document.querySelector(id);
@@ -8418,23 +8496,23 @@ var ASM_CONSTS = {
     } catch (e) {}
     return false;
   },
-  4768792: () => document.hasFocus(),
-  4768824: () => {
+  4788312: () => document.hasFocus(),
+  4788344: () => {
     var target = document;
     if (target) {
       target.removeEventListener("pointerup", target.sdlEventHandlerMouseButtonUpGlobal);
       target.sdlEventHandlerMouseButtonUpGlobal = undefined;
     }
   },
-  4769006: () => document.body.clientWidth,
-  4769044: () => document.body.clientHeight,
-  4769083: () => window.innerWidth,
-  4769113: () => window.innerHeight,
-  4769144: () => window.outerWidth,
-  4769174: () => window.outerHeight,
-  4769205: () => window.pageXOffset,
-  4769236: () => window.pageYOffset,
-  4769267: ($0, $1) => {
+  4788526: () => document.body.clientWidth,
+  4788564: () => document.body.clientHeight,
+  4788603: () => window.innerWidth,
+  4788633: () => window.innerHeight,
+  4788664: () => window.outerWidth,
+  4788694: () => window.outerHeight,
+  4788725: () => window.pageXOffset,
+  4788756: () => window.pageYOffset,
+  4788787: ($0, $1) => {
     var target = document.querySelector(UTF8ToString($1));
     if (target) {
       var SDL3 = Module["SDL3"];
@@ -8472,7 +8550,7 @@ var ASM_CONSTS = {
       target.addEventListener("pointerup", target.sdlEventHandlerPointerGeneric);
     }
   },
-  4770655: ($0, $1, $2) => {
+  4790175: ($0, $1, $2) => {
     var target = document.querySelector(UTF8ToString($1));
     if (target) {
       var data = $0;
@@ -8552,7 +8630,7 @@ var ASM_CONSTS = {
       target.addEventListener("dragleave", SDL3.eventHandlerDropDragend);
     }
   },
-  4773022: $0 => {
+  4792542: $0 => {
     var target = document.querySelector(UTF8ToString($0));
     if (target) {
       var SDL3 = Module["SDL3"];
@@ -8568,7 +8646,7 @@ var ASM_CONSTS = {
       SDL3.eventHandlerDropDragend = undefined;
     }
   },
-  4773852: $0 => {
+  4793372: $0 => {
     var target = document.querySelector(UTF8ToString($0));
     if (target) {
       target.removeEventListener("pointerenter", target.sdlEventHandlerPointerEnter);
@@ -8583,7 +8661,7 @@ var ASM_CONSTS = {
       target.sdlEventHandlerPointerGeneric = undefined;
     }
   },
-  4774586: () => {
+  4794106: () => {
     if (!window.matchMedia) {
       return -1;
     }
@@ -8595,7 +8673,7 @@ var ASM_CONSTS = {
     }
     return -1;
   },
-  4774795: () => {
+  4794315: () => {
     if (typeof (Module["SDL3"]) !== "undefined") {
       var SDL3 = Module["SDL3"];
       SDL3.themeChangedMatchMedia.removeEventListener("change", SDL3.eventHandlerThemeChanged);
@@ -8603,14 +8681,14 @@ var ASM_CONSTS = {
       SDL3.eventHandlerThemeChanged = undefined;
     }
   },
-  4775048: () => window.innerWidth,
-  4775078: () => window.innerHeight,
-  4775109: $0 => {
+  4794568: () => window.innerWidth,
+  4794598: () => window.innerHeight,
+  4794629: $0 => {
     Module["requestFullscreen"] = function(lockPointer, resizeCanvas) {
       _requestFullscreenThroughSDL($0);
     };
   },
-  4775218: ($0, $1) => {
+  4794738: ($0, $1) => {
     var pngData = HEAPU8.buffer instanceof ArrayBuffer ? HEAPU8.subarray($0 >>> 0, $0 + $1 >>> 0) : HEAPU8.slice($0, $0 + $1);
     var blob = new Blob([ pngData ], {
       type: "image/png"
@@ -8628,12 +8706,12 @@ var ASM_CONSTS = {
     }
     link.href = url;
   },
-  4775711: () => {
+  4795231: () => {
     Module["requestFullscreen"] = function(lockPointer, resizeCanvas) {};
   },
-  4775785: () => window.innerWidth,
-  4775815: () => window.innerHeight,
-  4775846: $0 => {
+  4795305: () => window.innerWidth,
+  4795335: () => window.innerHeight,
+  4795366: $0 => {
     var canvas = document.querySelector(UTF8ToString($0));
     canvas.SDL3_original_position = canvas.style.position;
     canvas.SDL3_original_top = canvas.style.top;
@@ -8654,7 +8732,7 @@ var ASM_CONSTS = {
     canvas.style.top = "0";
     canvas.style.left = "0";
   },
-  4776544: () => {
+  4796064: () => {
     var div = document.getElementById("SDL3_fill_document_background_elements");
     if (div) {
       if (div.SDL3_canvas_nextsib) {
@@ -8671,7 +8749,7 @@ var ASM_CONSTS = {
       div.remove();
     }
   },
-  4777103: () => {
+  4796623: () => {
     if (window.matchMedia) {
       var SDL3 = Module["SDL3"];
       SDL3.eventHandlerThemeChanged = function(event) {
@@ -8681,7 +8759,7 @@ var ASM_CONSTS = {
       SDL3.themeChangedMatchMedia.addEventListener("change", SDL3.eventHandlerThemeChanged);
     }
   },
-  4777425: ($0, $1, $2, $3, $4) => {
+  4796945: ($0, $1, $2, $3, $4) => {
     var title = UTF8ToString($0);
     var message = UTF8ToString($1);
     var background = UTF8ToString($2);
@@ -8701,7 +8779,7 @@ var ASM_CONSTS = {
     dialog.append(p);
     dialog.showModal();
   },
-  4777966: ($0, $1, $2, $3, $4, $5, $6, $7) => {
+  4797486: ($0, $1, $2, $3, $4, $5, $6, $7) => {
     var dialog_id = UTF8ToString($0);
     var text = UTF8ToString($1);
     var responseId = $2;
@@ -8742,7 +8820,7 @@ var ASM_CONSTS = {
     dialog.append(button);
     return true;
   },
-  4778975: $0 => {
+  4798495: $0 => {
     var dialog_id = UTF8ToString($0);
     var dialog = document.getElementById(dialog_id);
     if (!dialog) {
@@ -8750,7 +8828,7 @@ var ASM_CONSTS = {
     }
     return dialog.open;
   },
-  4779113: $0 => {
+  4798633: $0 => {
     var dialog_id = UTF8ToString($0);
     var dialog = document.getElementById(dialog_id);
     if (!dialog) {
@@ -8762,7 +8840,7 @@ var ASM_CONSTS = {
       return 0;
     }
   },
-  4779295: ($0, $1) => {
+  4798815: ($0, $1) => {
     alert(UTF8ToString($0) + "\n\n" + UTF8ToString($1));
   }
 };
@@ -9259,6 +9337,8 @@ function assignWasmImports() {
     /** @export */ proc_exit: _proc_exit,
     /** @export */ random_get: _random_get,
     /** @export */ web_js_ask: _web_js_ask,
+    /** @export */ web_js_download_lock: _web_js_download_lock,
+    /** @export */ web_js_download_stamp: _web_js_download_stamp,
     /** @export */ web_js_fetch: _web_js_fetch,
     /** @export */ web_js_map_download: _web_js_map_download,
     /** @export */ web_js_mcc_storage: _web_js_mcc_storage,
