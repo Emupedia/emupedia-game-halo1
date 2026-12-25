@@ -112,7 +112,8 @@ did not change once, and packs the ones that did against the earlier ones; still
 - **How the shell is put in.** `app.js` starts the game by giving `window.HaloP2P.attach(options)` the game's options just before `createHalo`, and gives `window.HaloNet.attach(module)` the game's module
   after it. `boot.js` wraps those two calls: the shell is built at the first one (its stage goes into `#game` and the canvas into its frame, before the canvas goes to the game's thread), and the module of
   the second is the source of the frame counter. If OpenCE renames either, `boot.js` says so in the console and the page is OpenCE's own page. A shell that cannot be loaded means `boot.js` is not run at
-  all, and OpenCE's toolbar stays.
+  all, and OpenCE's toolbar stays. `boot.js` is a module with many files, and a link with `?play` makes `app.js` start the game as soon as its checks are done, which from the service worker's cache is
+  before `boot.js` is in: `game-after-bar.js`, run right after `app.js`, holds back the loading of the game's script until the page's modules have run.
 - **The game data is looked at again.** OpenCE's launcher takes the maps in the browser's storage as complete when `maps/.complete` is there, which the importer writes last, and does not look at the maps
   again. A copy that is cut short after an earlier, complete one can leave that sign standing over maps that are short (the importer's removal of the old folder fails while a file of it is open, and its
   error is not looked at), and the launcher then says ready and the game stays black. `data-guard.js` checks what the sign says when the launcher says ready: every file is there, the files are as long
