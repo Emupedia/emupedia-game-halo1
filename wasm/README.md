@@ -98,7 +98,7 @@ Both checks start Chrome with `--disable-extensions`, `--disable-component-updat
 
 ## Publishing
 
-The site that GitHub Pages serves is this repository's `docs/` on the `wasm-port` branch (repository Settings, Pages: Deploy from a branch, `wasm-port`, folder `/docs`). It is a pack of the engine of this checkout, committed:
+The site that GitHub Pages serves is this repository's `docs/` on the `wasm-port` branch. `.github/workflows/pages.yml` deploys it on a push that changes `docs/`, and not on any other (repository Settings, Pages, Source: GitHub Actions). It can also be run by hand from the Actions tab; after a very large push, such as a rebase, check that it ran, since GitHub's path filter reads only so many changed files. The site is a pack of the engine of this checkout, committed:
 
 ```sh
 python tools/ci_build.py web release                                   # the engine, as CI's web job builds it (Emscripten 6.0.10): build/web/site
