@@ -2,6 +2,7 @@
 # from the branch, so that a push that does not change docs/ does not deploy
 # it again (a deployment gives every file a new Last-Modified and ETag, and a
 # browser that asks about its copy then downloads the same file again).
+# A push that changes only this file does not deploy either: run it by hand.
 name: Pages
 
 on:
