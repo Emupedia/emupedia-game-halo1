@@ -1,9 +1,9 @@
 {
- "version": "dffa947ee156e5c1",
+ "version": "2211edb4b9e7dc53",
  "release": "1.1.1c",
  "build": 706,
  "flavor": "release",
- "commit": "9b6a9fe89e6723c4a7e0997d86095a4dc0157f25",
+ "commit": "f7690ba8c1fb860dd41197ff729eaa5bea973527",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -243,8 +243,8 @@
   "halo-icon.png": "caff5142d90c16b4cef9b2d58060e2bb7587e3650c8f66d9189c01e30d37f8d3",
   "halo-keys.js": "b0121273daf8324e90786fbb5a0d9a6d5d2755c0327ea1ff180727ce04e23336",
   "halo.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547",
-  "halo.js": "c998b29df99da94784182b40e29b3ae5d6d0df11cc8e54b08f2284ad64e8ebdd",
-  "halo.wasm": "e47f4b0497b3f4fed7834bdf1f376dfae80e23dfcbfd5638ea1b82ecd4bee01e",
+  "halo.js": "5f6d242f1ed8d54b20671cdb95842d610aa99831b3db0350df8881fdcf0859f7",
+  "halo.wasm": "564488088073a9ce8892492f395b3ba848f1026c750e46ef91a939e2c4ffe936",
   "icons/icon-180.png": "2693e1493b40912cf774b5bd6f4f8f6a753270874645620d2f35ba52d9398a61",
   "icons/icon-192.png": "7020f9b90619bfd705e4de2ae18111329be85d72b8e8f770564a3c8d3d513daf",
   "icons/icon-32.png": "2ad43d2cc0f0c4f1626fc2f15fe99de564b86db0784be207993c67706c480c27",
@@ -443,8 +443,8 @@
   "xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
  },
  "single": {
-  "halo-st.js": "cc3bc85cfd2b396ec25396eecf41b517da93e2aa12d2a576f30da82b2a8db0b7",
-  "halo-st.wasm": "02e35cdf0ff539696edaf88b1b1bdbf4d7cbfdffb3e8dfba2b6fdeefa17f2eab",
+  "halo-st.js": "9cdb39da9e1b4e054dae06138991196c663300843a4164a07b81f39cbcfa74d9",
+  "halo-st.wasm": "9d46f49ba683941309f640b26bc6cf18a2d63ac2f4fa081a9da3c40c48cd51ae",
   "halo-st.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547"
  }
 }
