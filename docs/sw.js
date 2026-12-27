@@ -22,7 +22,10 @@ The site's service worker:
   this worker then serves from its cache;
 - where version.json gives its files' SHA-256 (sha256: {name: hex}), a new
   build takes each file that did not change from the build kept, and does not
-  download it again: the game's pictures (halo.data) seldom change.
+  download it again: the game's pictures (halo.data) seldom change. A file
+  that it does download it asks for by that hash (name?v=...) and checks
+  against it: a CDN in front of the site can keep the last build's .js for
+  minutes after a deployment, and a build is never kept with one of those.
 */
 
 'use strict';
@@ -87,6 +90,23 @@ async function keptCopy(stamp, file) {
   return new Response(bytes, { status: 200, headers: response.headers });
 }
 
+// a build's file from the site. Where version.json gives its SHA-256, the
+// hash is in the address's query, so that a CDN between, which answers the
+// plain address with the copy that it has, asks the site; and what comes is
+// checked against it (not HTML: a CDN may add to a page, and keeps none)
+async function siteCopy(stamp, file) {
+  const sha256 = stamp.sha256 && stamp.sha256[file];
+  const url = sha256 ? file + '?v=' + sha256.slice(0, 16) : file;
+  const response = await fetch(new Request(url, { cache: 'no-store' }));
+  if (!response.ok) throw new Error(file + ': HTTP ' + response.status);
+  if (!sha256 || file.endsWith('.html')) return response;
+  const bytes = await response.arrayBuffer();
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha256) {
+    throw new Error(file + ' is not the file that version.json names');
+  }
+  return new Response(bytes, { status: 200, headers: response.headers });
+}
+
 // a build's files into a cache of their own (those that did not change from
 // the build kept; its wasm from its copy where it has one); then it is the one
 // served, and the others go
@@ -103,7 +123,7 @@ async function installVersion(stamp) {
   const wasm = stamp.files.includes(WASM) && !kept.has(WASM) ? await mirroredWasm(stamp) : null;
   const files = ['./', 'version.json',
     ...stamp.files.filter((file) => file !== 'version.json' && !kept.has(file) && !(wasm && file === WASM))];
-  await cache.addAll(files.map((path) => new Request(path, { cache: 'no-store' })));
+  await Promise.all(files.map(async (path) => cache.put(new Request(path), await siteCopy(stamp, path))));
   if (wasm) await cache.put(new Request(WASM), wasm);
   await setActiveVersion(stamp.version);
   for (const other of await caches.keys()) {

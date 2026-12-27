@@ -1,9 +1,9 @@
 {
- "version": "b3f8aa4355b95c04",
- "release": "",
+ "version": "54e2883a9bf3d25b",
+ "release": "1.1.1a",
  "build": 695,
  "flavor": "release",
- "commit": "274ba5fe8acaa1183ec74ea885ed110a97fce063",
+ "commit": "957dabd6076f7bc5d4c34eb2d48a6315269def8f",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -14,6 +14,7 @@
   "ce-import-worker.js",
   "coi-zero.js",
   "data-guard.js",
+  "engine-files.js",
   "favicon.ico",
   "fonts/OpenCE-Regular.ttf",
   "fonts/Overpass-750.ttf",
@@ -231,6 +232,7 @@
   "ce-import-worker.js": "571291648292d99e5758656ea238aff51be4fb0198608537365f48423eeb1b69",
   "coi-zero.js": "0e1c9dd083b12ec078c9b5580912aba9edb2b40f6dec0ace460bdc664a3d9251",
   "data-guard.js": "6039d312778c489a00bc2fec2dfdc6b03b1b466b305084c1406b50f25307f42f",
+  "engine-files.js": "298f6649c846c53c5b5d2cd2f275238db0c735719115c763e9efdac1ee48cb24",
   "favicon.ico": "5b9701d616faa36ce44128f6b93ea9528ac5dace9137417780dd2dbe879ceb3a",
   "fonts/OpenCE-Regular.ttf": "29e8db35be316c38d685caa1fe081e061edfad0a4e7da7d8b8f122e2fd173a57",
   "fonts/Overpass-750.ttf": "85508c044cc472fae2204ca32b2d344336b39af4b184ea52450cccb615dd46a3",
@@ -241,13 +243,13 @@
   "halo-icon.png": "caff5142d90c16b4cef9b2d58060e2bb7587e3650c8f66d9189c01e30d37f8d3",
   "halo-keys.js": "b0121273daf8324e90786fbb5a0d9a6d5d2755c0327ea1ff180727ce04e23336",
   "halo.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547",
-  "halo.js": "e59ebba256d42dcb5e13b7abb2c384a07738f637aa9fb488c301b82c3448a703",
+  "halo.js": "f27e7e29a2a1e2ffe10558ee34a3c4cedb6b434c515243c8d8498b0bf2a0061d",
   "halo.wasm": "017c33fc93e627740e1410ca1538377910fec01aea627fd323972d67bdf634f6",
   "icons/icon-180.png": "2693e1493b40912cf774b5bd6f4f8f6a753270874645620d2f35ba52d9398a61",
   "icons/icon-192.png": "7020f9b90619bfd705e4de2ae18111329be85d72b8e8f770564a3c8d3d513daf",
   "icons/icon-32.png": "2ad43d2cc0f0c4f1626fc2f15fe99de564b86db0784be207993c67706c480c27",
   "icons/icon-512.png": "b3ea9a25fae5b19b3322482a36dec9e5d768b863ab888a9d1ded71865fa01335",
-  "index.html": "97377f9ee983c6d49e08f99604174cf701f9c236a15c10827066f18505528e93",
+  "index.html": "2435424f7ea74817df69bdb02e85ee553ccdeb7bdcc2e8546a28a32b64151e2c",
   "launcher-words.js": "756e24d1d2dd8bb4f237456cf55acdd1a30d6459cac25e288fee3c340e79dfc6",
   "licenses.txt": "cbb65ac1ddc2243c42e9d06c730255fdda5c9552dd8275cc70d5b2c0847e7b00",
   "manifest.webmanifest": "89a4063c9def8b18f27d3bf804f054044618a5803b0f2d6dc8d0d52c59e1f530",
@@ -434,10 +436,15 @@
   "shell/volumes.js": "bdc670c45173fcb6ef96f3e61200f9dd20cd8af6752e8ae070f4efb3a3ef31de",
   "shell/zip.js": "de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc",
   "style.css": "9687f58826d0e01c82ed81f0572b548fa3ae3f6efd1b213aa4a17a09469c52e8",
-  "sw.js": "2cfb734d401ea428c0037806e1932e3bb7b95f2335ab1dd82ed2a5ec4669b816",
+  "sw.js": "ab25d111779df340e6fa25a96c71ea0ebcc8ee1bfa7e34273defc80c90029cef",
   "title-keeper.js": "eec21e26b5eb30b5e9b535f49ffc60a3a9fd2713fe966c5a080437381277d5b0",
   "tooltips.js": "3d747dc948dbd2b2e5e083c0159bde41f89235ee2472f82c692ffc52bedab196",
   "touch.js": "993f17e109d30b3a7e4c6479f079c309b50921d5d5be879692261c735c1a161f",
   "xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
+ },
+ "single": {
+  "halo-st.js": "6b61dd4f0b1b9e4bb678b5fe2946c3518c712478bd03cb0fc8611e141641fb19",
+  "halo-st.wasm": "cbb41531c2c1d42055dcef0f787db1ac4a2a3fc71c003bdb1543bdb3cd238a69",
+  "halo-st.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547"
  }
 }
