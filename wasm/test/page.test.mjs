@@ -40,11 +40,11 @@ test('the page has every id of OpenCE\'s index.html', () => {
 	assert.deepEqual(missingIds(opence, page), []);
 });
 
-test('the page loads coi-zero.js, then OpenCE\'s scripts in OpenCE\'s order and game-after-bar.js, then boot.js as a module', () => {
+test('the page loads coi-zero.js, then OpenCE\'s scripts in OpenCE\'s order, game-after-bar.js and engine-files.js, then boot.js as a module', () => {
 	const theirs = scripts(opence).filter((script) => script.src && !/^https?:/.test(script.src)).map((script) => script.src);
 	const ours = scripts(page);
-	// (the first runs before the others, which it gives what they ask for when the address has ?coi=0: wasm/web/coi-zero.js; the one after them holds app.js's game back until boot.js is in)
-	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), ['coi-zero.js', ...theirs, 'game-after-bar.js']);
+	// (the first runs before the others, which it gives what they ask for when the address has ?coi=0: wasm/web/coi-zero.js; the ones after them hold app.js's game back until boot.js is in, and ask for the engine's files by their hash)
+	assert.deepEqual(ours.slice(0, -1).map((script) => script.src), ['coi-zero.js', ...theirs, 'game-after-bar.js', 'engine-files.js']);
 	assert.ok(ours.slice(0, -1).every((script) => !script.module));
 	assert.deepEqual(ours.at(-1), { src: 'boot.js', module: true, async: false });
 });

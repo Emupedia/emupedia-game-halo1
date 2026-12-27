@@ -67,6 +67,9 @@ is `node wasm/pack-web.mjs --site=<its site> --record-upstream`.
 The `version.json` that the pack writes gives the SHA-256 of each file it names, so that an update downloads only the files that changed (`sw.js`, `port/web/README.md`, "Updates"): the game's pictures,
 fonts and menus are in `halo.data`, not in the program, and most builds leave them as they were.
 
+A CDN in front of a site can keep a `.js` file for minutes after a deployment and not a `.wasm` (Cloudflare does), so that the last build's `halo.js` would run with the new `halo.wasm`, which does not
+start. When a game starts, `web/engine-files.js` reads `version.json` from the network and asks for the engine's files by their hash, and `sw.js` does the same for every file that it downloads.
+
 The game runs inside another page (a window of a desktop that is a page of its own, say), which cannot be cross-origin isolated and so cannot give the game threads, as the build with no threads, `halo-st.js`
 (`ninja web_st`, Emscripten 6.0.10; `port/web/README.md`, "No threads"): with `?coi=0` in the address, and by itself when the page is found not to be able to have threads (`web/coi-zero.js` has the rules;
 `?coi=1` keeps the threads). `--st-site=<build/web_st/site>` puts it into the pack beside OpenCE's game: `halo-st.js`, its wasm (27 MB) and data, and the worker that holds the game's files, and marks the page

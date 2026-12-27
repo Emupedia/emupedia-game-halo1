@@ -307,6 +307,8 @@
 <script src="app.js"></script>
 <!-- (right after app.js: the game it starts waits for the game bar, which boot.js builds) -->
 <script src="game-after-bar.js"></script>
+<!-- (then the engine's files are asked for by their hash, so that a CDN's copy of the last build's halo.js is not run with this build's halo.wasm) -->
+<script src="engine-files.js"></script>
 <script type="module" src="boot.js"></script>
 </body>
 </html>

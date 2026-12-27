@@ -1,6 +1,6 @@
 {
 	"build": 695,
-	"commit": "782de2ec65e393d5fcdf0ff855ef57c92af48e56",
+	"commit": "759aef513dfe86a3ad57f31aa479bb06aff586c0",
 	"files": {
 		"app.js": "35ae21e746bc21bcc73d91545d69bc09f323ba09bd73c6f1c1b8afa12f2242fd",
 		"ce-import-worker.js": "571291648292d99e5758656ea238aff51be4fb0198608537365f48423eeb1b69",
@@ -24,7 +24,7 @@
 		"p2p.js": "8e20f08d4e758fad57e7b242c06b984a7bfe58df658e4f101d0fcaa37f744325",
 		"servers.js": "3c216bfa6f04a3f0f0c35fbbaaed2597691d4a0a4ccb1e568cb9e58b76dae449",
 		"style.css": "7f2ccb5810f30ab25637e60ca31074603daa71db40ccc029a614bcd21cf89d21",
-		"sw.js": "2cfb734d401ea428c0037806e1932e3bb7b95f2335ab1dd82ed2a5ec4669b816",
+		"sw.js": "ab25d111779df340e6fa25a96c71ea0ebcc8ee1bfa7e34273defc80c90029cef",
 		"touch.js": "993f17e109d30b3a7e4c6479f079c309b50921d5d5be879692261c735c1a161f",
 		"xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
 	}

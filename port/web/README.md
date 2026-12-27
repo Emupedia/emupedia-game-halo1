@@ -247,6 +247,9 @@ When a new build is out, the page says so; **Update** downloads it whole and
 reloads. Where `version.json` also gives its files' SHA-256 (`"sha256":
 {name: hex}`, which a page that packs its own site may add), the files that
 did not change are taken from the build kept instead of downloaded again.
+The others are downloaded by their hash (`halo.js?v=...`) and checked against
+it: a CDN in front of the site can keep the last build's `.js` for minutes
+after a deployment, and a build is never kept with one of those.
 
 The game's pictures, fonts and menus are not inside the program: the build
 puts them in one pack in `halo.data`, the data file that the page loads with

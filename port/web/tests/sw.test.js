@@ -66,13 +66,18 @@ class FakeCacheStorage {
   }
 }
 
-// the addresses the fake network was asked for, in turn
+// the addresses the fake network was asked for, in turn, and those without their query
 let fetched = [];
+const asked = () => fetched.map((href) => href.split('?')[0]);
+
+// what a CDN between still has of the last build: it answers with it at the plain address, and at any other it asks the site
+let cdn = {};
 
 globalThis.fetch = async (request) => {
   const url = new URL(typeof request === 'string' ? request : request.url, ORIGIN + '/');
   const name = url.pathname.replace(/^\//, '');
   fetched.push(url.href);
+  if (!url.search && name in cdn) return new Response(cdn[name], { status: 200, headers: { 'Content-Type': 'text/plain' } });
   if (!(name in served)) return new Response('missing', { status: 404 });
   return new Response(served[name], { status: 200, headers: { 'Content-Type': 'text/plain' } });
 };
@@ -199,8 +204,8 @@ test('a file that a new build leaves as it is comes from the build kept, not the
   const stamp = serveHashed('kkkk', { 'halo.wasm': 'wasm k', 'halo.data': 'the art' });
   fetched = [];
   await sw.installVersion(stamp);
-  assert.ok(!fetched.includes(ORIGIN + '/halo.data'), 'the art was downloaded again');
-  assert.ok(fetched.includes(ORIGIN + '/halo.wasm'), 'the changed file was not downloaded');
+  assert.ok(!asked().includes(ORIGIN + '/halo.data'), 'the art was downloaded again');
+  assert.ok(asked().includes(ORIGIN + '/halo.wasm'), 'the changed file was not downloaded');
   assert.strictEqual(await from('halo.data'), 'the art');
   assert.strictEqual(await from('halo.wasm'), 'wasm k');
   assert.ok(!(await caches.keys()).includes(sw.CACHE_PREFIX + 'jjjj'));
@@ -211,14 +216,14 @@ test('a file that changed, or whose kept copy is not the file, is downloaded', a
   let stamp = serveHashed('mmmm', { 'halo.data': 'art two' });
   fetched = [];
   await sw.installVersion(stamp);
-  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+  assert.ok(asked().includes(ORIGIN + '/halo.data'));
   assert.strictEqual(await from('halo.data'), 'art two');
   // the kept copy was damaged: the hash says so
   await (await caches.open(sw.CACHE_PREFIX + 'mmmm')).put(new Request(ORIGIN + '/halo.data'), new Response('damaged'));
   stamp = serveHashed('nnnn', { 'halo.data': 'art two' });
   fetched = [];
   await sw.installVersion(stamp);
-  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+  assert.ok(asked().includes(ORIGIN + '/halo.data'));
   assert.strictEqual(await from('halo.data'), 'art two');
 });
 
@@ -227,7 +232,7 @@ test("a build whose version.json gives no hashes is downloaded whole, as OpenCE'
   serve('pppp', { 'halo.data': 'same' });
   fetched = [];
   await sw.installVersion(JSON.parse(served['version.json']));
-  assert.ok(fetched.includes(ORIGIN + '/halo.data'));
+  assert.ok(asked().includes(ORIGIN + '/halo.data'));
 });
 
 test("an unchanged wasm is kept before its copy elsewhere is asked for", async () => {
@@ -236,6 +241,33 @@ test("an unchanged wasm is kept before its copy elsewhere is asked for", async (
   stamp.wasm = { url: MIRROR, sha256: createHash('sha256').update('wasm q').digest('hex') };
   fetched = [];
   await sw.installVersion(stamp);
-  assert.ok(!fetched.includes(MIRROR) && !fetched.includes(ORIGIN + '/halo.wasm'));
+  assert.ok(!fetched.includes(MIRROR) && !asked().includes(ORIGIN + '/halo.wasm'));
   assert.strictEqual(await from('halo.wasm'), 'wasm q');
+});
+
+test("a CDN's copy of the last build is not taken: a file is asked for by its hash", async () => {
+  const stamp = serveHashed('ssss', { 'halo.js': 'js s', 'halo.wasm': 'wasm s' });
+  cdn = { 'halo.js': 'js of the last build' };
+  try {
+    await sw.installVersion(stamp);
+  } finally {
+    cdn = {};
+  }
+  assert.strictEqual(await from('halo.js'), 'js s');
+});
+
+test('a build with a file that is not the one version.json gives is not made the one served', async () => {
+  await sw.installVersion(serveHashed('tttt', { 'halo.js': 'js t', 'halo.wasm': 'wasm t' }));
+  const stamp = serveHashed('uuuu', { 'halo.js': 'js u', 'halo.wasm': 'wasm u' });
+  served['halo.js'] = 'js of the last build';
+  await assert.rejects(sw.installVersion(stamp), /halo\.js/);
+  assert.strictEqual(await sw.activeVersion(), 'tttt');
+  assert.strictEqual(await from('halo.js'), 'js t');
+});
+
+test('a page that is rewritten on the way does not keep a build from being served', async () => {
+  const stamp = serveHashed('vvvv', { 'index.html': '<page v>', 'halo.js': 'js v' });
+  served['index.html'] = '<page v><script>added by the CDN</script>';
+  await sw.installVersion(stamp);
+  assert.strictEqual(await sw.activeVersion(), 'vvvv');
 });

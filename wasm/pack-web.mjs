@@ -69,11 +69,14 @@ function pythonStamp({ out, files, flavor, build, commit, networkVersion }) {
 }
 
 // version.json gives the SHA-256 of each file that it names, so that sw.js takes a file that a new build did not change from the one that it has, and does not download it again (the game's
-// pictures, halo.data, seldom change)
+// pictures, halo.data, seldom change).  The build with no threads is not named there (SINGLE_GAME), and its hashes are apart, for the page to ask for its files by (wasm/web/engine-files.js)
 function addHashes(out) {
 	const stampFile = path.join(out, 'version.json');
 	const stamped = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
-	stamped.sha256 = Object.fromEntries(stamped.files.map((name) => [name, sha256Of(path.join(out, name))]));
+	const hashesOf = (names) => Object.fromEntries(names.map((name) => [name, sha256Of(path.join(out, name))]));
+	stamped.sha256 = hashesOf(stamped.files);
+	const single = SINGLE_GAME.filter((name) => fs.existsSync(path.join(out, name)));
+	if (single.length) stamped.single = hashesOf(single);
 	fs.writeFileSync(stampFile, `${JSON.stringify(stamped, null, 1)}\n`);
 }
 

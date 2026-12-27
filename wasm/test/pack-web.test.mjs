@@ -243,3 +243,14 @@ test('version.json gives the SHA-256 of every file that it names, so that an upd
 	assert.deepEqual(Object.keys(stamp.sha256), stamp.files);
 	for (const name of stamp.files) assert.equal(stamp.sha256[name], createHash('sha256').update(fs.readFileSync(path.join(f.out, name))).digest('hex'), name);
 });
+
+test('version.json gives the SHA-256 of the build with no threads\' game too, apart from the files that the service worker keeps, for the page to ask for it by (engine-files.js)', async (t) => {
+	const f = fixture(t);
+	await pack(f, { singleSite: singleFixture(f, { 'halo-st.js': GLUE(...MACHINE) }) });
+	const stamp = JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8'));
+	assert.deepEqual(Object.keys(stamp.single), ['halo-st.js', 'halo-st.wasm', 'halo-st.data']);
+	for (const name of Object.keys(stamp.single)) assert.equal(stamp.single[name], createHash('sha256').update(fs.readFileSync(path.join(f.out, name))).digest('hex'), name);
+	const without = fixture(t);
+	await pack(without);
+	assert.equal(JSON.parse(fs.readFileSync(path.join(without.out, 'version.json'), 'utf8')).single, undefined);
+});
