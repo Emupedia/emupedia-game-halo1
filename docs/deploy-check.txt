@@ -1,0 +1,1 @@
+A temporary file: it checks that a change of docs/ publishes the site. It is removed again.
