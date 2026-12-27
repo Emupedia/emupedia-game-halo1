@@ -188,7 +188,7 @@ The page is the shell's (GPL-2.0-or-later) and OpenCE's (AGPL-3.0-or-later). "Or
 - **Two pointer lock paths** (`app.js`'s click handler and the shell's `capture.js`), and Escape and Tab (`app.js` stops the page's Tab, and the shell stops the bar's own keys).
 - **Frames from shared memory.** Word 0 of `web_state()` counts the frames the game shows; if the game stops counting while menus are up, the FPS counter shows 0. Checked in step 1.
 - **Effects.** Not possible from outside; the owner may decide they are not worth a change in the engine.
-- **The wasm is 22.7 MB.** `sw.js` already knows a mirror for it (jsDelivr, from `version.json`); the page's hosting must decide what to do about it (see below).
+- **The wasm is 22.7 MB.** (About 6 MB since the game's pictures moved to `halo.data`.) OpenCE mirrors its own on jsDelivr and names the copy in `version.json`. That is OpenCE's hosting and not ours: our site serves the wasm from GitHub Pages (`wasm/README.md`, "Publishing").
 - **Firefox.** OpenCE runs in it; the shell was tried in Chrome only.
 
 ## My calls (the owner has not decided these)
@@ -215,7 +215,7 @@ The page is the shell's (GPL-2.0-or-later) and OpenCE's (AGPL-3.0-or-later). "Or
 - Step 2: is an engine export acceptable in this fork? OpenCE's AGENTS.md wants a departure from the stock game to be a setting, off by default, and small pull requests; a fork that diverges is harder to
   merge. The alternative is a page that offers only what the launcher can set before the game starts (`--HALO_*` arguments).
 - Step 3: whether screen effects are wanted enough for an in-engine pass.
-- Step 4: the address the page is served from, whether a workflow builds and publishes it (OpenCE's `build.yml` does for its own), and the wasm's mirror.
+- Step 4: the address the page is served from and how it is published. Settled: GitHub Pages serves `docs/`, which is packed and committed by hand (`wasm/README.md`, "Publishing"). OpenCE's `build.yml` and its mirror of the wasm are upstream's and are not used.
 
 ## Left to the builder
 
