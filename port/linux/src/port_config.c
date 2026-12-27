@@ -1522,7 +1522,8 @@ static const struct config_setting config_settings[] =
 	{ "debug.test_input", _config_string, "\"\"", "HALO_TEST_INPUT", _environment_value, _platform_all,
 		"\"bot:<seed>\" plays controller 1 with a scripted pattern (automated\n"
 		"network tests); \"look:<seed>\" stands still, only turning and looking\n"
-		"up and down; \"menu:<buttons>\" presses menu buttons one a second (a,\n"
+		"up and down (both only while a game is played, never in the menus);\n"
+		"\"menu:<buttons>\" presses menu buttons one a second (a,\n"
 		"b, x, y, lb, rb, lt, rt, up, down, left, right, start, back or wait,\n"
 		"separated by spaces or commas), for testing the menus; empty for none." },
 	{ "debug.virtual_gamepads", _config_integer, "0", "HALO_VIRTUAL_GAMEPADS", _environment_value, _platform_desktop,

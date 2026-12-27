@@ -77,8 +77,9 @@ extern unsigned char ui_widget_map_selection_active(void);
 extern unsigned char ui_widget_community_maps_active(void);
 extern unsigned char menu_community_dialog(void);
 /* port/linux/game/network_test.c: the game's time in seconds while one runs,
-else -1 */
+else -1, and whether one is being played (not the main menu's) */
 extern double network_test_game_seconds(void);
+extern int network_test_playing(void);
 
 /* ---------- device tables */
 
@@ -995,7 +996,9 @@ network tests (port/linux/game/network_test.c), different for each seed:
 it walks and strafes in circles, turns, fires every few seconds, jumps now
 and then and throws a grenade every seven seconds; "look:<seed>" stands
 still, only turning and looking up and down (where remote players aim and
-whether they stand) */
+whether they stand). Both leave the controller alone while no game is being
+played: in the menus a button of theirs presses whatever is chosen (a lobby's
+ADD PLAYER, which holds the start) */
 static int test_input_holding_action;
 static double test_input_holding_action_since;
 
@@ -1151,7 +1154,7 @@ static void test_input_gamepad(XINPUT_GAMEPAD *pad)
 		test_input_menu_gamepad(pad);
 		return;
 	}
-	if (seed < 0)
+	if (seed < 0 || !network_test_playing())
 		return;
 	if (test_input_holding_action)
 	{

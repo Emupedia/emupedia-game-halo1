@@ -1758,3 +1758,11 @@ double network_test_game_seconds(
 {
 	return game_time_initialized() && game_in_progress() ? (double)game_time_get() / TICKS_PER_SECOND : -1.0;
 }
+
+/* whether a game is being played, not the main menu's scene behind the menus
+(a game in progress too): the scripted player plays only then */
+int network_test_playing(
+	void)
+{
+	return game_time_initialized() && game_in_progress() && !game_time_menu_scene();
+}
