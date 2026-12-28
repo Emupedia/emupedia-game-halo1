@@ -192,6 +192,20 @@ const singleFixture = (f, extra = {}) => {
 	return singleSite;
 };
 
+test('a change to the game with no threads alone is a new version of the site, so that its visitors are offered the update', async (t) => {
+	// (a stamp whose version is of the files that it names, which the game with no threads is not one of: the same here for every pack)
+	const stamp = ({ out, files }) => fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ version: '0123456789abcdef', files }));
+	const version = async (wasm) => {
+		const f = fixture(t);
+		await pack(f, { stamp, ...(wasm && { singleSite: singleFixture(f, { 'halo-st.wasm': wasm }) }) });
+		return JSON.parse(fs.readFileSync(path.join(f.out, 'version.json'), 'utf8')).version;
+	};
+	assert.equal(await version(null), '0123456789abcdef', 'a site with no game without threads has the version that OpenCE\'s stamp gives');
+	assert.match(await version('one'), /^[0-9a-f]{16}$/);
+	assert.equal(await version('one'), await version('one'));
+	assert.notEqual(await version('one'), await version('two'));
+});
+
 test('the build with no threads arrives beside OpenCE\'s, and its game is not one of the files that the stamp names, which the service worker keeps for everyone', async (t) => {
 	const f = fixture(t);
 	const asked = spy();

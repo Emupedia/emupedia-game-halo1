@@ -25,7 +25,11 @@ The site's service worker:
   download it again: the game's pictures (halo.data) seldom change. A file
   that it does download it asks for by that hash (name?v=...) and checks
   against it: a CDN in front of the site can keep the last build's .js for
-  minutes after a deployment, and a build is never kept with one of those.
+  minutes after a deployment, and a build is never kept with one of those;
+- where version.json also has a game with no threads apart from its files
+  (single: {name: hex}), which not every visitor runs, it keeps that with the
+  build from the first time it is asked for, and brings the new build's with
+  an update: a build's page is never given another build's game.
 */
 
 'use strict';
@@ -107,6 +111,28 @@ async function siteCopy(stamp, file) {
   return new Response(bytes, { status: 200, headers: response.headers });
 }
 
+// the game with no threads (version.json's single), all of it or none, into the
+// cache of its build: from the build itself what it has already (halo-st.data
+// is halo.data), from the build kept what did not change, and the rest from the
+// site
+async function keepSingle(stamp, cache) {
+  const hashes = { sha256: stamp.single };
+  const copies = await Promise.all(Object.keys(stamp.single).map(async (file) => {
+    const twin = Object.keys(stamp.sha256 || {}).find((name) => stamp.sha256[name] === stamp.single[file]);
+    return [file, (twin && await cache.match(twin)) || await keptCopy(hashes, file) || await siteCopy(hashes, file)];
+  }));
+  for (const [file, copy] of copies) await cache.put(new Request(file), copy);
+}
+
+// whether the build kept has the game with no threads, which the visitor has
+// then played, and the new build (stamp) has one to bring
+async function hasSingle(stamp) {
+  const version = stamp.single ? await activeVersion() : null;
+  if (!version) return false;
+  const cache = await caches.open(CACHE_PREFIX + version);
+  return Boolean(await cache.match(Object.keys(stamp.single)[0]));
+}
+
 // a build's files into a cache of their own (those that did not change from
 // the build kept; its wasm from its copy where it has one); then it is the one
 // served, and the others go
@@ -125,6 +151,7 @@ async function installVersion(stamp) {
     ...stamp.files.filter((file) => file !== 'version.json' && !kept.has(file) && !(wasm && file === WASM))];
   await Promise.all(files.map(async (path) => cache.put(new Request(path), await siteCopy(stamp, path))));
   if (wasm) await cache.put(new Request(WASM), wasm);
+  if (await hasSingle(stamp)) await keepSingle(stamp, cache);
   await setActiveVersion(stamp.version);
   for (const other of await caches.keys()) {
     if (other.startsWith(CACHE_PREFIX) && other !== name && other !== META_CACHE) await caches.delete(other);
@@ -168,6 +195,23 @@ async function cachedResponse(request) {
   return response;
 }
 
+// a file of the game with no threads that the build served does not keep yet:
+// all of that game is kept with it now. null for any other request; it throws
+// when the site no longer has that build's, rather than give a newer one
+async function singleResponse(request) {
+  const version = await activeVersion();
+  if (!version) return null;
+  const cache = await caches.open(CACHE_PREFIX + version);
+  const kept = await cache.match('version.json');
+  if (!kept) return null;
+  const stamp = await kept.json();
+  const { pathname } = new URL(request.url);
+  const file = Object.keys(stamp.single || {}).find((name) => new URL(name, self.location).pathname === pathname);
+  if (!file) return null;
+  await keepSingle(stamp, cache);
+  return cache.match(file);
+}
+
 async function respond(request) {
   const url = new URL(request.url);
   if (url.pathname.endsWith('/version.json') && url.searchParams.has('latest')) {
@@ -176,7 +220,7 @@ async function respond(request) {
   const cached = await cachedResponse(request);
   if (cached) return isolated(cached);
   try {
-    return isolated(await fetch(request));
+    return isolated(await singleResponse(request) || await fetch(request));
   } catch (error) {
     if (request.mode === 'navigate') {
       const page = await cachedResponse(new Request('./'));

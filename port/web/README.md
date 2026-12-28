@@ -251,6 +251,12 @@ The others are downloaded by their hash (`halo.js?v=...`) and checked against
 it: a CDN in front of the site can keep the last build's `.js` for minutes
 after a deployment, and a build is never kept with one of those.
 
+A packed page may also carry the game with no threads, whose hashes
+`version.json` gives apart (`"single": {name: hex}`). The service worker keeps
+it with the build from the first time it is played, and brings the new one
+with an update. If the site already has a newer build when it is first played,
+the page asks for an update first.
+
 The game's pictures, fonts and menus are not inside the program: the build
 puts them in one pack in `halo.data`, the data file that the page loads with
 it (`tools/embed_assets.py --web-pack`), and `web_art.c` reads the pack into

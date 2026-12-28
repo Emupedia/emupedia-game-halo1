@@ -271,3 +271,77 @@ test('a page that is rewritten on the way does not keep a build from being serve
   await sw.installVersion(stamp);
   assert.strictEqual(await sw.activeVersion(), 'vvvv');
 });
+
+// a build whose page also has the game with no threads (halo-st.*): version.json
+// gives those files' hashes apart, and does not name them among its files
+function serveWithSingle(version, files, single) {
+  const stamp = serveHashed(version, files);
+  stamp.single = Object.fromEntries(Object.entries(single).map(([name, text]) =>
+    [name, createHash('sha256').update(text).digest('hex')]));
+  served['version.json'] = JSON.stringify(stamp);
+  Object.assign(served, single);
+  return stamp;
+}
+
+// build n of such a page: its game with no threads differs from build to build,
+// and halo-st.data is the art that the build has already
+const single = (n, wasm = `st wasm ${n}`) => ({ 'halo-st.js': `st js ${n}`, 'halo-st.wasm': wasm, 'halo-st.data': 'art' });
+const serveSingle = (n, wasm) => serveWithSingle(`single-${n}`, { 'halo.js': `js ${n}`, 'halo.data': 'art' }, single(n, wasm));
+
+// a build with no game with no threads, so that the next one starts with none kept
+const forgetSingle = () => sw.installVersion(serveHashed('none', { 'halo.js': 'js' }));
+
+test('the game with no threads is kept with the build when it is first asked for, so that a newer publish does not change it', async () => {
+  await forgetSingle();
+  await sw.installVersion(serveSingle(1));
+  fetched = [];
+  assert.strictEqual(await from('halo-st.js?v=0123'), 'st js 1');
+  assert.ok(asked().includes(ORIGIN + '/halo-st.wasm'), 'the rest of that game was not kept with its script');
+  assert.ok(!asked().includes(ORIGIN + '/halo-st.data'), 'the art, which the build has already, was downloaded again');
+  serveSingle(2);
+  assert.strictEqual(await from('halo-st.js?v=4567'), 'st js 1');
+  assert.strictEqual(await from('halo-st.wasm'), 'st wasm 1');
+  assert.strictEqual(await from('halo-st.data'), 'art');
+});
+
+test('a game with no threads that the site no longer has is not answered with the newer one', async () => {
+  await forgetSingle();
+  await sw.installVersion(serveSingle(3));
+  serveSingle(4);
+  await assert.rejects(from('halo-st.js'), /halo-st/);
+  assert.strictEqual(await (await caches.open(sw.CACHE_PREFIX + 'single-3')).match('halo-st.wasm'), undefined);
+});
+
+test('an update brings the new game with no threads to a visitor who had the old one, with only what changed of it', async () => {
+  await forgetSingle();
+  await sw.installVersion(serveSingle(5, 'st wasm same'));
+  await from('halo-st.js');
+  const stamp = serveSingle(6, 'st wasm same');
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.ok(asked().includes(ORIGIN + '/halo-st.js'), 'the changed script was not downloaded');
+  assert.ok(!asked().includes(ORIGIN + '/halo-st.wasm'), 'the unchanged wasm was downloaded again');
+  serveSingle(7);
+  assert.strictEqual(await from('halo-st.js'), 'st js 6');
+  assert.strictEqual(await from('halo-st.wasm'), 'st wasm same');
+});
+
+test('an update brings no game with no threads to a visitor who never asked for it', async () => {
+  await forgetSingle();
+  await sw.installVersion(serveSingle(8));
+  const stamp = serveSingle(9);
+  fetched = [];
+  await sw.installVersion(stamp);
+  assert.deepStrictEqual(asked().filter((href) => href.includes('halo-st')), []);
+});
+
+test("an update whose game with no threads cannot be had is not made the one served", async () => {
+  await forgetSingle();
+  await sw.installVersion(serveSingle(10));
+  await from('halo-st.js');
+  const stamp = serveSingle(11);
+  served['halo-st.wasm'] = 'st wasm of another build';
+  await assert.rejects(sw.installVersion(stamp), /halo-st\.wasm/);
+  assert.strictEqual(await sw.activeVersion(), 'single-10');
+  assert.strictEqual(await from('halo-st.js'), 'st js 10');
+});

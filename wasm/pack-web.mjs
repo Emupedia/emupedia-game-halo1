@@ -10,6 +10,7 @@
 // the change has been read, --record-upstream writes the record for the site it is given.  It also stops when the page lacks an id of OpenCE's index.html, which app.js looks up.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -69,14 +70,18 @@ function pythonStamp({ out, files, flavor, build, commit, networkVersion }) {
 }
 
 // version.json gives the SHA-256 of each file that it names, so that sw.js takes a file that a new build did not change from the one that it has, and does not download it again (the game's
-// pictures, halo.data, seldom change).  The build with no threads is not named there (SINGLE_GAME), and its hashes are apart, for the page to ask for its files by (wasm/web/engine-files.js)
+// pictures, halo.data, seldom change).  The build with no threads is not named there (SINGLE_GAME), and its hashes are apart, for the page to ask for its files by (wasm/web/engine-files.js) and for sw.js to keep them for who plays it
 function addHashes(out) {
 	const stampFile = path.join(out, 'version.json');
 	const stamped = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
 	const hashesOf = (names) => Object.fromEntries(names.map((name) => [name, sha256Of(path.join(out, name))]));
 	stamped.sha256 = hashesOf(stamped.files);
 	const single = SINGLE_GAME.filter((name) => fs.existsSync(path.join(out, name)));
-	if (single.length) stamped.single = hashesOf(single);
+	if (single.length) {
+		stamped.single = hashesOf(single);
+		// (the version is what tells a page that there is a new build, and sw.js keeps a build under it: a change to this game alone makes one too)
+		stamped.version = createHash('sha256').update(`${stamped.version}\n${JSON.stringify(stamped.single)}`).digest('hex').slice(0, 16);
+	}
 	fs.writeFileSync(stampFile, `${JSON.stringify(stamped, null, 1)}\n`);
 }
 

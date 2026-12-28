@@ -68,12 +68,12 @@ The `version.json` that the pack writes gives the SHA-256 of each file it names,
 fonts and menus are in `halo.data`, not in the program, and most builds leave them as they were.
 
 A CDN in front of a site can keep a `.js` file for minutes after a deployment and not a `.wasm` (Cloudflare does), so that the last build's `halo.js` would run with the new `halo.wasm`, which does not
-start. When a game starts, `web/engine-files.js` reads `version.json` from the network and asks for the engine's files by their hash, and `sw.js` does the same for every file that it downloads.
+start. When a game starts, `web/engine-files.js` asks for the engine's files by the hash that `version.json` gives them (the kept build's where `sw.js` serves the page, else the site's, so that the hash in an address is always of the file answered at it), and `sw.js` asks by hash for every file that it downloads.
 
 The game runs inside another page (a window of a desktop that is a page of its own, say), which cannot be cross-origin isolated and so cannot give the game threads, as the build with no threads, `halo-st.js`
 (`ninja web_st`, Emscripten 6.0.10; `port/web/README.md`, "No threads"): with `?coi=0` in the address, and by itself when the page is found not to be able to have threads (`web/coi-zero.js` has the rules;
 `?coi=1` keeps the threads). `--st-site=<build/web_st/site>` puts it into the pack beside OpenCE's game: `halo-st.js`, its wasm (27 MB) and data, and the worker that holds the game's files, and marks the page
-(`<meta name="halo-no-threads">`) so that it may fall back to it; a pack without it has no fallback. `version.json` does not name the game's three files, which `sw.js` would keep for every visitor.
+(`<meta name="halo-no-threads">`) so that it may fall back to it; a pack without it has no fallback. `version.json` does not name the game's three files, which `sw.js` would keep for every visitor; it gives their SHA-256 apart (`single`). `sw.js` keeps them with a visitor's build from the first time that visitor plays without threads, and brings the new ones with an update, so that a build's page is not given another build's game. The pack's version covers them, so a change to them alone is offered as an update.
 
 The checks need game data: the 24 Xbox maps (1.86 GB) in `assets/maps`, which is ignored (`--data=<folder>` names another folder):
 
