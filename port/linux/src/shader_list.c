@@ -4,10 +4,12 @@
  * (port/assets/shader_list) says what each program was made from: the pixel
  * shader's key (render settings, no shader text) and which of the game's
  * vertex shaders, in which variant, and on which maps it is drawn. As a map
- * loads (the menu is one, ui) the GLSL of each of its programs is made as a
- * draw would make it, compiled and linked, and not waited for. A draw whose two
- * sources are the same takes that program; any other links as before, so an
- * out-of-date list costs its links and changes nothing drawn. */
+ * loads (the menu is one, ui, whose programs every map takes) the GLSL of its
+ * programs is made as a draw would make it, compiled and linked, and not waited
+ * for: for a moment while the map loads, then one a frame, since starting a
+ * link takes some tens of milliseconds. A draw whose two sources are the same
+ * takes that program; any other links as before, so an out-of-date list costs
+ * its links and changes nothing drawn. */
 #include "shader_list.h"
 
 #include <stdio.h>
@@ -16,13 +18,16 @@
 
 #ifdef HALO_WEB
 
+/* (emscripten.h's) */
+extern double emscripten_get_now(void);
+
 typedef char shader_list_line_size_assert[
 	SHADER_LIST_LINE_SIZE > 2 * sizeof(struct nv2a_pixel_shader_key) + 48 ? 1 : -1];
 
 static struct
 {
 	unsigned long long vertex_hash, fragment_hash;
-	/* 0: taken */
+	/* 0: taken, or a draw linked it first */
 	GLuint program;
 } shader_list_programs[SHADER_LIST_MAXIMUM_PROGRAMS];
 static int shader_list_program_count;
@@ -41,6 +46,14 @@ static struct shader_list_vertex
 	GLuint shader;
 } shader_list_vertices[SHADER_LIST_MAXIMUM_VERTEX_SHADERS];
 static int shader_list_vertex_count;
+
+/* the list being read, a line at a time: closed once all of it is */
+static struct
+{
+	FILE *file;
+	shader_list_source_fn vertex_source, fragment_source;
+	int linked;
+} shader_list_pending;
 
 static int shader_list_hex_value(char digit)
 {
@@ -198,18 +211,24 @@ static GLuint shader_list_link(struct shader_list_vertex *vertex, const char *fr
 	return program;
 }
 
-void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source)
+static void shader_list_add(unsigned long long vertex_hash, unsigned long long fragment_hash, GLuint program)
+{
+	if (shader_list_program_count == SHADER_LIST_MAXIMUM_PROGRAMS)
+		return;
+	shader_list_programs[shader_list_program_count].vertex_hash = vertex_hash;
+	shader_list_programs[shader_list_program_count].fragment_hash = fragment_hash;
+	shader_list_programs[shader_list_program_count].program = program;
+	shader_list_program_count++;
+}
+
+/* reads on to the next program of the map's or the menu's that is not linked,
+and starts its link; 0 once the list has no more */
+static int shader_list_next(void)
 {
 	char line[SHADER_LIST_LINE_SIZE];
-	FILE *file;
-	int count = shader_list_program_count;
 
-	if (!(file = fopen(path, "r")))
-	{
-		platform_log("shader list: cannot read %s", path);
-		return;
-	}
-	while (shader_list_program_count < SHADER_LIST_MAXIMUM_PROGRAMS && fgets(line, sizeof(line), file))
+	while (shader_list_program_count < SHADER_LIST_MAXIMUM_PROGRAMS &&
+		fgets(line, sizeof(line), shader_list_pending.file))
 	{
 		struct shader_list_recipe recipe;
 		struct shader_list_vertex *vertex;
@@ -217,22 +236,61 @@ void shader_list_submit(const char *path, shader_list_source_fn vertex_source, s
 		char *fragment;
 		unsigned long long fragment_hash;
 
-		if (!shader_list_parse(line, &recipe, &maps) || !shader_list_names(maps, shader_list_map_name))
+		if (!shader_list_parse(line, &recipe, &maps) ||
+			(!shader_list_names(maps, shader_list_map_name) && !shader_list_names(maps, "ui")))
 			continue;
-		vertex = shader_list_vertex_get(&recipe, vertex_source);
-		if (!vertex || !vertex->source || !(fragment = fragment_source(&recipe, &fragment_hash)))
+		vertex = shader_list_vertex_get(&recipe, shader_list_pending.vertex_source);
+		if (!vertex || !vertex->source || !(fragment = shader_list_pending.fragment_source(&recipe, &fragment_hash)))
 			continue;
 		if (shader_list_find(vertex->hash, fragment_hash) < 0)
 		{
-			shader_list_programs[shader_list_program_count].vertex_hash = vertex->hash;
-			shader_list_programs[shader_list_program_count].fragment_hash = fragment_hash;
-			shader_list_programs[shader_list_program_count].program = shader_list_link(vertex, fragment);
-			shader_list_program_count++;
+			shader_list_add(vertex->hash, fragment_hash, shader_list_link(vertex, fragment));
+			shader_list_pending.linked++;
+			free(fragment);
+			return 1;
 		}
 		free(fragment);
 	}
-	fclose(file);
-	platform_log("shader list: %d programs linking for %s", shader_list_program_count - count, shader_list_map_name);
+	fclose(shader_list_pending.file);
+	shader_list_pending.file = NULL;
+	platform_log("shader list: %d programs linked for %s", shader_list_pending.linked, shader_list_map_name);
+	return 0;
+}
+
+void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source,
+	double budget_ms)
+{
+	double start = emscripten_get_now();
+
+	/* (a map that loads before the last one's lines were done with) */
+	if (shader_list_pending.file)
+		fclose(shader_list_pending.file);
+	if (!(shader_list_pending.file = fopen(path, "r")))
+	{
+		platform_log("shader list: cannot read %s", path);
+		return;
+	}
+	shader_list_pending.vertex_source = vertex_source;
+	shader_list_pending.fragment_source = fragment_source;
+	shader_list_pending.linked = 0;
+	while (emscripten_get_now() - start < budget_ms && shader_list_next())
+		;
+	if (shader_list_pending.file)
+		platform_log("shader list: %d programs linking for %s, the rest one a frame", shader_list_pending.linked,
+			shader_list_map_name);
+}
+
+void shader_list_continue(void)
+{
+	if (shader_list_pending.file)
+		shader_list_next();
+}
+
+/* a draw wants a program that the list has not linked: it links its own, and
+the list is not to link another */
+static void shader_list_drawn(unsigned long long vertex_hash, unsigned long long fragment_hash)
+{
+	shader_list_add(vertex_hash, fragment_hash, 0);
 }
 
 GLuint shader_list_take(unsigned long long vertex_hash, unsigned long long fragment_hash)
@@ -241,7 +299,12 @@ GLuint shader_list_take(unsigned long long vertex_hash, unsigned long long fragm
 	GLuint program;
 	GLint status = 0;
 
-	if (index < 0 || !(program = shader_list_programs[index].program))
+	if (index < 0)
+	{
+		shader_list_drawn(vertex_hash, fragment_hash);
+		return 0;
+	}
+	if (!(program = shader_list_programs[index].program))
 		return 0;
 	shader_list_programs[index].program = 0;
 	/* (waits here only if the link is not done yet) */

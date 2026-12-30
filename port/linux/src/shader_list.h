@@ -1,5 +1,5 @@
 /* The web build's shader list: programs linked when the menu and each map load,
- * before a draw needs them (shader_list.c). */
+ * and then one a frame, before a draw needs them (shader_list.c). */
 #ifndef SHADER_LIST_H
 #define SHADER_LIST_H
 
@@ -43,10 +43,15 @@ int shader_list_parse(const char *line, struct shader_list_recipe *recipe, const
 /* the map loading, by the game's path for it: the path's last part names it in
 the list */
 void shader_list_map(const char *map_path);
-/* starts the links of the programs the list at path has for that map and has
-not linked, without waiting for them; a vertex shader that several have is
-made once, and kept */
-void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source);
+/* starts on the programs the list at path has for that map, and for the menu
+(ui: every map takes them), that are not linked: starts their links for up to
+budget_ms, without waiting for them, and leaves the rest to
+shader_list_continue. A vertex shader that several have is made once, and
+kept */
+void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source,
+	double budget_ms);
+/* starts the next link of what shader_list_submit left, if any: once a frame */
+void shader_list_continue(void);
 /* the list's program of these two GLSL sources, the caller's from now on; 0 if
 it has none */
 GLuint shader_list_take(unsigned long long vertex_hash, unsigned long long fragment_hash);

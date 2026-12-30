@@ -1886,6 +1886,12 @@ static char *shader_list_vertex_source(const struct shader_list_recipe *recipe, 
 static char *shader_list_fragment_source(const struct shader_list_recipe *recipe, unsigned long long *hash);
 #endif
 
+#ifdef HALO_WEB
+/* how long a map's load is made to wait for the shader list's links to be
+started, the rest of them then a frame at a time (shader_list.c) */
+#define SHADER_LIST_LOAD_BUDGET_MS 1000.0
+#endif
+
 /* The game owns map boundaries; only this backend knows whether GL exists. */
 void render_prepare_map(char const *name)
 {
@@ -1902,7 +1908,8 @@ void render_prepare_map(char const *name)
 	start linking (shader_list.c) */
 	shader_list_map(name);
 	if (device.gl_ready && config_boolean("display.shader_list"))
-		shader_list_submit("/shader_list.txt", shader_list_vertex_source, shader_list_fragment_source);
+		shader_list_submit("/shader_list.txt", shader_list_vertex_source, shader_list_fragment_source,
+			SHADER_LIST_LOAD_BUDGET_MS);
 #else
 	(void)name;
 #endif
@@ -10288,6 +10295,10 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		}
 		glBindVertexArray(device.vertex_array);
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+#ifdef HALO_WEB
+		/* port: one more of the shader list's programs, between frames */
+		shader_list_continue();
+#endif
 		platform_video_swap();
 #ifndef HALO_GLES
 		frame_pacing_wait();

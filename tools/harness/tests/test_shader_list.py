@@ -1,5 +1,5 @@
-"""The web build's shader list (port/linux/src/shader_list.c): lines of render settings, programs submitted as the menu and
-each map loads without being waited for, and taken by the draws whose shaders are the same."""
+"""The web build's shader list (port/linux/src/shader_list.c): lines of render settings, programs linked as the menu
+and each map load and then one a frame, without being waited for, and taken by the draws whose shaders are the same."""
 import sys
 from pathlib import Path
 
@@ -51,7 +51,8 @@ def case_run(source, case):
     return run(executable, case, cwd=executable.parent)
 
 
-@pytest.mark.parametrize("case", ["round_trip", "bad_lines", "submit", "made", "take", "full", "record"])
+@pytest.mark.parametrize("case", ["round_trip", "bad_lines", "submit", "made", "take", "full", "record", "direct",
+                                  "budget", "drawn"])
 def test_shader_list(case):
     status, output = case_run(read("port/linux/src/shader_list.c"), case)
     assert status == 0, output
@@ -73,6 +74,12 @@ def test_shader_list(case):
     ("submit", "made->packed_mask == packed_mask", "1"),
     # a vertex shader compiled again for each program that has it
     ("submit", "if (!vertex->shader)", "if (1)"),
+    # a level started by a link without the menu's programs
+    ("direct", '!shader_list_names(maps, "ui")', "1"),
+    # a map that links them all while it loads
+    ("budget", "emscripten_get_now() - start < budget_ms", "1"),
+    # a program a draw linked, linked again
+    ("drawn", "shader_list_drawn(vertex_hash, fragment_hash);", ";"),
 ])
 def test_fault_is_caught(case, before, after):
     status, output = case_run(mutated(read("port/linux/src/shader_list.c"), before, after), case)

@@ -19,7 +19,11 @@ void glShaderSource(GLuint shader, int count, const char *const *strings, const 
 void glCompileShader(GLuint shader) { compiles++; }
 void glAttachShader(GLuint program, GLuint shader) {}
 void glDeleteShader(GLuint shader) {}
-void glLinkProgram(GLuint program) { links++; }
+/* (a clock that each link moves on) */
+static double now;
+double emscripten_get_now(void) { return now; }
+void glLinkProgram(GLuint program) { links++; now += 100.0; }
+#define ALL 1e9
 void glGetProgramiv(GLuint program, GLenum what, GLint *value) { status_queries++; *value = !refuse_links; }
 void glDeleteProgram(GLuint program) { deleted_programs++; }
 static char logged[4096];
@@ -143,21 +147,19 @@ int main(int argc, char **argv)
 		line_write_masked(file, 1, 10, 0);
 		line_write(file, UNKNOWN_VERTEX, 11, "ui");
 		fclose(file);
-		shader_list_submit("list.txt", vertex_source, fragment_source);
-		CHECK(links == 0, "%d links before any map", links);
 		shader_list_map("levels\\ui\\ui");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		CHECK(vertex_calls == 4, "%d vertex shaders made: each once, of one with two masks twice", vertex_calls);
 		CHECK(fragment_calls == 5, "%d pixel shaders made: the menu's lines with a vertex shader", fragment_calls);
 		CHECK(links == 4, "%d links: the menu's, one a pair of sources", links);
 		CHECK(compiles == 3 + 4, "%d compiles: each vertex shader once, a pixel shader a program", compiles);
 		CHECK(status_queries == 0, "%d waits", status_queries);
 		shader_list_map("levels\\test\\bloodgulch\\bloodgulch");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		CHECK(links == 5, "%d links: the map's own, not another map's", links);
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		shader_list_map("levels/test/sidewinder/sidewinder");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		CHECK(links == 5 && vertex_calls == 5, "again: %d links, %d vertex shaders made", links, vertex_calls);
 		return 0;
 	}
@@ -170,7 +172,7 @@ int main(int argc, char **argv)
 		recipe_make(&recipe, 1, 10);
 		CHECK(!shader_list_vertex_glsl(1, recipe.variant, recipe.packed_mask), "before the list is submitted");
 		shader_list_map("ui");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		maps = shader_list_vertex_glsl(1, recipe.variant, recipe.packed_mask);
 		CHECK(maps && !strcmp(maps, "vertex"), "the one made: %s", maps ? maps : "none");
 		CHECK(!shader_list_vertex_glsl(1, 0, recipe.packed_mask), "another variant");
@@ -187,9 +189,9 @@ int main(int argc, char **argv)
 		line_write(file, 1, 10, "ui");
 		line_write(file, 2, 20, "ui");
 		fclose(file);
-		CHECK(!shader_list_take(1, 10), "before the list is submitted");
+		CHECK(!shader_list_take(7, 70), "before the list is submitted");
 		shader_list_map("ui");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		CHECK(!shader_list_take(1, 20), "another pixel shader's");
 		program = shader_list_take(1, 10);
 		CHECK(program, "the first line's");
@@ -207,7 +209,7 @@ int main(int argc, char **argv)
 			line_write(file, 1, 1000 + index, "ui");
 		fclose(file);
 		shader_list_map("ui");
-		shader_list_submit("list.txt", vertex_source, fragment_source);
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
 		CHECK(links == SHADER_LIST_MAXIMUM_PROGRAMS, "%d links", links);
 		return 0;
 	}
@@ -243,6 +245,55 @@ int main(int argc, char **argv)
 		}
 		fclose(file);
 		CHECK(programs && programs <= SHADER_LIST_MAXIMUM_PROGRAMS, "%d programs", programs);
+		return 0;
+	}
+	CASE("direct")
+	{
+		/* (a level a link starts, with no menu before it: the menu's lines are every map's) */
+		file = fopen("list.txt", "w");
+		line_write(file, 1, 10, "ui");
+		line_write(file, 2, 20, "a10");
+		line_write(file, 3, 30, "b30");
+		fclose(file);
+		shader_list_map("levels\\a10\\a10");
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
+		CHECK(links == 2, "%d links: the level's and the menu's", links);
+		return 0;
+	}
+	CASE("budget")
+	{
+		file = fopen("list.txt", "w");
+		for (index = 0; index < 5; index++)
+			line_write(file, 1, 10 + index, "ui");
+		fclose(file);
+		shader_list_continue();
+		CHECK(links == 0, "%d links before any map", links);
+		shader_list_map("ui");
+		shader_list_submit("list.txt", vertex_source, fragment_source, 250.0);
+		CHECK(links == 3, "%d links while the map loads: until its time is up", links);
+		shader_list_continue();
+		CHECK(links == 4, "%d links: one a frame", links);
+		shader_list_continue();
+		shader_list_continue();
+		shader_list_continue();
+		CHECK(links == 5, "%d links: and no more than there are", links);
+		return 0;
+	}
+	CASE("drawn")
+	{
+		/* (a program a draw wanted first is the draw's to link: not linked again) */
+		file = fopen("list.txt", "w");
+		line_write(file, 1, 10, "ui");
+		line_write(file, 2, 20, "ui");
+		fclose(file);
+		shader_list_map("ui");
+		shader_list_submit("list.txt", vertex_source, fragment_source, 0.0);
+		CHECK(links == 0, "%d links in no time", links);
+		CHECK(!shader_list_take(1, 10), "not linked yet");
+		shader_list_continue();
+		shader_list_continue();
+		CHECK(links == 1, "%d links: the one no draw has linked", links);
+		CHECK(shader_list_take(2, 20), "the other");
 		return 0;
 	}
 	CASE("record")

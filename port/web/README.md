@@ -283,10 +283,10 @@ The pictures that only another platform's menus name are left out.
   fastest. A software renderer (no graphics acceleration) is very slow.
 - A browser links a GPU program the first time the game draws with it, which
   stops a frame. The programs recorded for the stock multiplayer maps and
-  campaign levels (`port/assets/shader_list`) are linked when the menu and
-  those load, which makes each load a second or two longer. Custom maps and
-  anything not recorded still stop for their programs until the browser has
-  them cached.
+  campaign levels (`port/assets/shader_list`) are linked ahead, when the menu
+  and those load and then one a frame. That can add a few seconds to a load or
+  to a level's first moments. Custom maps and anything not recorded still stop
+  for their programs until the browser has them cached.
 
 ## Building
 
