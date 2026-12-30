@@ -1,9 +1,9 @@
 {
- "version": "c8dc482b4cccd82b",
+ "version": "39a097cf0fac6fdf",
  "release": "1.1.1c",
  "build": 706,
  "flavor": "release",
- "commit": "e97350ece7a7d717557ccd9ce828ce12dd58d7a9",
+ "commit": "ae25b104e5ec119c1af58af5dd5d4ece33c2ce1a",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -242,9 +242,9 @@
   "game-hooks.js": "234c7dbf1e44481b948b135cd959581c0a6a325958fe47c5b11946b30e0cd278",
   "halo-icon.png": "caff5142d90c16b4cef9b2d58060e2bb7587e3650c8f66d9189c01e30d37f8d3",
   "halo-keys.js": "b0121273daf8324e90786fbb5a0d9a6d5d2755c0327ea1ff180727ce04e23336",
-  "halo.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547",
-  "halo.js": "5f6d242f1ed8d54b20671cdb95842d610aa99831b3db0350df8881fdcf0859f7",
-  "halo.wasm": "564488088073a9ce8892492f395b3ba848f1026c750e46ef91a939e2c4ffe936",
+  "halo.data": "e5e7d2c095c77c13a76c00becaa831236381de9e490bef317e1b496a16b63c96",
+  "halo.js": "31f62d232f8303672698d13bce573b00fe06df32fa0f275f25763a9e9140fabd",
+  "halo.wasm": "e74ee236bbcd0006a7ea95fe96f30b47aca327ce79120db7aa2e4aa26570bef1",
   "icons/icon-180.png": "2693e1493b40912cf774b5bd6f4f8f6a753270874645620d2f35ba52d9398a61",
   "icons/icon-192.png": "7020f9b90619bfd705e4de2ae18111329be85d72b8e8f770564a3c8d3d513daf",
   "icons/icon-32.png": "2ad43d2cc0f0c4f1626fc2f15fe99de564b86db0784be207993c67706c480c27",
@@ -443,8 +443,8 @@
   "xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
  },
  "single": {
-  "halo-st.js": "9cdb39da9e1b4e054dae06138991196c663300843a4164a07b81f39cbcfa74d9",
-  "halo-st.wasm": "9d46f49ba683941309f640b26bc6cf18a2d63ac2f4fa081a9da3c40c48cd51ae",
-  "halo-st.data": "110e15c88240b64ff3e42c457aa083be37a8c4895e14c5b571d8dd1c0551a547"
+  "halo-st.js": "5318fac0646833ec342d3397b8f04eb1ee627c11aa1fc313aae91277cc534f3f",
+  "halo-st.wasm": "d77e952e9bc64b9e9c63218b0231c4f5523db16fb3384e24d595c3dc1f6ffee6",
+  "halo-st.data": "e5e7d2c095c77c13a76c00becaa831236381de9e490bef317e1b496a16b63c96"
  }
 }
