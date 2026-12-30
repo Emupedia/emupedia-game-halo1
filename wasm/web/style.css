@@ -404,20 +404,21 @@ html, body { background: var(--ground); }
   #launcher .site-footer p { padding: 20px 16px 28px; }
 }
 
-/* ---------- scrollbars: each list in the launcher that scrolls (the maps) has a dark track with the dim edge and a rounded blue thumb that brightens under the pointer, no arrows.  Chromium and
-   Safari take the ::-webkit-scrollbar rules; Firefox takes the standard properties (a browser that has both would use the standard ones and lose the rounded thumb, so only a browser without the
-   pseudo-elements is given them, and the lists are given back the automatic colours that they would inherit from the page).  The launcher's page has the same colours while it is on the screen,
-   and only the colours: its scrollbar keeps the browser's width, so that the page's style does not move the shell's own layout by a pixel (a case of shell-check.mjs). */
-#launcher *::-webkit-scrollbar { width: 14px; height: 14px; }
-#launcher *::-webkit-scrollbar-track { background: var(--navy-deep); border-radius: 7px; box-shadow: inset 0 0 0 1px var(--edge-dim); }
-#launcher *::-webkit-scrollbar-thumb { background: var(--edge); border: 3px solid var(--navy-deep); border-radius: 7px; }
-#launcher *::-webkit-scrollbar-thumb:hover { background: var(--edge-bright); }
-#launcher *::-webkit-scrollbar-button { display: none; }
-#launcher *::-webkit-scrollbar-corner { background: var(--navy-deep); }
+/* ---------- scrollbars: each list in the launcher that scrolls (the maps), and what scrolls in a dialog over the launcher or the game (the log of "The game stopped"), has a dark track with the dim
+   edge and a rounded blue thumb that brightens under the pointer, no arrows.  Chromium and Safari take the ::-webkit-scrollbar rules; Firefox takes the standard properties (a browser that has
+   both would use the standard ones and lose the rounded thumb, so only a browser without the pseudo-elements is given them, and these elements are given back the automatic colours that they
+   would inherit from the page).  The launcher's page has the same colours while it is on the screen, and only the colours: its scrollbar keeps the browser's width, so that the page's style does
+   not move the shell's own layout by a pixel (a case of shell-check.mjs). */
+#launcher *::-webkit-scrollbar, .sheet *::-webkit-scrollbar { width: 14px; height: 14px; }
+#launcher *::-webkit-scrollbar-track, .sheet *::-webkit-scrollbar-track { background: var(--navy-deep); border-radius: 7px; box-shadow: inset 0 0 0 1px var(--edge-dim); }
+#launcher *::-webkit-scrollbar-thumb, .sheet *::-webkit-scrollbar-thumb { background: var(--edge); border: 3px solid var(--navy-deep); border-radius: 7px; }
+#launcher *::-webkit-scrollbar-thumb:hover, .sheet *::-webkit-scrollbar-thumb:hover { background: var(--edge-bright); }
+#launcher *::-webkit-scrollbar-button, .sheet *::-webkit-scrollbar-button { display: none; }
+#launcher *::-webkit-scrollbar-corner, .sheet *::-webkit-scrollbar-corner { background: var(--navy-deep); }
 html:has(#launcher:not([hidden])) { scrollbar-color: var(--edge) var(--navy-deep); }
-#launcher * { scrollbar-color: auto; }
+#launcher *, .sheet * { scrollbar-color: auto; }
 @supports not selector(::-webkit-scrollbar) {
-  #launcher * { scrollbar-width: thin; scrollbar-color: var(--edge) var(--navy-deep); }
+  #launcher *, .sheet * { scrollbar-width: thin; scrollbar-color: var(--edge) var(--navy-deep); }
 }
 
 /* ---------- the game: the shell's stage fills the window (shell/style.css), and the page's layers are around it.  From the bottom: the stage and its game bar (z-index 20 inside it), the touch

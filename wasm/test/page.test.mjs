@@ -824,3 +824,15 @@ test('game-after-bar.js runs right after OpenCE\'s app.js, whose loadScript it h
 	assert.match(app, /^function loadScript\(src\)/m);
 	assert.match(app, /await loadScript\('halo\.js'\);[\s\S]*window\.HaloP2P\.attach\(options\);/);
 });
+
+test('what scrolls in a dialog, such as the log of "The game stopped", has the launcher\'s scrollbar, in Chromium and in Firefox', () => {
+	const css = fs.readFileSync(path.join(repository, 'wasm', 'web', 'style.css'), 'utf8');
+	// (the dialogs are beside #launcher, not in it, and are over the game too: the launcher's rules do not reach them by themselves)
+	assert.match(page, /<div id="fatal" class="sheet"/);
+	for (const part of ['', '-track', '-thumb', '-thumb:hover', '-button', '-corner']) {
+		assert.match(css, new RegExp(`^#launcher \\*::-webkit-scrollbar${part}, \\.sheet \\*::-webkit-scrollbar${part} \\{`, 'm'), `::-webkit-scrollbar${part}`);
+	}
+	// (the standard colours that the page sets while the launcher is shown would be inherited, and Chromium then leaves the rules above aside)
+	assert.match(css, /^#launcher \*, \.sheet \* \{ scrollbar-color: auto; \}/m);
+	assert.match(css, /@supports not selector\(::-webkit-scrollbar\) \{\s*#launcher \*, \.sheet \* \{ scrollbar-width: thin; scrollbar-color: var\(--edge\) var\(--navy-deep\); \}/);
+});
