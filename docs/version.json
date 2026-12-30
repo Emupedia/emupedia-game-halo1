@@ -1,9 +1,9 @@
 {
- "version": "d4705a1cffd1d795",
+ "version": "66b5b149c85f1572",
  "release": "1.1.1c",
  "build": 706,
  "flavor": "release",
- "commit": "f65c769f540a8849ad7aebd812f8001d77457f21",
+ "commit": "4cf93ad412d496b22d228665fa984d704a6a7ac5",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -243,8 +243,8 @@
   "halo-icon.png": "caff5142d90c16b4cef9b2d58060e2bb7587e3650c8f66d9189c01e30d37f8d3",
   "halo-keys.js": "b0121273daf8324e90786fbb5a0d9a6d5d2755c0327ea1ff180727ce04e23336",
   "halo.data": "f6677a37909dcb40b6a83289b8125def3149f2f594357c558cd0f5463bfbe8e6",
-  "halo.js": "d05d9e287de1c7089ce1105cb4fc61e9e478caab9f44bb41fff2d1d6ab530ed0",
-  "halo.wasm": "c9bb37846d0eca646725556063c9b788fd42490749dde4ba3455586122d42258",
+  "halo.js": "f9d49c2e2ac5a619784402745b791155582668b81f96285e3823196cce727717",
+  "halo.wasm": "18dbff1e848fec4caa9afe6ae74fe2d33b187ada08bcc5a1f05a3165931b3cb8",
   "icons/icon-180.png": "2693e1493b40912cf774b5bd6f4f8f6a753270874645620d2f35ba52d9398a61",
   "icons/icon-192.png": "7020f9b90619bfd705e4de2ae18111329be85d72b8e8f770564a3c8d3d513daf",
   "icons/icon-32.png": "2ad43d2cc0f0c4f1626fc2f15fe99de564b86db0784be207993c67706c480c27",
@@ -435,7 +435,7 @@
   "shell/style.css": "c299a7a2d1d59c62d7fda20024cbb77c8e0384b12a5d5fff4901a6fee1794954",
   "shell/volumes.js": "bdc670c45173fcb6ef96f3e61200f9dd20cd8af6752e8ae070f4efb3a3ef31de",
   "shell/zip.js": "de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc",
-  "style.css": "9687f58826d0e01c82ed81f0572b548fa3ae3f6efd1b213aa4a17a09469c52e8",
+  "style.css": "18f5af6c82ea545444a29c2dcb3364db24a3a6c88c189cb68dc776848e3033b8",
   "sw.js": "100e977ed0b9053f790196f45f9cc1663519304be285fe5412cdc704396ef8b2",
   "title-keeper.js": "eec21e26b5eb30b5e9b535f49ffc60a3a9fd2713fe966c5a080437381277d5b0",
   "tooltips.js": "3d747dc948dbd2b2e5e083c0159bde41f89235ee2472f82c692ffc52bedab196",
@@ -443,8 +443,8 @@
   "xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
  },
  "single": {
-  "halo-st.js": "d85669037ce9eea17b70a4bdd565daea51ff1427bad72dbf5a2194a0b938a7a3",
-  "halo-st.wasm": "a3e1685e12fd020a187c565140dff8c2fdb80d6e00a2c8b962842d3731b73956",
+  "halo-st.js": "766111176d1321a9520fa3d4dc390a0be94fa70d8ce0df1b80e862e380b11cba",
+  "halo-st.wasm": "56f7586c419b7ad4c9644b2558c192f3375d7a839f3f2dad994ca8696222671a",
   "halo-st.data": "f6677a37909dcb40b6a83289b8125def3149f2f594357c558cd0f5463bfbe8e6"
  }
 }
