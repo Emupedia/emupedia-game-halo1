@@ -287,6 +287,10 @@ The pictures that only another platform's menus name are left out.
   first ones before its first frame, the rest a few a second. That adds a
   couple of seconds to a level's start. Custom maps and anything not recorded
   still stop for their programs until the browser has them cached.
+- A browser can take the game's graphics away (a driver reset, waking from
+  sleep, too many 3D pages). The game then stops, silent, and the page says so
+  with a button to reload; it does not rebuild the picture in place. Saved
+  games and settings stay as they were.
 
 ## Building
 

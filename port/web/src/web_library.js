@@ -31,6 +31,15 @@ addToLibrary({
     else console.log(message);
   },
 
+  // the loss of the WebGL context, told to the game (web_main.c's
+  // web_graphics_lost). (Runs on the calling thread, the game's, which has the
+  // context: with threads its canvas is an OffscreenCanvas in the worker, and
+  // the page's canvas is told nothing.)
+  web_js_watch_graphics__deps: ['$GL', 'web_graphics_lost'],
+  web_js_watch_graphics: () => {
+    GL.currentContext.GLctx.canvas.addEventListener('webglcontextlost', () => _web_graphics_lost(), { once: true });
+  },
+
   // a question for the player (port/linux/src/sdl_platform.c's
   // platform_ask): the page's dialog, its buttons' labels one to a line; the
   // button chosen goes in the word the game waits on (web_shared.h's

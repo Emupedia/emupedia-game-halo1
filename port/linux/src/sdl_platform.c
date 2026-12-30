@@ -136,6 +136,10 @@ static unsigned int chat_ime_head, chat_ime_count;
 /* the system's on-screen keyboard shown or hidden as wanted (Steam's, or
 Android's) */
 static void screen_keyboard_update(void);
+#ifdef HALO_WEB
+/* web_library.js: the context's loss stops the game (web_main.c) */
+void web_js_watch_graphics(void);
+#endif
 #ifndef HALO_ANDROID
 /* dsound_sdl.c's: the output device followed */
 void dsound_sdl_output_device_check(void);
@@ -1526,6 +1530,9 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		driver_threading_context(NULL);
 		return FALSE;
 	}
+#ifdef HALO_WEB
+	web_js_watch_graphics();
+#endif
 	driver_threading_context((const char *)glGetString(GL_VENDOR));
 	platform_swap_interval(config_boolean("display.vsync") ? 1 : 0);
 	platform_event_thread = SDL_GetCurrentThreadID();

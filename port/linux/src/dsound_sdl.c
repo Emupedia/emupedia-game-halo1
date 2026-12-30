@@ -2012,6 +2012,15 @@ static void audio_start(void)
 	}
 }
 
+#ifdef HALO_WEB
+/* (the game stops for good: web_main.c's web_graphics_lost) */
+void dsound_sdl_silence(void)
+{
+	if (audio_stream)
+		SDL_PauseAudioStreamDevice(audio_stream);
+}
+#endif
+
 /* (the event thread, each frame: sdl_platform.c) audio.output_device
 changed (Settings > Audio): the sound goes on on the new device, else the
 system's default */

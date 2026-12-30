@@ -300,6 +300,9 @@ void web_js_next_frame(void);
 
 static void (*loop_function)(void);
 static int loop_stopped;
+/* no more iterations, though the loop goes on (emscripten_pause_main_loop: a
+lost graphics context, web_main.c): the game is not run again, nor left */
+static int loop_paused;
 /* whether the other fibers have had their turn since the loop began this iteration */
 static int pumped;
 
@@ -320,10 +323,12 @@ void __wrap_emscripten_set_main_loop(void (*function)(void), int frames_per_seco
 	fibers_initialize();
 	loop_function = function;
 	loop_stopped = 0;
+	loop_paused = 0;
 	pumped = 0;
 	while (!loop_stopped)
 	{
-		loop_function();
+		if (!loop_paused)
+			loop_function();
 		if (loop_stopped)
 			break;
 		if (!pumped)
@@ -337,6 +342,11 @@ void __wrap_emscripten_set_main_loop(void (*function)(void), int frames_per_seco
 void __wrap_emscripten_cancel_main_loop(void)
 {
 	loop_stopped = 1;
+}
+
+void __wrap_emscripten_pause_main_loop(void)
+{
+	loop_paused = 1;
 }
 
 void web_fibers_pump(void)

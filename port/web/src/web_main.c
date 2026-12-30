@@ -53,6 +53,24 @@ void web_frame_shown(void)
 	web_settings_poll();
 }
 
+/* ---------- the graphics context */
+
+/* dsound_sdl.c */
+void dsound_sdl_silence(void);
+
+/* the browser took the WebGL context away (a driver reset, waking from sleep,
+too many 3D pages): every texture, program and buffer of the renderer's went
+with it. The game stops where it is, before it saves anything more, and the
+page says so with its button to reload (app.js's fatal message). Its loop is
+paused rather than cancelled, so that nothing runs after it, not even the
+game's shutdown. web_library.js calls this on the thread that runs the game */
+EMSCRIPTEN_KEEPALIVE void web_graphics_lost(void)
+{
+	emscripten_pause_main_loop();
+	dsound_sdl_silence();
+	web_js_post(3, "The browser took the graphics away from the game (a driver reset, sleep or too many 3D pages can do this). Reload the page to play again. Your saved games and settings are as they were.");
+}
+
 /* ---------- start */
 
 /* a setting from the browser, unless the page's arguments gave it */

@@ -145,7 +145,7 @@ WEB_FIBER_WRAPS = [
     "pthread_mutex_init", "pthread_mutex_lock", "pthread_mutex_trylock", "pthread_mutex_unlock", "pthread_mutex_destroy",
     "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_signal", "pthread_cond_broadcast",
     "sched_yield", "nanosleep", "clock_nanosleep", "usleep", "sleep", "emscripten_futex_wait",
-    "emscripten_set_main_loop", "emscripten_cancel_main_loop",
+    "emscripten_set_main_loop", "emscripten_cancel_main_loop", "emscripten_pause_main_loop",
 ]
 
 
