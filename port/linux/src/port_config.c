@@ -342,6 +342,10 @@ static const struct config_setting config_settings[] =
 		"Prepare observed shader pairs and bounded opaque/transparent material\n"
 		"variants while loading. Uses recipe files in shader_cache and can\n"
 		"extend loading. Effects outside this pass still prepare on first use." },
+	{ "display.shader_list", _config_boolean, "true", "HALO_SHADER_LIST", _environment_value, _platform_web,
+		"The web build: link the GPU programs of the port's shader list when the\n"
+		"menu and each map load, so that a first visit does not stop a match to\n"
+		"link them. false: link each when it is first drawn." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"
 		"this estimated GPU memory budget in MiB (0 disables, maximum 512).\n"
@@ -1575,6 +1579,9 @@ static const struct config_setting config_settings[] =
 		"Comma-separated ids of vertex shaders not to draw with." },
 	{ "debug.gpu_dump_shaders", _config_string, "\"\"", "HALO_GPU_DUMP_SHADERS", _environment_value, _platform_all,
 		"A folder to write the generated GLSL to; empty none." },
+	{ "debug.shader_list_record", _config_boolean, "false", "HALO_SHADER_LIST_RECORD", _environment_set_is_true, _platform_web,
+		"The web build: log each program linked as a line of the shader list\n"
+		"(port/assets/shader_list)." },
 	{ "debug.gpu_debug_expression", _config_string, "\"\"", "HALO_GPU_DEBUG_EXPR", _environment_value, _platform_all,
 		"A GLSL expression every pixel shader shows instead of its result." },
 	{ "debug.gpu_debug_texture0", _config_boolean, "false", "HALO_GPU_DEBUG_T0", _environment_set_is_true, _platform_all,

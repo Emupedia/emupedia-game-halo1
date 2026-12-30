@@ -111,6 +111,9 @@ PROTOTYPE_FILES = {
 # (port/web/src/web_art.h: WEB_ART_PATH)
 WEB_ART_NAME = "web_art.bin"
 
+# what the programs linked as maps load are made from (port/linux/src/shader_list.c)
+WEB_SHADER_LIST = Path("port/assets/shader_list/web.txt")
+
 WEB_EXCLUDE = {
     "memory_watch.c",       # page protection: port/web/src/web_memory_watch.c
     "posix_net.c",          # sockets: port/web/src/web_net.c
@@ -344,6 +347,7 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
         "-sWASMFS=1",
         f"--preload-file {timer.as_posix()}@/{talking_timer_pack.NAME}",
         f"--preload-file {art.as_posix()}@/{WEB_ART_NAME}",
+        f"--preload-file {WEB_SHADER_LIST.as_posix()}@/shader_list.txt",
         "-lopfs.js",
         f"-sINITIAL_MEMORY={WEB_MEMORY_BYTES}",
         "-sALLOW_MEMORY_GROWTH=0",
@@ -385,7 +389,8 @@ def generate_web_build(n: Writer, sln: Any, single: bool = False) -> None:
         rspfile_content=" ".join(f'"{obj.as_posix()}"' for obj in objects),
     )
     n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule=link_rule, inputs=objects,
-            implicit=[timer, art, *libraries, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
+            implicit=[timer, art, WEB_SHADER_LIST, *libraries, pre_js, SDL_PORT, sdl_stamp],
+            variables={"ldflags": " ".join(link_flags)})
 
     # ---------- the site: the page, its service worker and the importer
 

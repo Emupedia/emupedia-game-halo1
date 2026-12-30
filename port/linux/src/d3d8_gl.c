@@ -25,6 +25,7 @@ Conventions carried over from the Xbox:
 #include "hud_hires.h"
 #include "flare_visibility.h"
 #include "shader_prepare.h"
+#include "shader_list.h"
 #include "../game/material_prepare.h"
 #include "../game/map_loading.h"
 #include "plasma_model_shader.h"
@@ -734,7 +735,15 @@ struct vertex_shader_object
 	and 2 and 3), with bits 4..7 for their optional lighting variants:
 	one that failed stays 0 and is not compiled again at each draw */
 	unsigned char shaders_tried;
+#ifdef HALO_WEB
+	/* every one the game has made (shader_list_vertex_source) */
+	struct vertex_shader_object *next;
+#endif
 };
+
+#ifdef HALO_WEB
+static struct vertex_shader_object *vertex_shader_objects;
+#endif
 
 /* ---------- programs */
 
@@ -909,6 +918,14 @@ struct deferred_shader
 	const char *what;
 	char *source;
 	GLuint shader;
+#ifdef HALO_WEB
+	/* what the source was made from, for the shader list (shader_list.h):
+	a pixel shader's key, or a vertex shader's code (0: not one of the game's),
+	variant and packed attribute mask */
+	const struct nv2a_pixel_shader_key *key;
+	unsigned long long vertex_code;
+	unsigned long variant, packed_mask;
+#endif
 };
 
 static struct deferred_shader *deferred_shaders;
@@ -936,6 +953,11 @@ static GLuint shader_deferred(GLenum type, const char *source, const char *what)
 	shader->type = type;
 	shader->what = what;
 	shader->shader = 0;
+#ifdef HALO_WEB
+	shader->key = NULL;
+	shader->vertex_code = 0;
+	shader->variant = shader->packed_mask = 0;
+#endif
 	if (!(shader->source = malloc(length)))
 		return 0;
 	memcpy(shader->source, source, length);
@@ -1859,6 +1881,11 @@ int render_material_prepare_mode(int enabled)
 #endif
 }
 
+#ifdef HALO_WEB
+static char *shader_list_vertex_source(const struct shader_list_recipe *recipe, unsigned long long *hash);
+static char *shader_list_fragment_source(const struct shader_list_recipe *recipe, unsigned long long *hash);
+#endif
+
 /* The game owns map boundaries; only this backend knows whether GL exists. */
 void render_prepare_map(char const *name)
 {
@@ -1870,7 +1897,15 @@ void render_prepare_map(char const *name)
 		if (config_boolean("display.shader_prepare")) xgpu_texture_names_prepare();
 	}
 #else
+#ifdef HALO_WEB
+	/* port: the programs the shader list has for this map (the menu is one)
+	start linking (shader_list.c) */
+	shader_list_map(name);
+	if (device.gl_ready && config_boolean("display.shader_list"))
+		shader_list_submit("/shader_list.txt", shader_list_vertex_source, shader_list_fragment_source);
+#else
 	(void)name;
+#endif
 #endif
 }
 
@@ -4719,6 +4754,10 @@ HRESULT WINAPI D3DDevice_CreateVertexShader(CONST DWORD *declaration, CONST DWOR
 		memcpy(object->instructions, function + 1, object->instruction_count * 4 * sizeof(DWORD));
 	}
 	parse_declaration(object, declaration);
+#ifdef HALO_WEB
+	object->next = vertex_shader_objects;
+	vertex_shader_objects = object;
+#endif
 #ifndef HALO_ANDROID
 	if (object->instructions)
 	{
@@ -4907,6 +4946,52 @@ static BOOL words_equal(const void *a, const void *b, unsigned long size)
 	return difference == 0;
 }
 
+#ifdef HALO_WEB
+/* what names a vertex shader in the shader list: a hash of its instructions */
+static unsigned long long vertex_code_hash(const struct vertex_shader_object *object)
+{
+	const unsigned char *bytes = (const unsigned char *)object->instructions;
+	unsigned long size = object->instruction_count * 4 * sizeof(DWORD);
+	unsigned long long hash = 14695981039346656037ULL;
+
+	while (size--)
+		hash = (hash ^ *bytes++) * 1099511628211ULL;
+	return hash;
+}
+
+/* a shader list recipe's two GLSL sources, each made as a draw makes it
+(vertex_shader_get, fragment_shader_get) */
+static char *shader_list_vertex_source(const struct shader_list_recipe *recipe, unsigned long long *hash)
+{
+	struct vertex_shader_object *object, *found = NULL;
+	BOOL lit = (recipe->variant & SHADER_LIST_LIT) != 0;
+	char *source;
+
+	/* (of two with the same instructions, the one the game lights) */
+	for (object = vertex_shader_objects; object; object = object->next)
+	{
+		if (vertex_code_hash(object) == recipe->vertex_code && (!found || object->lighting.lights))
+			found = object;
+	}
+	if (!found || (lit && !found->lighting.lights))
+		return NULL;
+	source = nv2a_vertex_shader_to_glsl(found->instructions, found->instruction_count, recipe->packed_mask,
+		lit ? &found->lighting : NULL, (recipe->variant & SHADER_LIST_PLASMA) != 0);
+	if (source)
+		*hash = source_hash(source);
+	return source;
+}
+
+static char *shader_list_fragment_source(const struct shader_list_recipe *recipe, unsigned long long *hash)
+{
+	char *source = nv2a_pixel_shader_to_glsl(&recipe->key);
+
+	if (source)
+		*hash = source_hash(source);
+	return source;
+}
+#endif
+
 /* lit: the shader that hands the lighting's normal and position on
 (vertex_shader_object lit_shader) */
 static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit, BOOL plasma_model)
@@ -4930,11 +5015,32 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 		if (lit && program->shadow_model && !program->lighting.lights)
 			lighting = &program->plasma_lighting;
 #endif
+#ifdef HALO_WEB
+		/* port: the shader list may have made this GLSL already */
+		{
+			const char *made = shader_list_vertex_glsl(vertex_code_hash(program),
+				(lit ? SHADER_LIST_LIT : 0) | (plasma_model ? SHADER_LIST_PLASMA : 0),
+				immediate ? 0 : device.vertex_shader->packed_mask);
+
+			source = made ? strdup(made) : NULL;
+		}
+		if (!source)
+#endif
 		source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
 			immediate ? 0 : device.vertex_shader->packed_mask, lighting, plasma_model);
 
 		program->shaders_tried |= tried;
 		*shader = shader_deferred(GL_VERTEX_SHADER, source, "vertex");
+#ifdef HALO_WEB
+		if (*shader)
+		{
+			struct deferred_shader *made = &deferred_shaders[*shader - 1];
+
+			made->vertex_code = vertex_code_hash(program);
+			made->variant = (lit ? SHADER_LIST_LIT : 0) | (plasma_model ? SHADER_LIST_PLASMA : 0);
+			made->packed_mask = immediate ? 0 : device.vertex_shader->packed_mask;
+		}
+#endif
 		if (debug_settings.dump_shaders)
 		{
 			char path[512];
@@ -5051,6 +5157,11 @@ static GLuint fragment_shader_get(struct nv2a_pixel_shader_key *key)
 		}
 	}
 	entry->shader = fragment_source_get(source);
+#ifdef HALO_WEB
+	/* (keys that make one source share its shader: the first makes it) */
+	if (entry->shader && !deferred_shaders[entry->shader - 1].key)
+		deferred_shaders[entry->shader - 1].key = &entry->key;
+#endif
 	entry->next = *bucket;
 	*bucket = entry;
 	recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
@@ -5092,6 +5203,28 @@ static struct program_entry **program_hash_bucket(unsigned long long vertex_hash
 }
 
 static void program_initialize(struct program_entry *entry, BOOL plasma_model, BOOL modern_shadow);
+
+#ifdef HALO_WEB
+/* logs what a program of these two shaders was made from, as a line of the
+shader list (debug.shader_list_record) */
+static void program_record(GLuint vertex_shader, GLuint fragment_shader)
+{
+	const struct deferred_shader *vertex = &deferred_shaders[vertex_shader - 1];
+	const struct deferred_shader *fragment = &deferred_shaders[fragment_shader - 1];
+	struct shader_list_recipe recipe;
+
+	/* (the fixed-function pipeline's, which has no code here, are the loading
+	screen's: linked before the list is submitted) */
+	if (!fragment->key || !vertex->vertex_code)
+		return;
+	recipe.vertex_code = vertex->vertex_code;
+	recipe.variant = vertex->variant;
+	recipe.packed_mask = vertex->packed_mask;
+	/* (with its padding, so that one program is always the same line) */
+	memcpy(&recipe.key, fragment->key, sizeof(recipe.key));
+	shader_list_record(&recipe);
+}
+#endif
 
 static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_shader, BOOL plasma_model, BOOL modern_shadow,
 	struct shadow_program_pair *pending)
@@ -5192,11 +5325,22 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 		if (!program_finish_link(entry)) return NULL;
 	}
 #else
-	if (!shader_compiled(vertex_shader) || !shader_compiled(fragment_shader))
-		return NULL;
-	entry->program = xgpu_link_program(shader_compiled(vertex_shader), shader_compiled(fragment_shader), "shader");
+#ifdef HALO_WEB
+	/* port: linked already, or linking, from the shader list (shader_list.c) */
+	entry->program = shader_list_take(vertex_hash, fragment_hash);
 	if (!entry->program)
-		return NULL;
+#endif
+	{
+		if (!shader_compiled(vertex_shader) || !shader_compiled(fragment_shader))
+			return NULL;
+		entry->program = xgpu_link_program(shader_compiled(vertex_shader), shader_compiled(fragment_shader), "shader");
+		if (!entry->program)
+			return NULL;
+	}
+#ifdef HALO_WEB
+	if (config_boolean("debug.shader_list_record"))
+		program_record(vertex_shader, fragment_shader);
+#endif
 #endif
 	program_initialize(entry, plasma_model, modern_shadow);
 	last = entry;

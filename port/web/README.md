@@ -281,6 +281,12 @@ The pictures that only another platform's menus name are left out.
   frame late; supersampling and SMAA are not offered (FXAA and MSAA are).
 - Performance depends on the browser's graphics: Chrome and Edge are the
   fastest. A software renderer (no graphics acceleration) is very slow.
+- A browser links a GPU program the first time the game draws with it, which
+  stops a frame. The programs recorded for the stock multiplayer maps and
+  campaign levels (`port/assets/shader_list`) are linked when the menu and
+  those load, which makes each load a second or two longer. Custom maps and
+  anything not recorded still stop for their programs until the browser has
+  them cached.
 
 ## Building
 
