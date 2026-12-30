@@ -20,11 +20,23 @@ void glCompileShader(GLuint shader) { compiles++; }
 void glAttachShader(GLuint program, GLuint shader) {}
 void glDeleteShader(GLuint shader) {}
 /* (a clock that each link moves on) */
-static double now;
+static double now, link_takes = 100.0;
 double emscripten_get_now(void) { return now; }
-void glLinkProgram(GLuint program) { links++; now += 100.0; }
+void glLinkProgram(GLuint program) { links++; now += link_takes; }
 #define ALL 1e9
-void glGetProgramiv(GLuint program, GLenum what, GLint *value) { status_queries++; *value = !refuse_links; }
+static int completion_queries, completed = 1;
+void glGetProgramiv(GLuint program, GLenum what, GLint *value)
+{
+	/* (GL_COMPLETION_STATUS_KHR: asked without waiting) */
+	if (what == 0x91B1)
+	{
+		completion_queries++;
+		*value = completed;
+		return;
+	}
+	status_queries++;
+	*value = !refuse_links;
+}
 void glDeleteProgram(GLuint program) { deleted_programs++; }
 static char logged[4096];
 
@@ -272,10 +284,12 @@ int main(int argc, char **argv)
 		shader_list_submit("list.txt", vertex_source, fragment_source, 250.0);
 		CHECK(links == 3, "%d links while the map loads: until its time is up", links);
 		shader_list_continue();
-		CHECK(links == 4, "%d links: one a frame", links);
 		shader_list_continue();
+		CHECK(links == 3, "%d links: not every frame", links);
 		shader_list_continue();
-		shader_list_continue();
+		CHECK(links == 4, "%d links: one every third frame", links);
+		for (index = 0; index < 12; index++)
+			shader_list_continue();
 		CHECK(links == 5, "%d links: and no more than there are", links);
 		return 0;
 	}
@@ -290,10 +304,81 @@ int main(int argc, char **argv)
 		shader_list_submit("list.txt", vertex_source, fragment_source, 0.0);
 		CHECK(links == 0, "%d links in no time", links);
 		CHECK(!shader_list_take(1, 10), "not linked yet");
-		shader_list_continue();
-		shader_list_continue();
+		for (index = 0; index < 6; index++)
+			shader_list_continue();
 		CHECK(links == 1, "%d links: the one no draw has linked", links);
 		CHECK(shader_list_take(2, 20), "the other");
+		return 0;
+	}
+	CASE("level")
+	{
+		/* a level's opening programs ("*") before its first frame, one a call, then the rest */
+		file = fopen("list.txt", "w");
+		line_write(file, 1, 10, "a10");
+		line_write(file, 1, 11, "a10*");
+		line_write(file, 1, 12, "ui*");
+		line_write(file, 1, 13, "b30*");
+		line_write(file, 1, 14, "ui");
+		fclose(file);
+		CHECK(!shader_list_starting(1), "before any map");
+		shader_list_map("levels\\a10\\a10");
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
+		CHECK(links == 0, "%d links while the level loads", links);
+		completed = 0;
+		CHECK(shader_list_starting(1) && links == 1, "%d links: one a call", links);
+		shader_list_continue();
+		CHECK(links == 1, "%d links: the rest waits for the start", links);
+		CHECK(shader_list_starting(1) && links == 2, "%d links: the level's and the menu's opening ones", links);
+		CHECK(shader_list_starting(1) && shader_list_starting(1), "until they are linked");
+		CHECK(status_queries == 0 && completion_queries > 0, "%d waits", status_queries);
+		completed = 1;
+		for (index = 0; index < 4 && shader_list_starting(1); index++)
+			;
+		CHECK(index < 4, "once linked");
+		CHECK(links == 2, "%d links", links);
+		for (index = 0; index < 8; index++)
+			shader_list_continue();
+		CHECK(links == 4, "%d links: then the rest, not another level's", links);
+		return 0;
+	}
+	CASE("level_of_quick_links")
+	{
+		file = fopen("list.txt", "w");
+		for (index = 0; index < 30; index++)
+			line_write(file, 1, 10 + index, "a10*");
+		fclose(file);
+		shader_list_map("a10");
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
+		link_takes = 10.0;
+		completed = 0;
+		CHECK(shader_list_starting(1) && links == 10, "%d links in one call of a tenth of a second", links);
+		return 0;
+	}
+	CASE("level_without_parallel_linking")
+	{
+		file = fopen("list.txt", "w");
+		line_write(file, 1, 11, "a10*");
+		line_write(file, 1, 12, "a10*");
+		fclose(file);
+		shader_list_map("a10");
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
+		for (index = 0; index < 20 && shader_list_starting(0); index++)
+			CHECK(status_queries <= index + 1, "%d waits in %d calls: one a call", status_queries, index + 1);
+		CHECK(index < 20 && links == 2 && status_queries == 2, "%d links, %d waits", links, status_queries);
+		CHECK(completion_queries == 0, "a query the driver does not have");
+		return 0;
+	}
+	CASE("level_that_never_links")
+	{
+		file = fopen("list.txt", "w");
+		line_write(file, 1, 11, "a10*");
+		fclose(file);
+		shader_list_map("a10");
+		shader_list_submit("list.txt", vertex_source, fragment_source, ALL);
+		completed = 0;
+		for (index = 0; index < 100000 && shader_list_starting(1); index++)
+			now += 100.0;
+		CHECK(index < 400, "still waiting after %d calls", index);
 		return 0;
 	}
 	CASE("record")

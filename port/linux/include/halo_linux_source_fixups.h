@@ -184,6 +184,8 @@ int halo_linux_debug_camera_input(int *middle, int *up, int *down, float *wheel)
 /* port/linux/src/shader_prepare.c, through the active GL backend. */
 void render_prepare_map(char const *name);
 void render_prepare_end(void);
+/* a level's first programs still linking: no frame of it yet */
+int render_level_starting(void);
 /* port/linux/game/texture_prepare.c: bounded Xbox/CE preparation, default off. */
 void texture_prepare_map(void);
 int render_prepare_texture(void const *header);

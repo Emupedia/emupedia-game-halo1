@@ -1888,7 +1888,8 @@ static char *shader_list_fragment_source(const struct shader_list_recipe *recipe
 
 #ifdef HALO_WEB
 /* how long a map's load is made to wait for the shader list's links to be
-started, the rest of them then a frame at a time (shader_list.c) */
+started, the rest of them then a few a second (shader_list.c; a level's first
+programs are linked before its first frame instead) */
 #define SHADER_LIST_LOAD_BUDGET_MS 1000.0
 #endif
 
@@ -1913,6 +1914,26 @@ void render_prepare_map(char const *name)
 #else
 	(void)name;
 #endif
+#endif
+}
+
+/* port: whether a level's first programs are still linking, before its first
+frame (shader_list.c). main.c draws nothing and lets no time pass while they
+are: the screen keeps what it last showed, and a page whose frames stop shows
+that it is loading. Nothing is drawn because a loading picture's draw leaves
+render states (the fog off) that the level's first frames do not set again. */
+int render_level_starting(void)
+{
+#ifdef HALO_WEB
+	static int parallel = -1;
+
+	if (!device.gl_ready)
+		return 0;
+	if (parallel < 0)
+		parallel = SDL_GL_ExtensionSupported("GL_KHR_parallel_shader_compile");
+	return shader_list_starting(parallel);
+#else
+	return 0;
 #endif
 }
 

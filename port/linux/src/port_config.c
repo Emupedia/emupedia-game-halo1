@@ -344,7 +344,7 @@ static const struct config_setting config_settings[] =
 		"extend loading. Effects outside this pass still prepare on first use." },
 	{ "display.shader_list", _config_boolean, "true", "HALO_SHADER_LIST", _environment_value, _platform_web,
 		"The web build: link the GPU programs of the port's shader list ahead, as\n"
-		"the menu and each map load and then one a frame, so that a first visit\n"
+		"the menu and each map load and then a few a second, so that a first visit\n"
 		"does not stop a match to link them. false: link each when first drawn." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"

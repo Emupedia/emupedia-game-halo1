@@ -1,5 +1,5 @@
-/* The web build's shader list: programs linked when the menu and each map load,
- * and then one a frame, before a draw needs them (shader_list.c). */
+/* The web build's shader list: programs linked before a draw needs them, as the
+ * menu and each map load and then a few a second (shader_list.c). */
 #ifndef SHADER_LIST_H
 #define SHADER_LIST_H
 
@@ -50,7 +50,13 @@ shader_list_continue. A vertex shader that several have is made once, and
 kept */
 void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source,
 	double budget_ms);
-/* starts the next link of what shader_list_submit left, if any: once a frame */
+/* whether a level's first programs (marked "*" in the list) are still being
+linked: called once a frame before the level's first one is drawn, it starts
+a tenth of a second of links a call and then waits for them, without blocking where parallel says
+the driver can be asked whether they are done */
+int shader_list_starting(int parallel);
+/* starts the next link of what shader_list_submit left, if any: called once a
+frame, it does so every few */
 void shader_list_continue(void);
 /* the list's program of these two GLSL sources, the caller's from now on; 0 if
 it has none */

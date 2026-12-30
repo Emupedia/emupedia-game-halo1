@@ -6,7 +6,8 @@
  * vertex shaders, in which variant, and on which maps it is drawn. As a map
  * loads (the menu is one, ui, whose programs every map takes) the GLSL of its
  * programs is made as a draw would make it, compiled and linked, and not waited
- * for: for a moment while the map loads, then one a frame, since starting a
+ * for. A level's first ones are linked before its first frame, the menu's for up
+ * to a second as it loads, and the rest one every few frames, since starting a
  * link takes some tens of milliseconds. A draw whose two sources are the same
  * takes that program; any other links as before, so an out-of-date list costs
  * its links and changes nothing drawn. */
@@ -20,6 +21,16 @@
 
 /* (emscripten.h's) */
 extern double emscripten_get_now(void);
+
+/* GL_COMPLETION_STATUS_KHR: whether a link is done, asked without waiting */
+#define SHADER_LIST_COMPLETION_STATUS 0x91B1
+/* a level that waits this long for its first programs starts without them */
+#define SHADER_LIST_START_TIMEOUT_MS 10000.0
+/* how long one call starts links for while a level waits */
+#define SHADER_LIST_START_SLICE_MS 100.0
+/* once a level has started: one link in this many frames, since each makes its
+frame late */
+#define SHADER_LIST_FRAMES_PER_LINK 3
 
 typedef char shader_list_line_size_assert[
 	SHADER_LIST_LINE_SIZE > 2 * sizeof(struct nv2a_pixel_shader_key) + 48 ? 1 : -1];
@@ -54,6 +65,22 @@ static struct
 	shader_list_source_fn vertex_source, fragment_source;
 	int linked;
 } shader_list_pending;
+
+/* a level's first programs, marked "*": linked before its first frame */
+static struct
+{
+	enum
+	{
+		_shader_list_started,
+		_shader_list_start_linking,
+		_shader_list_start_waiting
+	} step;
+	/* the first of them among shader_list_programs, and how far their waits
+	have got (without parallel linking) */
+	int first, checked;
+	double began;
+	const char *path;
+} shader_list_start;
 
 static int shader_list_hex_value(char digit)
 {
@@ -104,16 +131,17 @@ int shader_list_parse(const char *line, struct shader_list_recipe *recipe, const
 	return 1;
 }
 
-/* whether name is one of the maps of a line */
-static int shader_list_names(const char *maps, const char *name)
+/* whether name is one of the maps of a line; with start_only, one marked "*" */
+static int shader_list_names(const char *maps, const char *name, int start_only)
 {
 	size_t length = strlen(name);
 
 	while (length && *maps)
 	{
 		size_t part = strcspn(maps, ",\r\n");
+		int marked = part && maps[part - 1] == '*';
 
-		if (part == length && !memcmp(maps, name, length))
+		if (part - marked == length && !memcmp(maps, name, length) && (marked || !start_only))
 			return 1;
 		maps += part;
 		maps += *maps != '\0';
@@ -221,9 +249,10 @@ static void shader_list_add(unsigned long long vertex_hash, unsigned long long f
 	shader_list_program_count++;
 }
 
-/* reads on to the next program of the map's or the menu's that is not linked,
-and starts its link; 0 once the list has no more */
-static int shader_list_next(void)
+/* reads on to the next program of the map's or the menu's (with start_only,
+only those marked for a start) that is not linked, and starts its link; 0 once
+the list has no more */
+static int shader_list_next(int start_only)
 {
 	char line[SHADER_LIST_LINE_SIZE];
 
@@ -237,7 +266,7 @@ static int shader_list_next(void)
 		unsigned long long fragment_hash;
 
 		if (!shader_list_parse(line, &recipe, &maps) ||
-			(!shader_list_names(maps, shader_list_map_name) && !shader_list_names(maps, "ui")))
+			(!shader_list_names(maps, shader_list_map_name, start_only) && !shader_list_names(maps, "ui", start_only)))
 			continue;
 		vertex = shader_list_vertex_get(&recipe, shader_list_pending.vertex_source);
 		if (!vertex || !vertex->source || !(fragment = shader_list_pending.fragment_source(&recipe, &fragment_hash)))
@@ -253,8 +282,31 @@ static int shader_list_next(void)
 	}
 	fclose(shader_list_pending.file);
 	shader_list_pending.file = NULL;
-	platform_log("shader list: %d programs linked for %s", shader_list_pending.linked, shader_list_map_name);
+	if (!start_only)
+		platform_log("shader list: %d programs linked for %s", shader_list_pending.linked, shader_list_map_name);
 	return 0;
+}
+
+/* how many programs the list marks for the start of the map (the menu, ui,
+has none), leaving the file at its beginning */
+static int shader_list_start_count(FILE *file)
+{
+	char line[SHADER_LIST_LINE_SIZE];
+	int count = 0;
+
+	if (!strcmp(shader_list_map_name, "ui"))
+		return 0;
+	while (fgets(line, sizeof(line), file))
+	{
+		struct shader_list_recipe recipe;
+		const char *maps;
+
+		if (shader_list_parse(line, &recipe, &maps) &&
+			(shader_list_names(maps, shader_list_map_name, 1) || shader_list_names(maps, "ui", 1)))
+			count++;
+	}
+	rewind(file);
+	return count;
 }
 
 void shader_list_submit(const char *path, shader_list_source_fn vertex_source, shader_list_source_fn fragment_source,
@@ -273,17 +325,99 @@ void shader_list_submit(const char *path, shader_list_source_fn vertex_source, s
 	shader_list_pending.vertex_source = vertex_source;
 	shader_list_pending.fragment_source = fragment_source;
 	shader_list_pending.linked = 0;
-	while (emscripten_get_now() - start < budget_ms && shader_list_next())
+	shader_list_start.step = _shader_list_started;
+	shader_list_start.path = path;
+	/* (a level with marked programs links nothing while it loads: they are
+	linked a frame at a time before its first, shader_list_starting) */
+	if (shader_list_start_count(shader_list_pending.file))
+	{
+		shader_list_start.step = _shader_list_start_linking;
+		shader_list_start.first = shader_list_start.checked = shader_list_program_count;
+		shader_list_start.began = start;
+		return;
+	}
+	while (emscripten_get_now() - start < budget_ms && shader_list_next(0))
 		;
 	if (shader_list_pending.file)
-		platform_log("shader list: %d programs linking for %s, the rest one a frame", shader_list_pending.linked,
+		platform_log("shader list: %d programs linking for %s, the rest a few a second", shader_list_pending.linked,
 			shader_list_map_name);
 }
 
 void shader_list_continue(void)
 {
+	static int frame;
+
+	if (shader_list_pending.file && shader_list_start.step == _shader_list_started &&
+		++frame >= SHADER_LIST_FRAMES_PER_LINK)
+	{
+		frame = 0;
+		shader_list_next(0);
+	}
+}
+
+/* whether the programs linked for the start are done: asked of each without
+waiting where the driver can say, else waited for one a call */
+static int shader_list_start_complete(int parallel)
+{
+	int index;
+	GLint done;
+
+	if (parallel)
+	{
+		for (index = shader_list_start.first; index < shader_list_program_count; index++)
+		{
+			done = 1;
+			if (shader_list_programs[index].program)
+				glGetProgramiv(shader_list_programs[index].program, SHADER_LIST_COMPLETION_STATUS, &done);
+			if (!done)
+				return 0;
+		}
+		return 1;
+	}
+	if (shader_list_start.checked < shader_list_program_count)
+	{
+		index = shader_list_start.checked++;
+		if (shader_list_programs[index].program)
+			glGetProgramiv(shader_list_programs[index].program, GL_LINK_STATUS, &done);
+	}
+	return shader_list_start.checked >= shader_list_program_count;
+}
+
+int shader_list_starting(int parallel)
+{
+	int complete;
+
+	if (shader_list_start.step == _shader_list_started)
+		return 0;
+	if (emscripten_get_now() - shader_list_start.began > SHADER_LIST_START_TIMEOUT_MS)
+		platform_log("shader list: %s starts without all its first programs", shader_list_map_name);
+	else
+	{
+		if (shader_list_start.step == _shader_list_start_linking)
+		{
+			double slice = emscripten_get_now();
+
+			while (shader_list_pending.file && shader_list_next(1))
+			{
+				if (emscripten_get_now() - slice >= SHADER_LIST_START_SLICE_MS)
+					return 1;
+			}
+			shader_list_start.step = _shader_list_start_waiting;
+		}
+		complete = shader_list_start_complete(parallel);
+		if (!complete)
+			return 1;
+		platform_log("shader list: %d programs ready for the start of %s in %.0f ms",
+			shader_list_program_count - shader_list_start.first, shader_list_map_name,
+			emscripten_get_now() - shader_list_start.began);
+	}
+	/* the rest, from the list's beginning, a few a second */
+	shader_list_start.step = _shader_list_started;
 	if (shader_list_pending.file)
-		shader_list_next();
+		rewind(shader_list_pending.file);
+	else
+		shader_list_pending.file = fopen(shader_list_start.path, "r");
+	return 0;
 }
 
 /* a draw wants a program that the list has not linked: it links its own, and

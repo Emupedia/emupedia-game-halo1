@@ -1,5 +1,6 @@
 """The web build's shader list (port/linux/src/shader_list.c): lines of render settings, programs linked as the menu
-and each map load and then one a frame, without being waited for, and taken by the draws whose shaders are the same."""
+and each map load and then a few a second, without being waited for, and taken by the draws whose shaders are the
+same."""
 import sys
 from pathlib import Path
 
@@ -52,7 +53,9 @@ def case_run(source, case):
 
 
 @pytest.mark.parametrize("case", ["round_trip", "bad_lines", "submit", "made", "take", "full", "record", "direct",
-                                  "budget", "drawn"])
+                                  "budget", "drawn", "level",
+                                  "level_without_parallel_linking", "level_that_never_links",
+                                  "level_of_quick_links"])
 def test_shader_list(case):
     status, output = case_run(read("port/linux/src/shader_list.c"), case)
     assert status == 0, output
@@ -67,7 +70,7 @@ def test_shader_list(case):
     # a program given to two draws
     ("take", "shader_list_programs[index].program = 0;", ""),
     # a map given another map's programs
-    ("submit", "!shader_list_names(maps, shader_list_map_name)", "0"),
+    ("submit", "!shader_list_names(maps, shader_list_map_name, start_only)", "0"),
     # a vertex shader made again for each line that has it
     ("submit", "made->vertex_code == vertex_code", "0"),
     # one with another mask taken for it
@@ -75,11 +78,19 @@ def test_shader_list(case):
     # a vertex shader compiled again for each program that has it
     ("submit", "if (!vertex->shader)", "if (1)"),
     # a level started by a link without the menu's programs
-    ("direct", '!shader_list_names(maps, "ui")', "1"),
+    ("direct", '!shader_list_names(maps, "ui", start_only)', "1"),
     # a map that links them all while it loads
     ("budget", "emscripten_get_now() - start < budget_ms", "1"),
     # a program a draw linked, linked again
     ("drawn", "shader_list_drawn(vertex_hash, fragment_hash);", ";"),
+    # a link every frame, which makes a level's first seconds uneven
+    ("budget", "++frame >= SHADER_LIST_FRAMES_PER_LINK", "++frame >= 1"),
+    # one link a call while a level waits, however quick
+    ("level_of_quick_links", "emscripten_get_now() - slice >= SHADER_LIST_START_SLICE_MS", "1"),
+    # a level started before its programs are linked
+    ("level", "if (!complete)", "if (complete < 0)"),
+    # a level that waits for ever
+    ("level_that_never_links", "emscripten_get_now() - shader_list_start.began > SHADER_LIST_START_TIMEOUT_MS", "0"),
 ])
 def test_fault_is_caught(case, before, after):
     status, output = case_run(mutated(read("port/linux/src/shader_list.c"), before, after), case)
@@ -104,6 +115,29 @@ def test_a_list_of_another_key_is_caught():
     assert status == 1, output
 
 
+def test_the_start_of_each_map_is_marked():
+    """The first programs a map draws are marked for that map (map*), one the menu links as well."""
+    lines = shader_list.merge([
+        log(("1" * 16, "ui"), ("2" * 16, "a10"), ("3" * 16, "a10"), ("4" * 16, "a10")),
+        log(("5" * 16, "b30"), ("2" * 16, "b30")),
+        log(("6" * 16, "c10"), ("7" * 16, "c10"), ("8" * 16, "c10")),
+        log(("9" * 16, "d20")),
+        log(("a" * 16, "a10")),
+    ], start_size=2)
+    assert lines == [
+        f"{'1' * 16} 0 e ab ui",
+        f"{'2' * 16} 0 e ab ui,a10*,b30*",
+        f"{'3' * 16} 0 e ab a10*",
+        f"{'4' * 16} 0 e ab a10",
+        f"{'5' * 16} 0 e ab b30*",
+        f"{'6' * 16} 0 e ab c10*",
+        f"{'7' * 16} 0 e ab c10*",
+        f"{'8' * 16} 0 e ab c10",
+        f"{'9' * 16} 0 e ab d20*",
+        f"{'a' * 16} 0 e ab a10",
+    ]
+
+
 def log(*programs):
     return "".join(f"halo-linux: shader recipe: {code} 0 e ab {name}\n" for code, name in programs)
 
@@ -115,7 +149,7 @@ def test_list_from_recordings():
         log(("1" * 16, "sidewinder"), ("3" * 16, "sidewinder"), ("4" * 16, "sidewinder")),
         log(("5" * 16, "chillout"), ("3" * 16, "chillout")),
         log(("6" * 16, "wizard"), ("7" * 16, "longest"), ("8" * 16, "prisoner")),
-    ])
+    ], start_size=0)
     assert lines == [
         f"{'1' * 16} 0 e ab ui",
         f"{'2' * 16} 0 e ab bloodgulch",

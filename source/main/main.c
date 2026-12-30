@@ -3887,6 +3887,16 @@ static boolean main_loop_iteration(
 				}
 			}
 
+#ifdef HALO_WEB
+			/* port: a level's first programs link before its first frame: nothing is
+			drawn and no time passes until they are ready (d3d8_gl.c) */
+			if (render_level_starting())
+			{
+				render_frame = FALSE;
+				main_globals.restart_time = TRUE;
+			}
+			else
+#endif
 			if (game_in_progress())
 			{
 				terminal_update();
