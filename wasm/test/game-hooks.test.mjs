@@ -1,7 +1,61 @@
 // What ends the shell when the game ends (wasm/web/game-hooks.js).   node --test "wasm/test/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { endGame, wrapGameOptions } from '../web/game-hooks.js';
+import { endGame, watchCrashes, wrapGameOptions } from '../web/game-hooks.js';
+
+// a window that only keeps listeners, and an event on it (what the browser gives an 'error' or an 'unhandledrejection' listener)
+function watched() {
+	const listeners = { error: [], unhandledrejection: [] };
+	const crashes = [];
+	watchCrashes({ addEventListener: (type, listener) => listeners[type].push(listener) }, (error) => crashes.push(error));
+	const send = (type, event) => listeners[type].forEach((listener) => listener(event));
+	return { crashes, thrown: (error) => send('error', { error }), rejected: (reason) => send('unhandledrejection', { reason }) };
+}
+// what Emscripten's worker.onerror throws again on the page: the worker's own ErrorEvent
+const fromWorker = (message, filename = 'https://site/halo.js?v=1') => ({ filename, lineno: 198, message });
+const fromEngine = (error) => Object.assign(error, { stack: `${error.name}: ${error.message}\n    at halo-st.wasm.game_tick (https://site/halo-st.wasm?v=1:wasm-function[1]:0x2)\n    at https://site/halo-st.js?v=1:3:4` });
+
+test('a trap on a thread of the game is a crash, whatever file the browser names for it', () => {
+	for (const filename of ['https://site/halo.js?v=1', 'https://site/halo.wasm?v=1', 'wasm://wasm/0a1b2c3d']) {
+		const page = watched();
+		page.thrown(fromWorker('Uncaught RuntimeError: memory access out of bounds', filename));
+		assert.equal(page.crashes.length, 1, filename);
+	}
+});
+
+test('a trap with no threads is a crash, thrown or rejected', () => {
+	const thrown = watched(), rejected = watched();
+	thrown.thrown(new WebAssembly.RuntimeError('unreachable'));
+	rejected.rejected(new WebAssembly.RuntimeError('unreachable'));
+	assert.deepEqual([thrown.crashes.length, rejected.crashes.length], [1, 1]);
+});
+
+test('a stack overflow in the game is a crash', () => {
+	const threads = watched(), single = watched();
+	threads.thrown(fromWorker('Uncaught RangeError: Maximum call stack size exceeded'));
+	single.rejected(fromEngine(new RangeError('Maximum call stack size exceeded')));
+	assert.deepEqual([threads.crashes.length, single.crashes.length], [1, 1]);
+});
+
+test('an error that is not the game\'s end is not a crash', () => {
+	const page = watched();
+	page.thrown(new TypeError('a script of the page'));
+	page.thrown(new RangeError('a script of the page, not the game'));
+	page.thrown(fromWorker('Uncaught TypeError: cannot read properties of undefined'));
+	page.thrown(null);                                                     // (a file that did not load has no error)
+	page.thrown('text');
+	page.rejected(undefined);
+	page.rejected(new Error('a download that failed'));
+	assert.deepEqual(page.crashes, []);
+});
+
+test('a crash is told once, however many errors follow it', () => {
+	const page = watched();
+	page.thrown(fromWorker('Uncaught RuntimeError: unreachable'));
+	page.thrown(fromWorker('Uncaught RuntimeError: unreachable'));
+	page.rejected(new WebAssembly.RuntimeError('unreachable'));
+	assert.equal(page.crashes.length, 1);
+});
 
 test('kinds 3 and 4 of haloMessage end the game before the original runs, and other kinds do not', () => {
 	const calls = [];
