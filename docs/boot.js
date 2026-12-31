@@ -15,7 +15,7 @@
 // the game starts as it does on OpenCE's own page, with its toolbar.
 
 import { createCanvasShell } from './shell/canvas-shell.js';
-import { endGame, wrapGameOptions } from './game-hooks.js';
+import { endGame, watchCrashes, wrapGameOptions } from './game-hooks.js';
 import { haloShell, moveLayers, webFrames } from './shell-config.js';
 import { settingsLink } from './settings-link.js';
 import { haloRows } from './rows.js';
@@ -83,7 +83,17 @@ function buildShell(options) {
 	list();
 	const listing = setInterval(list, SAVED_LISTING_MS);
 	const stops = [rows.watch(() => redraw(shell)), () => clearInterval(listing), autoPause({ element: canvas, link, toast: (text) => shell.toast(text, 3000) })];
-	wrapGameOptions(options, () => endGame({ shell, stops }));
+	let over = false;
+	wrapGameOptions(options, () => {
+		over = true;
+		endGame({ shell, stops });
+	});
+	// (a crash is told to nobody by Emscripten: the page's own sheet says it, and the sound, which plays on from the page, is stopped)
+	watchCrashes(window, () => {
+		if (over) return;
+		shell.kit?.audio?.ctx?.suspend?.();
+		options.haloMessage(3, 'The game stopped because of an error in it. Reload the page to play again. The log below says what the error was.');
+	});
 	// (for the page's own checks, wasm/shell-check.mjs: the shell, the options the game was given, the frame count, the game's module, the link to its settings and the saved data)
 	window.emupediaHalo = { shell, options, frames, game: () => game, link, saved };
 }

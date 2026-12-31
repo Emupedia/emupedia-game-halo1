@@ -1,9 +1,9 @@
 {
- "version": "66b5b149c85f1572",
+ "version": "381015b1e471209f",
  "release": "1.1.1c",
  "build": 706,
  "flavor": "release",
- "commit": "4cf93ad412d496b22d228665fa984d704a6a7ac5",
+ "commit": "fc87292556a691404d57e278b549ced536ba1c3c",
  "network_version": 46,
  "network_version_min": 44,
  "files": [
@@ -227,7 +227,7 @@
  "sha256": {
   "app.js": "35ae21e746bc21bcc73d91545d69bc09f323ba09bd73c6f1c1b8afa12f2242fd",
   "auto-pause.js": "43d33ae5efc85494c7ff59e827fb09b49fcf0a4bcf0acc6fa820187f5351b5f0",
-  "boot.js": "dc92f83877aa48a5b993238f6cfcbec38ec0ba12484aa74c7c092254462bd8e5",
+  "boot.js": "5f86f5aa4c28633aa3804c520cb3123a39db291992d75495b8a066af7cbcd6d8",
   "browser-fold.js": "b3babdeb7c758ab2c156885f4e02b5f3137e0c0e7fe6a876c7c30e874f127a0c",
   "ce-import-worker.js": "571291648292d99e5758656ea238aff51be4fb0198608537365f48423eeb1b69",
   "coi-zero.js": "0e1c9dd083b12ec078c9b5580912aba9edb2b40f6dec0ace460bdc664a3d9251",
@@ -239,12 +239,12 @@
   "fonts/Overpass-900.ttf": "935122458a2d2a6368f9f56e6750bcb6335f569fbc92fd21c704b3243309c868",
   "framed-page.js": "40fa7ae3656755e566e2011f4c37a83b148a80c04514395a7a4e5ec36452c823",
   "game-after-bar.js": "8a6dfb366f536311b9cae5dc5edeac58348bdb24a89d2c8542038f6068d5c256",
-  "game-hooks.js": "234c7dbf1e44481b948b135cd959581c0a6a325958fe47c5b11946b30e0cd278",
+  "game-hooks.js": "39b0a5dd7866406832b7d913258b18f2a361b66d3179091c35f0928f3d44296b",
   "halo-icon.png": "caff5142d90c16b4cef9b2d58060e2bb7587e3650c8f66d9189c01e30d37f8d3",
   "halo-keys.js": "b0121273daf8324e90786fbb5a0d9a6d5d2755c0327ea1ff180727ce04e23336",
   "halo.data": "f6677a37909dcb40b6a83289b8125def3149f2f594357c558cd0f5463bfbe8e6",
-  "halo.js": "f9d49c2e2ac5a619784402745b791155582668b81f96285e3823196cce727717",
-  "halo.wasm": "18dbff1e848fec4caa9afe6ae74fe2d33b187ada08bcc5a1f05a3165931b3cb8",
+  "halo.js": "ae1120c0f283739e9b607c9f14305bdb52af84b278499ef305f3d51ea959ee5a",
+  "halo.wasm": "94739b63181bcbd35c74beb390caa4aa9121824e1f0baf5aac8d6b13af96a152",
   "icons/icon-180.png": "2693e1493b40912cf774b5bd6f4f8f6a753270874645620d2f35ba52d9398a61",
   "icons/icon-192.png": "7020f9b90619bfd705e4de2ae18111329be85d72b8e8f770564a3c8d3d513daf",
   "icons/icon-32.png": "2ad43d2cc0f0c4f1626fc2f15fe99de564b86db0784be207993c67706c480c27",
@@ -443,8 +443,8 @@
   "xiso-worker.js": "2cacb133db8406004ef0f2f5bd24a6ca7642d5d5818bc94fba5b29de489fc131"
  },
  "single": {
-  "halo-st.js": "766111176d1321a9520fa3d4dc390a0be94fa70d8ce0df1b80e862e380b11cba",
-  "halo-st.wasm": "56f7586c419b7ad4c9644b2558c192f3375d7a839f3f2dad994ca8696222671a",
+  "halo-st.js": "86adb4cafe57194d7ac2f5996795c50c277a3bfb7e70854696a5a7e7e3975819",
+  "halo-st.wasm": "53e0158eb8f035915224dd7e00ed8de72fd0b320062fda022a9d5c65bfa973b9",
   "halo-st.data": "f6677a37909dcb40b6a83289b8125def3149f2f594357c558cd0f5463bfbe8e6"
  }
 }

@@ -24,6 +24,30 @@ export function wrapGameOptions(options, onEnd) {
 }
 
 /**
+ * A crash of the game: a trap or a stack overflow in its code.  Emscripten tells the page of neither (onAbort and onExit are not called), and the last picture would stay for good with no word.
+ * onCrash(error) runs once, at the first one.  With threads the page gets the worker's own ErrorEvent, which Emscripten throws again; with none, the error itself.
+ */
+export function watchCrashes(win, onCrash) {
+	let crashed = false;
+	const look = (error) => {
+		if (crashed || !isCrash(error)) return;
+		crashed = true;
+		onCrash(error);
+	};
+	win.addEventListener('error', (event) => look(event.error));
+	win.addEventListener('unhandledrejection', (event) => look(event.reason));
+}
+
+function isCrash(error) {
+	if (!error) return false;
+	// (a worker's ErrorEvent: only the game's threads have theirs thrown on the page)
+	if (typeof error.filename === 'string') return /\b(RuntimeError|RangeError)\b/.test(error.message);
+	if (error instanceof WebAssembly.RuntimeError) return true;
+	// (a stack too deep is the game's only when its code is on the stack)
+	return error.name === 'RangeError' && /halo(-st)?\.(js|wasm)/.test(error.stack);
+}
+
+/**
  * The game is over: the shell stops (its question before the page is left, its frame counter), what the page started for the game stops (stops: the functions that do, such as the watch of the rows
  * and the pause when the page is hidden; one that throws does not keep the others), and the page leaves fullscreen, where the fatal sheet and the questions of app.js could not be seen.
  */
