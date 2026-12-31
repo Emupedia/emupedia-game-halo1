@@ -1533,6 +1533,11 @@ struct render_target_entry
 	long slot;
 	/* kept in shadow_slot_table, not in a bucket */
 	BOOL in_slot_table;
+#ifdef HALO_WEB
+	/* a color target smaller than the depth buffer drawn with it has one of
+	its own (depth_of_size) */
+	struct xgpu_render_target own_depth;
+#endif
 };
 
 /* every draw looks up its targets and whether its textures are render
@@ -3031,12 +3036,49 @@ static GLint target_pixel(float coordinate, int axis)
 	return scaled_pixel(coordinate, target_scale[axis]);
 }
 
+#ifdef HALO_WEB
+/* port: WebGL 2 draws into no framebuffer whose attachments differ in size,
+and D3D draws into a render target smaller than its depth buffer: the
+mirror's view goes to the secondary target with the screen's depth buffer.
+Such a target has a depth buffer of its own size in its place, which the view
+clears before it draws. */
+static struct xgpu_render_target *depth_of_size(struct render_target_entry *color,
+	struct xgpu_render_target *depth)
+{
+	struct xgpu_render_target *own = &color->own_depth;
+	GLint previous_texture;
+
+	if (color->target.gl_width == depth->gl_width && color->target.gl_height == depth->gl_height)
+		return depth;
+	if (!own->texture)
+	{
+		own->width = color->target.width;
+		own->height = color->target.height;
+		own->depth = TRUE;
+		own->format = depth->format;
+		own->scale[0] = color->target.scale[0];
+		own->scale[1] = color->target.scale[1];
+		own->gl_width = color->target.gl_width;
+		own->gl_height = color->target.gl_height;
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
+		glGenTextures(1, &own->texture);
+		glBindTexture(GL_TEXTURE_2D, own->texture);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		render_target_storage(own);
+		glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
+		xgpu_gl_state_invalidate();
+	}
+	return own;
+}
+#endif
+
 /* binds the framebuffer for the current targets; returns FALSE if there is
 nothing to draw into */
 static BOOL bind_targets(BOOL *has_depth)
 {
 	struct render_target_entry *color = render_target_get(device.render_target);
 	struct render_target_entry *depth = render_target_get(device.depth_stencil);
+	struct xgpu_render_target *depth_target;
 	int samples;
 
 	if (depth && !depth->target.depth)
@@ -3059,23 +3101,27 @@ static BOOL bind_targets(BOOL *has_depth)
 	{
 		samples = 0;
 	}
+	depth_target = depth ? &depth->target : NULL;
+#ifdef HALO_WEB
+	if (color && depth)
+		depth_target = depth_of_size(color, depth_target);
+#endif
 	if (color)
 		render_target_multisample(&color->target, samples);
-	if (depth)
-		render_target_multisample(&depth->target, samples);
+	if (depth_target)
+		render_target_multisample(depth_target, samples);
 	if (samples)
 	{
-		state_framebuffer(multisample_framebuffer(color ? color->target.multisample : 0,
-			depth ? &depth->target : NULL));
+		state_framebuffer(multisample_framebuffer(color ? color->target.multisample : 0, depth_target));
 		if (color)
 			color->target.unresolved = TRUE;
-		if (depth)
-			depth->target.unresolved = TRUE;
+		if (depth_target)
+			depth_target->unresolved = TRUE;
 		target_samples = samples;
 	}
 	else
 	{
-		state_framebuffer(framebuffer_get(color ? color->target.texture : 0, depth ? depth->target.texture : 0));
+		state_framebuffer(framebuffer_get(color ? color->target.texture : 0, depth_target ? depth_target->texture : 0));
 		target_samples = 1;
 	}
 	*has_depth = depth != NULL;
@@ -6016,6 +6062,20 @@ static void render_target_delete(struct render_target_entry *entry)
 	}
 	xgpu_gl_texture_deleted(entry->target.texture);
 	glDeleteTextures(1, &entry->target.texture);
+#ifdef HALO_WEB
+	/* port: and the depth buffer of its size (depth_of_size) */
+	if (entry->own_depth.texture)
+	{
+		framebuffers_forget(entry->own_depth.texture, FALSE);
+		if (entry->own_depth.multisample)
+		{
+			framebuffers_forget(entry->own_depth.multisample, TRUE);
+			glDeleteRenderbuffers(1, &entry->own_depth.multisample);
+		}
+		xgpu_gl_texture_deleted(entry->own_depth.texture);
+		glDeleteTextures(1, &entry->own_depth.texture);
+	}
+#endif
 	free(entry);
 }
 
