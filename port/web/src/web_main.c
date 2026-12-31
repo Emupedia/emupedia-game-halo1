@@ -71,6 +71,16 @@ EMSCRIPTEN_KEEPALIVE void web_graphics_lost(void)
 	web_js_post(3, "The browser took the graphics away from the game (a driver reset, sleep or too many 3D pages can do this). Reload the page to play again. Your saved games and settings are as they were.");
 }
 
+/* the browser gave the game no graphics at the start (no WebGL 2 context, or
+the renderer could not be set up on it): the game would run on with nothing to
+show, and the page stay on its loading notice. Nothing has been played or saved
+yet, so the page is told and the game ends. d3d8_gl.c calls this */
+void web_graphics_refused(void)
+{
+	web_js_post(3, "The browser could not start the game's graphics (too many 3D pages or a graphics driver fault can do this). Reload the page to try again, and if it happens again, restart the browser.");
+	exit(EXIT_FAILURE);
+}
+
 /* ---------- start */
 
 /* a setting from the browser, unless the page's arguments gave it */

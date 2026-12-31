@@ -290,7 +290,8 @@ The pictures that only another platform's menus name are left out.
 - A browser can take the game's graphics away (a driver reset, waking from
   sleep, too many 3D pages). The game then stops, silent, and the page says so
   with a button to reload; it does not rebuild the picture in place. Saved
-  games and settings stay as they were.
+  games and settings stay as they were. A browser that gives no graphics at
+  the start gets the same page message, not a loading notice that never ends.
 
 ## Building
 

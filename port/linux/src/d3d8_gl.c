@@ -44,6 +44,10 @@ Conventions carried over from the Xbox:
 #ifdef HALO_ANDROID
 #include "../../android/include/android_render_policy.h"
 #endif
+#ifdef HALO_WEB
+/* port: port/web/src/web_main.c */
+void web_graphics_refused(void);
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -3913,6 +3917,9 @@ HRESULT WINAPI Direct3D_CreateDevice(UINT adapter, D3DDEVTYPE device_type, void 
 		{
 			if (!gl_initialize())
 			{
+#ifdef HALO_WEB
+				web_graphics_refused();
+#endif
 				if (device.back_buffer.Data)
 					platform_contiguous_free(PLATFORM_PHYSICAL_TO_VIRTUAL(device.back_buffer.Data));
 				if (device.depth_buffer.Data)
@@ -3922,7 +3929,15 @@ HRESULT WINAPI Direct3D_CreateDevice(UINT adapter, D3DDEVTYPE device_type, void 
 			}
 		}
 		else
+		{
+#ifdef HALO_WEB
+			/* port: a page that gets no graphics says so, rather than running
+			on with nothing shown */
+			if (!config_boolean("debug.null_renderer"))
+				web_graphics_refused();
+#endif
 			platform_log("Direct3D: running without a window (nothing is displayed)");
+		}
 		device.created = TRUE;
 	}
 	*returned_device = device_pointer();
