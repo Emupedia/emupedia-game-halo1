@@ -195,7 +195,9 @@ static void write_to_debug_file(
 	prefix[0] = 0;
 	if (date || debug_file_port_repeat_count)
 	{
-		long timeptr;
+		/* port: the C library's time_t, wider than the game's long (the Xbox's
+		was a long): time() wrote past the long */
+		time_t timeptr;
 		struct tm *_time;
 
 		time(&timeptr);
