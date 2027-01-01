@@ -1,5 +1,5 @@
 {
- "version": "234ba53a2d1c3e5c",
+ "version": "97a1112b212326fe",
  "release": "1.1.1c",
  "build": 706,
  "flavor": "release",
@@ -286,7 +286,7 @@
   "shell/capture.js": "f1d2b12412cfa377f5ec544691b5845da4ae9292c9e17551301ecdc2123d64b3",
   "shell/core.js": "20c80c3905eb85f75a630912aae1d615d1f19aedc01b537680822ba30dfa5c91",
   "shell/display-rate.js": "9a4db0a633022ae131380e9b5a5c23b11c3aeb3f6fc09ba778dfc99195b4ec56",
-  "shell/display.js": "6dce043c7594422ce0445db56130c99c51489cbee9d816a5b9e942571a03798b",
+  "shell/display.js": "d2b12f943c8b4dc3f4f7bfd180b6528d3ad778849c5642c9bb53e01a2c6874e7",
   "shell/dom.js": "c7c3d5b611fabff41946910f71159cd1a4fda71415e77bd6bf81196dc80d482f",
   "shell/effect-shaders.js": "952552eccdee613d85ff53ecb218592b5f313ac5749d7038acdbcc9d14689d45",
   "shell/emupedia-logo-xmas.svg": "0e79a2c5a6ddaa32e809da18116b85e8de6e1d62e84a77296e6ab6417750e23b",
